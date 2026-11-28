@@ -164,7 +164,7 @@ struct MusicPalette: View {
             if Task.isCancelled { return }
             let q = MusicPaletteRules.trimmed(text)
             let found: [MusicSearchResult]
-            if let p = hub.registry.activeMetadata { found = (try? await p.search(q, types: [.track, .artist, .album, .playlist])) ?? [] } else { found = [] }
+            if let p = hub.registry.activeMetadata { found = (try? await p.searchWithoutHistory(q, types: [.track, .artist, .album, .playlist])) ?? [] } else { found = [] }
             guard !Task.isCancelled, MusicPaletteRules.isCurrent(reply: q, now: query) else { return }
             results = found; shown = q; loading = false
         }

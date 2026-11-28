@@ -374,6 +374,9 @@ struct ReddyTopBar: View {
     /// The search is only its icon when the layout is tight (the narrowest tier, or pinned services squeeze it) and it is not being used. Using it (a click, or Cmd-K) opens the box;
     /// leaving it empty closes it again. The bar's layout follows, so the freed width goes to the tab names.
     @State private var searchExpanded = false
+    /// The text as typed; `query` (the app's search text) follows it after a short pause.
+    @State private var draft = ""
+    @State private var pushTask: Task<Void, Never>?
     private var searchCollapsed: Bool { (baseMetrics.searchIconOnly || searchIsSqueezed) && !searchExpanded && query.isEmpty && !searchFocused }
     private var metrics: TopBarMetrics {
         guard searchCollapsed else { return baseMetrics }
@@ -600,21 +603,22 @@ struct ReddyTopBar: View {
     private var searchBox: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(ColorTokens.textTertiary)
-            TextField(LocalizedStringKey(state.searchPlaceholder(narrow: metrics.searchIdeal < 170 || state.width < 1360 || searchIsSqueezed)), text: $query)
+            TextField(LocalizedStringKey(state.searchPlaceholder(narrow: metrics.searchIdeal < 170 || state.width < 1360 || searchIsSqueezed)), text: $draft)
                 .textFieldStyle(.plain).font(Typography.row).focused($searchFocused).lineLimit(1)
-                .onKeyPress(.escape) { query = ""; searchFocused = false; return .handled }
+                .onKeyPress(.escape) { draft = ""; query = ""; searchFocused = false; return .handled }
                 .onKeyPress(.downArrow) { onResultsFocus(); return .handled }
                 .onKeyPress(.return, phases: .down) { press in
-                    guard !query.trimmingCharacters(in: .whitespaces).isEmpty else { return .ignored }
-                    if press.modifiers.contains(.command) { onAsk(query); return .handled }
+                    guard !draft.trimmingCharacters(in: .whitespaces).isEmpty else { return .ignored }
+                    query = draft
+                    if press.modifiers.contains(.command) { onAsk(draft); return .handled }
                     if press.modifiers.contains(.shift), state.askEnabled { onSubmitMode(.forceAsk); return .handled }
                     if press.modifiers.contains(.option) { onSubmitMode(.forceSearch); return .handled }
                     return .ignored
                 }
-                .onSubmit { onSubmit() }
+                .onSubmit { query = draft; onSubmit() }
                 .accessibilityLabel(Text(LocalizedStringKey(state.searchLabel))).accessibilityHint(state.askEnabled ? "Searches all playlists, or asks Setu when you type a question. Shift Return asks Setu, Option Return searches." : "Searches all playlists: channels, movies, series, episodes and the guide").accessibilityIdentifier("search.field")
-            if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)) }
+            if !draft.isEmpty {
+                Button { draft = ""; query = "" } label: { Image(systemName: "xmark.circle.fill").font(.system(size: 12)) }
                     .buttonStyle(.plain).foregroundStyle(ColorTokens.textSecondary).accessibilityLabel("Clear search")
             } else if metrics.showShortcutHint && !searchFocused {
                 Text("⌘K").font(.system(size: 10, weight: .semibold, design: .rounded)).foregroundStyle(ColorTokens.textTertiary)
@@ -636,7 +640,7 @@ struct ReddyTopBar: View {
         // AppKit falls back to the first text field when the clicked tile loses the cursor; a title page opening must not hand it to search.
         .onChange(of: searchFocused) { _, f in
             if f && !SearchFocusPolicy.allowsFocus(titleOpen: titleOpen) { closeSearchPanel() }
-            if !f && query.isEmpty { searchExpanded = false }
+            if !f && draft.isEmpty { searchExpanded = false }
         }
         .onChange(of: titleOpen) { _, open in if open { closeSearchPanel() } }
         .background(SearchRegionAnchor(region: dismissRegion, isPanel: false))
@@ -645,8 +649,8 @@ struct ReddyTopBar: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in closeSearchPanel() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in closeSearchPanel() }
         .overlay(alignment: .topLeading) {
-            if searchFocused && query.isEmpty {
-                SearchIdeasPanel(pick: { query = $0; closeSearchPanel() })
+            if searchFocused && draft.isEmpty {
+                SearchIdeasPanel(pick: { draft = $0; query = $0; closeSearchPanel() })
                     .frame(width: 340)
                     .background(SearchRegionAnchor(region: dismissRegion, isPanel: true))
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -657,7 +661,15 @@ struct ReddyTopBar: View {
             }
         }
         // focus changes the chip, the stroke, the glow and the ideas panel in one transaction
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: SearchFocusKey(focused: searchFocused, empty: query.isEmpty))
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: SearchFocusKey(focused: searchFocused, empty: draft.isEmpty))
+        // What is typed goes into the box at once, but the rest of the app (the router, the search model, the whole window) is told only when typing pauses: one update per pause, not one per letter.
+        .onChange(of: draft) { _, d in
+            pushTask?.cancel()
+            if d.isEmpty || d == query { query = d; return }
+            pushTask = Task { try? await Task.sleep(nanoseconds: 120_000_000); if !Task.isCancelled { query = d } }
+        }
+        .onChange(of: query) { _, q in if q != draft { draft = q } }          // a change from outside (a pick, Clear, the router)
+        .onAppear { if draft != query { draft = query } }
     }
 
     private var searchBackground: some View {

@@ -27,8 +27,8 @@ struct SearchResultsPage: View {
                 VStack(alignment: .leading, spacing: 4) {
                     header
                     // A question or request puts "Ask Setu" first; a plain title keeps the command rows on top as before.
-                    if SearchIntent.classify(model.term) == .ask { atlasRows; commandRows } else { commandRows; atlasRows }
-                    if let container { SmartPicksCard(container: container, query: model.term, open: { PlayActions.open($0, router: router) }, openPerson: { person = $0 }, force: model.searched && model.visible.isEmpty && model.term.split(separator: " ").count >= 2).padding(.bottom, 8) }
+                    if SearchIntent.classify(model.settledTerm) == .ask { atlasRows; commandRows } else { commandRows; atlasRows }
+                    if let container { SmartPicksCard(container: container, query: model.settledTerm, open: { PlayActions.open($0, router: router) }, openPerson: { person = $0 }, force: model.searched && model.visible.isEmpty && model.settledTerm.split(separator: " ").count >= 2).padding(.bottom, 8) }
                     tabs.padding(.bottom, 6)
                     content
                 }
@@ -52,7 +52,7 @@ struct SearchResultsPage: View {
 
     /// Things the words ask for besides a search ("go to live tv", "play Inception", "add Jersey to watch later"): each is a row, and nothing happens until it is chosen.
     @ViewBuilder private var commandRows: some View {
-        let commands = SearchCommands.parse(model.term)
+        let commands = SearchCommands.parse(model.settledTerm)
         if !commands.isEmpty, let container {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(commands) { c in
@@ -73,9 +73,9 @@ struct SearchResultsPage: View {
 
     /// "Ask Setu" and the settings, screens, menus and shortcuts that match, from the Atlas. Library results stay below, unchanged.
     @ViewBuilder private var atlasRows: some View {
-        if let container, !model.term.trimmingCharacters(in: .whitespaces).isEmpty {
+        if let container, !model.settledTerm.trimmingCharacters(in: .whitespaces).isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                AtlasPaletteList(query: model.term, platform: .mac, appStore: AtlasAssistant.appStore, showAsk: AssistantFeature.isOn && !container.parental.kidsMode, open: onOpenAtlas, show: onShowAtlas, ask: onAsk)
+                AtlasPaletteList(query: model.settledTerm, platform: .mac, appStore: AtlasAssistant.appStore, showAsk: AssistantFeature.isOn && !container.parental.kidsMode, open: onOpenAtlas, show: onShowAtlas, ask: onAsk)
             }.padding(.bottom, 8)
         }
     }
@@ -116,7 +116,7 @@ struct SearchResultsPage: View {
 
     /// When a name finds nothing, say that the cast is still being read (and how much), so an actor's films missing is not mistaken for them not being there.
     private var castHint: String {
-        guard let container, model.term.split(separator: " ").count >= 2 else { return "" }
+        guard let container, model.settledTerm.split(separator: " ").count >= 2 else { return "" }
         let p = PeopleIndex(db: container.db).progress()
         guard p.total > 0, Double(p.done) / Double(p.total) < 0.9 else { return "" }
         return " If it is an actor, their films may not be read yet: the cast has been read for \(Int(Double(p.done) / Double(p.total) * 100))% of your films. An artwork and details key in Settings finds them right away."
@@ -126,7 +126,7 @@ struct SearchResultsPage: View {
         if model.loading && !model.searched {
             ProgressView().controlSize(.small).padding(.vertical, 14)
         } else if model.visible.isEmpty {
-            EmptyStateView(symbol: "magnifyingglass", title: "No results", message: "Nothing matches “\(model.term)” in any of your playlists\(model.tab == .all ? "" : " under \(model.tab.rawValue)")." + castHint).frame(height: 260)
+            EmptyStateView(symbol: "magnifyingglass", title: "No results", message: "Nothing matches “\(model.settledTerm)” in any of your playlists\(model.tab == .all ? "" : " under \(model.tab.rawValue)")." + castHint).frame(height: 260)
         } else if model.tab == .all {
             // Each group of results rises in after the one before it.
             ForEach(Array(SearchResultKind.allCases.enumerated()), id: \.element) { i, kind in

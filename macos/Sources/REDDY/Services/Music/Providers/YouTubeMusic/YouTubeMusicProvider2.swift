@@ -90,12 +90,21 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
 
     /// A submitted search. It is the only search sent with the account (and so recorded in its history); the per-type calls below are anonymous.
     func search(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult] {
+        try await run(query, types: types, mode: .normal)
+    }
+
+    /// Typed-ahead text (the app-wide search, the palette) goes out anonymously, so it never lands in the account's search history.
+    func searchWithoutHistory(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult] {
+        try await run(query, types: types, mode: .anonymous)
+    }
+
+    private func run(_ query: String, types: Set<MusicSearchType>, mode: YTMRequestMode) async throws -> [MusicSearchResult] {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return [] }
         if types == [.track] {
-            return YTMSearchParser.parseSongs(try await client.search(q, params: YTMSearchFilter.songs.params).root).tracks.map { .track($0) }
+            return YTMSearchParser.parseSongs(try await client.search(q, params: YTMSearchFilter.songs.params, mode: mode).root).tracks.map { .track($0) }
         }
-        let results = YTMSearchParser.parseMixed(try await client.search(q).root)
+        let results = YTMSearchParser.parseMixed(try await client.search(q, mode: mode).root)
         var out: [MusicSearchResult] = []
         for item in results.all {
             switch item {

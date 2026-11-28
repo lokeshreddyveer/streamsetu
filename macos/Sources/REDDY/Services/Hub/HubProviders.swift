@@ -97,7 +97,14 @@ actor TVDBSession {
 
     init(access: HubAccess, fetch: @escaping HubFetch) {
         self.access = access; self.fetch = fetch
-        if let raw = access.secrets.get(Self.tokenAccount), let (t, at) = Self.decode(raw), access.now().timeIntervalSince(at) < HubAccess.tvdbTokenLife - 86400 { token = t; issued = at }
+    }
+    /// The saved token is read from the Keychain the first time it is needed, here on the session's own executor. Reading it while the session was created blocked the main thread
+    /// (a title page creates the hub), and a Keychain read can wait hundreds of milliseconds or for a permission prompt.
+    private var savedTokenRead = false
+    private func readSavedToken() {
+        guard !savedTokenRead else { return }
+        savedTokenRead = true
+        if token == nil, let raw = access.secrets.get(Self.tokenAccount), let (t, at) = Self.decode(raw), access.now().timeIntervalSince(at) < HubAccess.tvdbTokenLife - 86400 { token = t; issued = at }
     }
     static func encode(_ t: String, _ at: Date) -> String { "\(Int(at.timeIntervalSince1970)):\(t)" }
     static func decode(_ s: String) -> (String, Date)? {
@@ -116,6 +123,7 @@ actor TVDBSession {
     static func parseToken(_ d: Data) -> String? { ((json(d) as? [String: Any])?["data"] as? [String: Any]).flatMap { str($0["token"]) } }
 
     func currentToken(forceRefresh: Bool = false) async throws -> String {
+        readSavedToken()
         if !forceRefresh, let t = token, let at = issued, access.now().timeIntervalSince(at) < HubAccess.tvdbTokenLife - 86400 { return t }
         let own = access.ownKey
         guard let key = own ?? (access.builtInUsable ? access.builtIn() : nil), let req = Self.loginRequest(apiKey: key, pin: own == nil ? nil : access.pin) else { throw NetworkError.http(status: 401, retryAfter: nil) }

@@ -11,11 +11,19 @@ enum LanguageTags {
     static let known = ["English", "Hindi", "Telugu", "Tamil", "Malayalam", "Kannada", "Bengali", "Marathi", "Punjabi", "Gujarati", "Urdu",
                         "Korean", "Japanese", "Chinese", "Turkish", "Arabic", "Spanish", "French", "German", "Italian", "Portuguese", "Russian", "Thai", "Indonesian"]
 
+    /// Compiled once. The same whole-word, case-insensitive pattern as before, but not rebuilt for every title on every screen update.
+    private static let patterns: [NSRegularExpression] = known.map { try! NSRegularExpression(pattern: "\\b\($0)\\b", options: [.caseInsensitive]) }
+
     static func languages(of item: LibraryItem) -> Set<String> {
         var found = Set<String>()
         let sources = [item.title, item.genre ?? ""]
-        for text in sources {
-            for lang in known where text.range(of: "\\b\(lang)\\b", options: [.regularExpression, .caseInsensitive]) != nil { found.insert(lang) }
+        for text in sources where !text.isEmpty {
+            for (i, lang) in known.enumerated() {
+                // A plain substring test first: nearly every title has no language word, so the whole-word pattern almost never runs.
+                guard text.range(of: lang, options: .caseInsensitive) != nil else { continue }
+                let range = NSRange(text.startIndex..., in: text)
+                if patterns[i].firstMatch(in: text, options: [], range: range) != nil { found.insert(lang) }
+            }
         }
         return found
     }

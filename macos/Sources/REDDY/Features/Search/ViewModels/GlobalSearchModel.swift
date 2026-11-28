@@ -7,6 +7,9 @@ import Observation
 @MainActor @Observable
 final class GlobalSearchModel {
     var term = ""
+    /// The text the results page is built from: it follows `term` only once typing has paused (the same debounce as the query), so the page, its Ask Setu and Atlas rows and the smart picks are
+    /// built once per pause, not once per keystroke.
+    private(set) var settledTerm = ""
     var tab: SearchTab = .all
     private(set) var results = GlobalSearchResults()
     private(set) var selectedID: String?
@@ -49,6 +52,7 @@ final class GlobalSearchModel {
             guard let self else { return }
             try? await Task.sleep(nanoseconds: self.debounce)
             if Task.isCancelled { return }
+            self.settledTerm = text
             await self.run(text, generation: gen)
         }
     }
@@ -109,6 +113,6 @@ final class GlobalSearchModel {
 
     private func reset() {
         task?.cancel(); generation += 1
-        results = GlobalSearchResults(); selectedID = nil; userHighlighted = false; searched = false; loading = false; pages = [:]; tab = .all
+        settledTerm = ""; results = GlobalSearchResults(); selectedID = nil; userHighlighted = false; searched = false; loading = false; pages = [:]; tab = .all
     }
 }

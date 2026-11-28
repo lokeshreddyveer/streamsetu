@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppUpdater.shared.start()
         MainActor.assumeIsolated { MainStallLog.start() }
+        #if DEBUG
+        StallWatchdog.start()          // debug builds: a call stack of the main thread whenever it freezes (Logs/Stalls)
+        #endif
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         if let media = SelfTest.requested { SelfTest.run(media) }

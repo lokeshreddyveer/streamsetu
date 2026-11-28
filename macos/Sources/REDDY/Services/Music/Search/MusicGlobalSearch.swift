@@ -44,7 +44,7 @@ enum MusicGlobalSearch {
         guard library.settings.consentDone, let provider = registry.activeMetadata else { return [] }
         // A source that only describes songs (a catalogue) is never searched here: its rows could not be played.
         if MusicCatalogRuntime.shared.isEnabled, MusicSearchEnrichment.isCatalogueOnly(provider.capabilities) { return [] }
-        let found = (try? await provider.search(query, types: [.track, .album, .artist])) ?? []
+        let found = (try? await provider.searchWithoutHistory(query, types: [.track, .album, .artist])) ?? []
         let name = provider.info.name
         var out: [SearchResult] = []
         for (i, r) in found.enumerated() {

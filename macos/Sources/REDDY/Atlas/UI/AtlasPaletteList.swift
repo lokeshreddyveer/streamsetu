@@ -22,7 +22,16 @@ struct AtlasPaletteList: View {
                 ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in row(r, index: i + 1, of: rows.count) }
             }
         }
-        .task(id: query) { rows = AtlasPaletteSource.rows(for: query, engine: Atlas.engine, platform: platform, appStore: appStore) }
+        // A task started from a view runs on the main thread, and this ranks every Atlas entry (and may build the engine on first use): doing that per keystroke froze typing.
+        // It now waits a moment (a newer keystroke cancels it) and ranks on a background thread; only the finished rows come back here.
+        .task(id: query) {
+            let q = query, platform = platform, appStore = appStore
+            let engine = Atlas.engine          // the engine is built once, on the main actor; ranking with it is read-only and runs below
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            if Task.isCancelled { return }
+            let found = await Task.detached(priority: .userInitiated) { AtlasPaletteSource.rows(for: q, engine: engine, platform: platform, appStore: appStore) }.value
+            if !Task.isCancelled { rows = found }
+        }
     }
 
     private var askRow: some View {

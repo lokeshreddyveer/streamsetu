@@ -40,6 +40,8 @@ extension MusicProvider {
 
 protocol MusicMetadataProvider: MusicProvider {
     func search(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult]
+    /// The same search for text that is typed but not submitted in Music (the app-wide search box, the Music palette): a source that keeps an account's search history must not record it.
+    func searchWithoutHistory(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult]
     func searchTracks(_ query: String, page: MusicPagination?) async throws -> MusicPage<MusicTrack>
     func searchArtists(_ query: String, page: MusicPagination?) async throws -> MusicPage<MusicArtist>
     func searchAlbums(_ query: String, page: MusicPagination?) async throws -> MusicPage<MusicAlbum>
@@ -76,6 +78,7 @@ protocol MusicMetadataProvider: MusicProvider {
 }
 
 extension MusicMetadataProvider {
+    func searchWithoutHistory(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult] { try await search(query, types: types) }
     func search(_ query: String, types: Set<MusicSearchType>) async throws -> [MusicSearchResult] {
         var out: [MusicSearchResult] = []
         if types.contains(.track) { out += try await searchTracks(query, page: nil).items.map { .track($0) } }
