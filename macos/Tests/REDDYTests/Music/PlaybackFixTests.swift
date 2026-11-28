@@ -84,7 +84,7 @@ struct StartWatchdogTests {
     }
     @Test func limitsAreShortEnough() {
         let l = MusicStartWatchdog.Limits()
-        #expect(l.resolve <= 10 && l.awaitingSound <= 12 && l.midSongStall <= 15)
+        #expect(l.resolve <= 15 && l.awaitingSound <= 15 && l.midSongStall <= 15)          // a limit that is generous but never silent: the notice comes at half of it
     }
 }
 

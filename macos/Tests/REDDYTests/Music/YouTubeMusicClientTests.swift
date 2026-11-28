@@ -603,6 +603,98 @@ private func client(_ t: StubTransport, session: YouTubeMusicSession = GuestYouT
         #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 4)
     }
 
+    // MARK: guest client race, in different situations
+
+    private struct ClientBehaviour { var delay: TimeInterval = 0; var status = "OK" }
+
+    /// Waits without blocking (a real network wait), so one slow request cannot hold up another the way a blocking sleep inside a test stub would.
+    private struct DelayedTransport: MusicHTTPTransport {
+        let inner: StubTransport
+        let delayFor: @Sendable (URLRequest) -> TimeInterval
+        var delivered: @Sendable (URLRequest) -> Void = { _ in }
+        func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+            let d = delayFor(request)
+            if d > 0 { try await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000)) }
+            delivered(request)
+            return try await inner.data(for: request)
+        }
+    }
+
+    /// A resolver whose VISIONOS (id 101) and IOS_PRODUCER (id 92) answer as described: how long they take and whether YouTube accepts them.
+    private func raceSetup(visionOS: ClientBehaviour, ios: ClientBehaviour, onVisionOSAnswered: @escaping @Sendable () -> Void = {}) -> (StubTransport, YouTubeMusicStreamResolver) {
+        // The refusals here are ordinary ones, not the "not a bot" check: that one closes the process-wide gate for fifteen minutes and would fail every test that runs after it.
+        YouTubeBotGate.shared.reset()
+        let t = StubTransport { req, _ in
+            switch req.url?.path ?? "" {
+            case "/youtubei/v1/player":
+                let isVision = req.value(forHTTPHeaderField: "x-youtube-client-name") == "101"
+                let b = isVision ? visionOS : ios
+                if b.status != "OK" { return ok(#"{"playabilityStatus":{"status":"\#(b.status)","reason":"This video is unavailable"}}"#) }
+                return ok(#"{"playabilityStatus":{"status":"OK"},"streamingData":{"expiresInSeconds":"21540","adaptiveFormats":[{"itag":251,"url":"https://rr1---sn.googlevideo.com/videoplayback?id=\#(isVision ? "v" : "i")","mimeType":"audio/webm; codecs=\"opus\"","bitrate":130000,"contentLength":"5000","approxDurationMs":"200000"}]}}"#)
+            case "/youtubei/v1/navigation/resolve_url": return ok("{}")
+            default: return StubTransport.Reply(status: 206, body: Data())
+            }
+        }
+        let slow = DelayedTransport(inner: t, delayFor: { req in
+            guard (req.url?.path ?? "") == "/youtubei/v1/player" else { return 0 }
+            return req.value(forHTTPHeaderField: "x-youtube-client-name") == "101" ? visionOS.delay : ios.delay
+        }, delivered: { req in
+            if (req.url?.path ?? "") == "/youtubei/v1/player", req.value(forHTTPHeaderField: "x-youtube-client-name") == "101" { onVisionOSAnswered() }
+        })
+        let c = YouTubeMusicClient(http: MusicHTTP(transport: slow), session: GuestYouTubeMusicSession(visitorData: "CgtV"), sleep: { _ in })
+        let solver = YTMStreamURLSolver(http: MusicHTTP(transport: slow), runner: nil, useRegistry: { false }, cacheDirectory: nil)
+        return (t, YouTubeMusicStreamResolver(client: c, solver: solver, now: { Date() }))
+    }
+
+    @Test func bothFastTheBetterClientPlays() async throws {
+        let (_, r) = raceSetup(visionOS: .init(), ios: .init())
+        let s = try await r.resolve(videoID: "vid00000010", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "VISIONOS")
+    }
+
+    @Test func visionOSJustBehindWithinTheGraceStillWins() async throws {
+        let (_, r) = raceSetup(visionOS: .init(delay: 0.05), ios: .init())
+        let s = try await r.resolve(videoID: "vid00000011", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "VISIONOS")
+    }
+
+    @Test func visionOSRefusedTheOtherOnePlays() async throws {
+        let (_, r) = raceSetup(visionOS: .init(status: "LOGIN_REQUIRED"), ios: .init(delay: 0.05))
+        let s = try await r.resolve(videoID: "vid00000012", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "IOS_PRODUCER")
+    }
+
+    @Test func iosRefusedVisionOSPlaysEvenWhenSlow() async throws {
+        let (_, r) = raceSetup(visionOS: .init(delay: 0.4), ios: .init(status: "LOGIN_REQUIRED"))
+        let s = try await r.resolve(videoID: "vid00000013", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "VISIONOS")
+    }
+
+    @Test func aRefusedFastClientDoesNotBlockASlowGoodOne() async throws {
+        // The first answer to arrive is a refusal; the song must still play from the other, not fail.
+        let (_, r) = raceSetup(visionOS: .init(delay: 0.3), ios: .init(status: "UNPLAYABLE"))
+        let s = try await r.resolve(videoID: "vid00000014", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "VISIONOS")
+    }
+
+    @Test func bothRefusedTheLookupFailsInsteadOfHanging() async throws {
+        let (_, r) = raceSetup(visionOS: .init(status: "LOGIN_REQUIRED"), ios: .init(status: "LOGIN_REQUIRED"))
+        let started = Date()
+        await #expect(throws: Error.self) { _ = try await r.resolve(videoID: "vid00000015", title: "T", quality: .high, durationSeconds: 200) }
+        #expect(Date().timeIntervalSince(started) < 15)          // inside the player's own 15 s lookup limit: it fails, it does not hang
+    }
+
+    @Test func aSlowLoserDoesNotDelayTheWinner() async throws {
+        // Counted by what happened, not by the clock: the other tests share the process-wide request pacer, so how long this lookup waits for its turn depends on them. The slow client
+        // would answer after 30 s; the lookup must be finished, with the quick client's stream, before that answer was ever delivered.
+        final class Seen: @unchecked Sendable { private let l = NSLock(); private var v = false; func set() { l.withLock { v = true } }; var value: Bool { l.withLock { v } } }
+        let seen = Seen()
+        let (_, r) = raceSetup(visionOS: .init(delay: 30), ios: .init(), onVisionOSAnswered: { seen.set() })
+        let s = try await r.resolve(videoID: "vid00000016", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "IOS_PRODUCER")
+        #expect(seen.value == false)
+    }
+
     @Test func uploadsNeedAnAccountAndAreNeverCached() async {
         let (_, r) = resolverSetup { playerReply() }
         await #expect(throws: MusicError.notSignedIn("YouTube Music")) {

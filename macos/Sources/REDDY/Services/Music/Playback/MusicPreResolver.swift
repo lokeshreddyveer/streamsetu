@@ -82,6 +82,11 @@ enum MusicUpcomingWarm {
         guard let index, limit > 0 else { return [] }
         let start = index + 1 + skip
         guard start < queue.count else { return [] }
-        return Array(queue[start...].lazy.filter { !isBlocked($0) && $0.isLive != true }.prefix(limit))
+        var out: [MusicTrack] = []
+        for t in queue[start...] where !isBlocked(t) {
+            out.append(t)
+            if out.count == limit { break }
+        }
+        return out
     }
 }
