@@ -431,7 +431,13 @@ struct MusicExploreView: View {
             if g.thumbnails.isEmpty { g.thumbnails = c.thumbnails }   // the page's cover is the tile's cover (a cached tile keeps its picture; the rebuilt genre has none)
             hub.open(.genre(g))
         // Stays inside Explore: a page of its own, with a Back pill to Explore (a language is not a trip to Listen Now or to Search).
-        case .search(let q): hub.open(.genre(MusicBrowseGenre(id: "search:" + q, name: c.name, thumbnails: c.thumbnails, stableName: c.stableName)))
+        case .search(let q):
+            // A language tile opens the language's own page (songs, albums, singers, music directors, films, actors); every other search tile keeps the plain search page.
+            if c.kind == .language, let l = c.language ?? c.stableName.flatMap({ MusicLanguage(stated: $0) }), l != .latin {
+                hub.open(.genre(MusicBrowseGenre(id: MusicLanguageLayout.routeID(l), name: c.name, thumbnails: c.thumbnails, stableName: c.stableName)))
+            } else {
+                hub.open(.genre(MusicBrowseGenre(id: "search:" + q, name: c.name, thumbnails: c.thumbnails, stableName: c.stableName)))
+            }
         }
     }
 

@@ -9,21 +9,6 @@ import Testing
         return Calendar.current.date(from: c)!
     }
 
-    @Test func isRecentReadsRealDatesOnly() {
-        let now = date(2026, 11, 27)
-        #expect(MusicRecentlyAddedPage.isRecent("2026-11-20", now: now))
-        #expect(MusicRecentlyAddedPage.isRecent("2026-10-31", now: now))
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-10-01", now: now), "more than 28 days ago")
-        #expect(!MusicRecentlyAddedPage.isRecent("2026", now: now), "a bare year says nothing")
-        #expect(!MusicRecentlyAddedPage.isRecent(nil, now: now))
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-02-30", now: now), "not a calendar date")
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-13-01", now: now))
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-12-20", now: now), "in the future")
-        #expect(MusicRecentlyAddedPage.isRecent("2026-11", now: now), "this month has begun")
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-12", now: now), "next month has not")
-        #expect(!MusicRecentlyAddedPage.isRecent("2026-08", now: now))
-    }
-
     @Test func aGenreHasOneStateAfterSetup() {
         var prefs = MusicTastePrefs()
         prefs.dislikedGenres = ["Metal"]; prefs.lovedGenres = ["Jazz"]
@@ -134,18 +119,6 @@ import Testing
     private func date(_ y: Int, _ m: Int, _ d: Int) -> Date {
         var c = DateComponents(); c.year = y; c.month = m; c.day = d; c.hour = 12
         return Calendar.current.date(from: c)!
-    }
-
-    @Test func thisYearOnlyMeansReleasedAndInThisYear() {
-        let now = date(2026, 11, 27)
-        #expect(MusicRecentlyAddedPage.isThisYear("2026", now: now))
-        #expect(!MusicRecentlyAddedPage.isThisYear("2025", now: now), "last year is only counted in January and February")
-        #expect(MusicRecentlyAddedPage.isThisYear("2025", now: date(2026, 2, 3)))
-        #expect(MusicRecentlyAddedPage.isEarlierThisYear("2026-03-01", now: now))
-        #expect(!MusicRecentlyAddedPage.isEarlierThisYear("2026-12-15", now: now), "an announced album is not from this year yet")
-        #expect(!MusicRecentlyAddedPage.isEarlierThisYear("2026-12", now: now))
-        #expect(MusicRecentlyAddedPage.isEarlierThisYear("2026-11", now: now))
-        #expect(!MusicRecentlyAddedPage.isEarlierThisYear("2025-03-01", now: now))
     }
 
     @Test func aFeedMadeOfflineIsNotKeptOnceBackOnline() {

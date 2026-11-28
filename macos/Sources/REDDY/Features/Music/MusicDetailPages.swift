@@ -211,7 +211,9 @@ struct MusicRouteView: View {
         case .album, .artist, .actor: MusicProviderEntityPage(hub: hub, route: route)
         case .playlist(let p): MusicPlaylistPage(hub: hub, playlist: p)
         case .localPlaylist(let id): MusicLocalPlaylistPage(hub: hub, id: id)
-        case .genre(let g): MusicCategoryPage(hub: hub, genre: g).id(g.id)
+        case .genre(let g):
+            if let language = MusicLanguageLayout.language(routeID: g.id) { MusicLanguagePage(hub: hub, language: language).id(g.id) }
+            else { MusicCategoryPage(hub: hub, genre: g).id(g.id) }
         case .user(let u): MusicUserPage(hub: hub, user: u)
         case .blacklist: MusicBlacklistPage(hub: hub)
         case .node(let r):

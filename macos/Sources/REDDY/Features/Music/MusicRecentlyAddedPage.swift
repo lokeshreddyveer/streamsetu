@@ -6,9 +6,8 @@ import SwiftUI
 /// source returns for the person's languages and genres, so they are titled that way and are never called new.
 struct MusicRecentlyAddedPage: View {
     @Bindable var hub: MusicHub
+    /// Every dated release found for the person's artists and languages, newest first. "New releases" shows a window of it (see `MusicNewReleasesSection`): a release dated only to the year is never called new.
     @State private var releases: [MusicAlbum] = []
-    /// Albums whose source gives only a year (YouTube Music, Subsonic): this year's are shown under their own honest title, never as "new".
-    @State private var yearReleases: [MusicAlbum] = []
     @State private var languageShelves: [MusicBrowseSection] = []
     @State private var genreShelves: [MusicBrowseSection] = []
     @State private var loading = true
@@ -51,8 +50,6 @@ struct MusicRecentlyAddedPage: View {
         }
         let now = Date()
         let all = (languageShelves + genreShelves).flatMap(\.items)   // albums keep their own shelf and are not grouped by first-seen
-        add("releases", Localized.string("Latest releases from your artists"), releases.map { .album($0) }, min: 1)   // one new album from one followed artist is worth showing
-        add("yearReleases", Localized.string("More from your artists this year"), yearReleases.map { .album($0) }, min: 1)
         if bucketsReady {
             for b in [MusicFirstSeenLog.Bucket.today, .thisWeek, .thisMonth] { add("bucket-\(b.rawValue)", bucketTitle(b), all.filter { if case .album = $0 { return false }; return firstSeen.bucket($0, now: now) == b }) }
         }
@@ -69,16 +66,17 @@ struct MusicRecentlyAddedPage: View {
                     Text(Localized.string("The latest releases from your artists, languages and genres, and what you saved.")).musicText(.secondary).foregroundStyle(ColorTokens.textSecondary)
                 }
                 if libraryFirst { libraryBlock }
+                if hasChoices, !releases.isEmpty { MusicNewReleasesSection(hub: hub, title: Localized.string("New releases from your artists and languages"), pool: releases, shelf: true) }
                 if !hasChoices {
                     MusicEmptyState(symbol: "sparkles", title: Localized.string("Tell Music what you like"),
                                     message: Localized.string("Pick your languages, genres and artists, and what is new in them shows up here."),
                                     actionTitle: Localized.string("Set up")) { MusicChromeState.shared.setupOpen = true }
                 } else {
-                    if loading && shelves.isEmpty { MusicShelfSkeleton(count: 5) }
+                    if loading && shelves.isEmpty && releases.isEmpty { MusicShelfSkeleton(count: 5) }
                     ForEach(shelves) { s in
                         MusicShelf(title: s.title) { ForEach(s.items, id: \.self) { MusicCard(result: $0, queue: s.items.compactMap { if case .track(let t) = $0 { t } else { nil } }, hub: hub) } }
                     }
-                    if !loading && shelves.isEmpty {
+                    if !loading && shelves.isEmpty && releases.isEmpty {
                         MusicEmptyState(symbol: "sparkles", title: Localized.string("Nothing new yet"),
                                         message: hub.gated ? Localized.string("Music is not online right now.") : hub.registry.activeMetadata == nil ? Localized.string("No music source is switched on.") : Localized.string("Nothing new turned up for your choices. Check back soon, or change them in Settings."),
                                         actionTitle: hub.gated ? nil : Localized.string("Change choices")) { MusicChromeState.shared.setupOpen = true }
@@ -103,42 +101,6 @@ struct MusicRecentlyAddedPage: View {
         case .thisWeek: Localized.string("New to you this week")
         case .thisMonth: Localized.string("New to you this month")
         }
-    }
-
-    /// A release counts as new when its date says so: a full date in the last 28 days, or a year and month whose days reach into the last 28 days (and has begun). A bare year, no date,
-    /// or a date that is not a real calendar date says nothing, so it is not "new".
-    nonisolated static func isRecent(_ releaseDate: String?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let s = releaseDate else { return false }
-        let parts = s.prefix(10).split(separator: "-").compactMap { Int($0) }
-        guard parts.count >= 2, (1...12).contains(parts[1]) else { return false }
-        let from = now.addingTimeInterval(-28 * 86_400)
-        var c = DateComponents(); c.year = parts[0]; c.month = parts[1]; c.day = parts.count >= 3 ? parts[2] : 1
-        guard let start = calendar.date(from: c), calendar.dateComponents([.month, .day], from: start).month == parts[1] else { return false }
-        if parts.count >= 3 {
-            guard calendar.component(.day, from: start) == parts[2] else { return false }
-            return start <= now.addingTimeInterval(86_400) && start >= from
-        }
-        guard let end = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: start) else { return false }
-        return start <= now && end >= from
-    }
-
-    /// A date that is only a year, and is this year (or last year in January and February, when the year has barely begun).
-    nonisolated static func isThisYear(_ releaseDate: String?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let s = releaseDate, s.count == 4, let y = Int(s) else { return false }
-        let n = calendar.dateComponents([.year, .month], from: now)
-        guard let year = n.year, let month = n.month else { return false }
-        return y == year || (month <= 2 && y == year - 1)
-    }
-
-    /// A full or year-and-month date inside this year that is not recent: it still belongs under "this year", whatever form the source gives its dates in.
-    nonisolated static func isEarlierThisYear(_ releaseDate: String?, now: Date, calendar: Calendar = .current) -> Bool {
-        guard let s = releaseDate, s.count >= 7, let y = Int(s.prefix(4)), y == calendar.component(.year, from: now) else { return false }
-        // Only what has already come out: a date after today (an announced album) is not "from your artists this year".
-        let parts = s.prefix(10).split(separator: "-").compactMap { Int($0) }
-        guard parts.count >= 2 else { return false }
-        var c = DateComponents(); c.year = parts[0]; c.month = parts[1]; c.day = parts.count >= 3 ? parts[2] : 1
-        guard let start = calendar.date(from: c) else { return false }
-        return start <= now.addingTimeInterval(86_400)
     }
 
     /// True for a date after tomorrow (a pre-order, an announced album); an unreadable date is not in the future.
@@ -174,16 +136,16 @@ struct MusicRecentlyAddedPage: View {
             firstSeen = MusicRecentlyAddedVisit.snapshot(returning: hub.nav.arrivedByReturn)
         }
         // The shelves already shown stay until the new answers arrive, so a follow or a source change does not flash the skeleton; the first load fills them as they come.
-        let firstLoad = releases.isEmpty && yearReleases.isEmpty && languageShelves.isEmpty && genreShelves.isEmpty
-        var newReleases: [MusicAlbum] = [], newYear: [MusicAlbum] = [], newLang: [MusicBrowseSection] = [], newGenre: [MusicBrowseSection] = []
+        let firstLoad = releases.isEmpty && languageShelves.isEmpty && genreShelves.isEmpty
+        var newReleases: [MusicAlbum] = [], newLang: [MusicBrowseSection] = [], newGenre: [MusicBrowseSection] = []
         func publish() {
             // A reload that came back with nothing at all (offline, a timeout) keeps the shelves that were already on screen: it must not wipe them into "Nothing new yet".
-            let gotNothing = newReleases.isEmpty && newYear.isEmpty && newLang.isEmpty && newGenre.isEmpty
-            let hadSomething = !(releases.isEmpty && yearReleases.isEmpty && languageShelves.isEmpty && genreShelves.isEmpty)
+            let gotNothing = newReleases.isEmpty && newLang.isEmpty && newGenre.isEmpty
+            let hadSomething = !(releases.isEmpty && languageShelves.isEmpty && genreShelves.isEmpty)
             if gotNothing && hadSomething { return }
-            releases = newReleases; yearReleases = newYear; languageShelves = newLang; genreShelves = newGenre
+            releases = newReleases; languageShelves = newLang; genreShelves = newGenre
         }
-        guard !hub.gated else { releases = []; yearReleases = []; languageShelves = []; genreShelves = []; return }
+        guard !hub.gated else { releases = []; languageShelves = []; genreShelves = []; return }
         // Picks saved by an earlier version with the wrong source are put back before they are asked about (not only when Settings is opened).
         prefs.repairArtistSources(MusicStats.shared.file, library: hub.library)
         let p = prefs.prefs
@@ -204,18 +166,9 @@ struct MusicRecentlyAddedPage: View {
         func apply(_ r: Found?) {
             switch r {
             case .albums(let list):
-                for a in list {
-                    guard !a.artists.contains(where: { hub.library.isBlacklisted(artist: $0) }),
-                          !(newReleases + newYear).contains(where: { $0.id == a.id && $0.providerID == a.providerID }) else { continue }
-                    if Self.isRecent(a.releaseDate, now: Date()) {
-                        newReleases.append(a)
-                    } else if Self.isThisYear(a.releaseDate, now: Date()) || Self.isEarlierThisYear(a.releaseDate, now: Date()) {
-                        newYear.append(a)
-                    }
-                }
-                // Newest first in both lists, so the page reads as a latest-releases feed.
-                newReleases.sort { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
-                newYear.sort { ($0.releaseDate ?? "") > ($1.releaseDate ?? "") }
+                // Every dated release goes into one pool: the window the person picks decides what is shown. Announced albums (dated after tomorrow) and blocked artists never enter it.
+                let usable = list.filter { a in !Self.isFuture(a.releaseDate, now: Date()) && !a.artists.contains(where: { hub.library.isBlacklisted(artist: $0) }) }
+                newReleases = MusicFreshPool.merge([newReleases, usable])
             case .lang(let s): if let s = filtered(s, blocked) { newLang.append(s) }
             case .genre(let s): if let s = filtered(s, blocked) { newGenre.append(s) }
             case nil: break
@@ -234,7 +187,9 @@ struct MusicRecentlyAddedPage: View {
                 running += 1
             }
             if let source {
+                let fresh = MusicLanguageHub(provider: source, lastFM: nil, tmdb: nil)
                 for lang in langs {
+                    group.addTask { .albums(await fresh.freshReleases(for: lang)) }
                     group.addTask {
                         let page = try? await MusicStreamResolver.withDeadline(8) { try await source.searchTracks("new \(lang.englishName) songs \(Calendar.current.component(.year, from: Date()))", page: nil) }
                         let tracks = (page?.items ?? []).filter { !$0.thumbnails.isEmpty }
