@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "tag": "2026.11.28",
+      "title": "28 November 2026",
+      "summary": "**A new Mac opening and a redesigned Get Set Up, a fix for slow starts, songs from YouTube that keep playing without signing in, and an Android and Fire TV update.** Mac 2.19.2, Android phone and tablet 0.28.0, Fire TV and Android TV 0.28.0, Windows 0.2.0 (unchanged), iPhone and iPad 1.4 (on the App Store).",
+      "date": "2026-11-28",
+      "mac": "2.19.2",
+      "android": "0.28.0",
+      "ios": "1.4"
+    },
+    {
       "tag": "2026.11.23",
       "title": "23 November 2026",
       "summary": "**Streaming services inside the Mac app, a faster Mac app, and the Setu assistant on iPhone and iPad.** Mac 2.18.0, iPhone and iPad 1.4 (build 79), Android phone and tablet 0.27.0, Fire TV and Android TV 0.27.0.",
