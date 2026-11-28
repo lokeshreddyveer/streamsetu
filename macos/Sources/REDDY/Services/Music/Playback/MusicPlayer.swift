@@ -2104,6 +2104,15 @@ final class MusicPlayer: RemoteCommandHandling {
             dropPreload()
         }
         primeNext()
+        warmUpcoming()
+    }
+
+    /// The songs after the primed next one (an album's other tracks, the rest of a playlist or the queue) have their streams looked up now, so each is resolved and checked
+    /// before its turn and starts at once. Bounded by the pre-resolver: a few songs, two lookups at a time, never on a metered link, and not while the current song is still loading.
+    private func warmUpcoming() {
+        guard currentLoad != nil, !usingEngine, q.repeatMode != .one, !stopsAfterCurrent else { return }
+        let ahead = MusicUpcomingWarm.targets(queue: queue, index: index, isBlocked: { [library] in library.isBlacklisted($0) })
+        if !ahead.isEmpty { preResolver.hint(ahead) }
     }
 
     private func queueEdited(startedEmpty: Bool) {

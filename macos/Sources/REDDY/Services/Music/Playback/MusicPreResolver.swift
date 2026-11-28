@@ -71,3 +71,17 @@ final class MusicPreResolver {
 
     private func finished(_ uid: String) { tasks[uid] = nil }
 }
+
+/// Which songs behind the playing one have their streams looked up before their turn comes. The next song is already loaded for the gapless change, so the ones after it are the ones to warm;
+/// a stream that is already resolved and checked makes the change from one song to the next (an album, a playlist, the queue) start at once. Pure.
+enum MusicUpcomingWarm {
+    /// How many songs beyond the next one are warmed. Few on purpose: each lookup is a request to the service, and the pre-resolver bounds how many run at once.
+    static let ahead = 3
+
+    static func targets(queue: [MusicTrack], index: Int?, skip: Int = 1, limit: Int = ahead, isBlocked: (MusicTrack) -> Bool = { _ in false }) -> [MusicTrack] {
+        guard let index, limit > 0 else { return [] }
+        let start = index + 1 + skip
+        guard start < queue.count else { return [] }
+        return Array(queue[start...].lazy.filter { !isBlocked($0) && $0.isLive != true }.prefix(limit))
+    }
+}
