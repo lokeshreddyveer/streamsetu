@@ -129,7 +129,7 @@ make_root() {   # builds a fake repository with good artifacts in $ROOT_DIR
   cp "$SRC/Scripts/verify-release-artifacts.sh" "$SRC/Scripts/release.sh" Scripts/
   cp "$SRC/macos/Scripts/appcast_add.py" macos/Scripts/
   cp "$SRC/Scripts/check_no_secrets.py" Scripts/
-  printf '#!/bin/bash\nexit "${VERIFY_RC:-0}"\n' > macos/Scripts/verify-release.sh
+  printf '#!/bin/bash\nif [ -n "${VERIFY_FLAKY:-}" ] && [ ! -f "$VERIFY_FLAKY" ]; then : > "$VERIFY_FLAKY"; echo "smoke test: first try failed"; exit 1; fi\nexit "${VERIFY_RC:-0}"\n' > macos/Scripts/verify-release.sh
   printf '#!/bin/bash\necho "appcast $*" >> "$GH_LOG"\nexit "${APPCAST_RC:-0}"\n' > macos/Scripts/update-appcast.sh
   chmod +x Scripts/*.sh macos/Scripts/*.sh macos/Scripts/appcast_add.py
   echo 'VERSION = "1.0"' > ios/Scripts/generate-project.py
@@ -149,7 +149,7 @@ make_root() {   # builds a fake repository with good artifacts in $ROOT_DIR
   export MAC=9.9.9 MAC_BUILD=999 ANDROID=9.9.9 WINDOWS=8.8.8
   # The disk-image stand-in keeps its counters here and logs every call; no pause between the retries (they would only slow the tests).
   export STUB_STATE="$ROOT_DIR/stub-state" HDIUTIL_LOG="$ROOT_DIR/hdiutil.log" DMG_RETRY_SLEEP=0 UPLOAD_RETRY_SLEEP=0; mkdir -p "$STUB_STATE"; : > "$HDIUTIL_LOG"
-  unset PARTIAL SIGNER APKSIGNER_RC APK_VERSION APK_PACKAGE EXTRA_PERM STAPLER_RC SPCTL_OPEN_RC SPCTL_EXEC_RC CODESIGN_VERIFY_RC NO_RUNTIME FAKE_APP_VERSION FAKE_APP_BUILD FAKE_ARCHS VERIFY_RC AUDIT_RC GH_TAMPER GH_PRESET_STATE APPCAST_RC REPLACE ATTACH_FAILS DETACH_FAILS FAKE_STALE UPLOAD_FAILS
+  unset PARTIAL SIGNER APKSIGNER_RC APK_VERSION APK_PACKAGE EXTRA_PERM STAPLER_RC SPCTL_OPEN_RC SPCTL_EXEC_RC CODESIGN_VERIFY_RC NO_RUNTIME FAKE_APP_VERSION FAKE_APP_BUILD FAKE_ARCHS VERIFY_RC VERIFY_FLAKY VERIFY_RETRY_SLEEP AUDIT_RC GH_TAMPER GH_PRESET_STATE APPCAST_RC REPLACE ATTACH_FAILS DETACH_FAILS FAKE_STALE UPLOAD_FAILS
 }
 
 changes_github() { grep -qE "^release (create|upload|edit|delete)" "$GH_LOG"; }
@@ -176,6 +176,13 @@ grep -E "^release (create|upload)" "$GH_LOG" | grep -q "StreamSetu-9.9.9-AppleSi
 grep -E "^release (create|upload)" "$GH_LOG" | grep -q "StreamSetu-9.9.9.dmg" && fail "a universal DMG was uploaded" || ok "no universal DMG is uploaded"
 grep -q "releases/download/t1/StreamSetu-9.9.9-AppleSilicon.dmg" README.md && grep -q "releases/download/t1/StreamSetu-9.9.9-Intel.dmg" README.md && ok "the README's Mac row links both new DMGs" || fail "the README's Mac row does not link both new DMGs"
 grep -q "^appcast" "$GH_LOG" && [ "$(grep -c "^appcast" "$GH_LOG")" = "1" ] && ok "the update feed is told once (it adds the Apple silicon and the Intel item)" || fail "the update feed was not told exactly once"
+
+echo "The packaged-app check gets one more try"
+# The smoke test failed once in a while and then passed on its own; a single unlucky run stopped a release. It is run again once, and a real failure still stops the release.
+make_root flaky-smoke-test; export VERIFY_RETRY_SLEEP=0 VERIFY_FLAKY="$ROOT_DIR/flaky.marker"
+if Scripts/release.sh t1 docs/releases/t1.md > "$ROOT_DIR/out.txt" 2>&1; then ok "a packaged-app check that fails once and then passes does not stop the release"; else fail "one unlucky smoke test stopped the release"; fi
+make_root always-failing-smoke-test; export VERIFY_RETRY_SLEEP=0
+expect_blocked "packaged-app check fails twice" 'export VERIFY_RC=1 VERIFY_RETRY_SLEEP=0' "packaged-app checks failed twice"
 
 echo "Uploads go one file at a time and are retried"
 # `gh release create <files>` sent 780 MB at once and a timed-out upload (HTTP 408) stopped release 2026.11.28. The draft is created empty, then each file goes up on its own.

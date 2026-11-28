@@ -113,7 +113,11 @@ verify_mac_dmg() {
       [ "$V" = "$MAC" ] && [ "$B" = "$wantbuild" ] && ok "$name: app is version $V build $B" || bad "$name: the app inside is version '$V' build '$B', not $MAC build $wantbuild"
       local ARCHS; ARCHS="$("$LIPO" -archs "$APP/Contents/MacOS/StreamSetu" 2>/dev/null | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
       [ "$ARCHS" = "$want" ] && ok "$name: the app is $ARCHS" || bad "$name: the app has architectures '$ARCHS', not '$want'"
-      if macos/Scripts/verify-release.sh "$APP" > "$(mktemp)" 2>&1; then ok "$name: packaged checks pass (privacy manifest, paths, smoke test)"; else bad "$name: the packaged-app checks failed (run macos/Scripts/verify-release.sh on the app)"; fi
+      # The smoke test plays a video through the packaged app and has failed once in a while and then passed on its own, so it gets one more try; what it printed is kept and shown when it fails.
+      local PKG_LOG; PKG_LOG="$(mktemp)"
+      if macos/Scripts/verify-release.sh "$APP" > "$PKG_LOG" 2>&1 || { sleep "${VERIFY_RETRY_SLEEP:-5}"; macos/Scripts/verify-release.sh "$APP" > "$PKG_LOG" 2>&1; }; then ok "$name: packaged checks pass (privacy manifest, paths, smoke test)"
+      else bad "$name: the packaged-app checks failed twice (run macos/Scripts/verify-release.sh on the app). Last lines: $(tail -n 6 "$PKG_LOG" | tr '\n' ' ' | cut -c1-600)"; fi
+      rm -f "$PKG_LOG"
     else bad "$name: no app inside the DMG"; fi
   else bad "$name: the DMG could not be opened"; rmdir "$MNT" 2>/dev/null; fi
   MNT=""
