@@ -58,7 +58,10 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
     private let paging = YTMPagingState()
     private let quality: @Sendable () -> MusicQuality
 
-    init(http: MusicHTTP = MusicHTTP(), session: YouTubeMusicSession = GuestYouTubeMusicSession(), locale: YTMLocale = YTMLocale(),
+    /// YouTube's own hosts are reached over IPv4 (see `YouTubeIPv4Transport`); the audio and everything else use the normal transport.
+    static var defaultHTTP: MusicHTTP { MusicHTTP(transport: YouTubeIPv4Transport(fallback: URLSessionTransport())) }
+
+    init(http: MusicHTTP = YouTubeMusicFullProvider.defaultHTTP, session: YouTubeMusicSession = GuestYouTubeMusicSession(), locale: YTMLocale = YTMLocale(),
          clients: [YTMClientKey: YTMClientIdentity] = YTMClientTable.builtIn, poToken: YouTubePoTokenSource? = nil,
          disabledClients: Set<YTMClientKey> = [], solver: YTMStreamURLSolver? = nil, cache: YouTubeMusicPageCache = YouTubeMusicPageCache(),
          quality: @escaping @Sendable () -> MusicQuality = { .high }) {
