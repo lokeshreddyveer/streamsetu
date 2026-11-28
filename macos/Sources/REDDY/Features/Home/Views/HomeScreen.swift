@@ -142,6 +142,19 @@ private struct FlexGrid<Item: Identifiable, Card: View>: View {
 
 // MARK: - Discover
 
+/// The last Discover mix and slideshow, kept for the app's run so that returning to Home does not rebuild them.
+@MainActor enum DiscoverCache {
+    private(set) static var mixKey: String?
+    private(set) static var content: DiscoverContent?
+    private(set) static var slideKey: String?
+    private(set) static var slides: [FeaturedSlide] = []
+    static func store(mixKey: String, content: DiscoverContent) {
+        if self.mixKey != mixKey { slideKey = nil; slides = [] }
+        self.mixKey = mixKey; self.content = content
+    }
+    static func storeSlides(key: String, slides: [FeaturedSlide]) { slideKey = key; self.slides = slides }
+}
+
 struct DiscoverPage: View {
     @Environment(\.container) private var container
     @Environment(AppState.self) private var state
@@ -150,6 +163,17 @@ struct DiscoverPage: View {
     @State private var loaded = false
     @State private var slides: [FeaturedSlide] = []
     @State private var filter = DiscoverFilter()
+
+    /// Home is rebuilt every time the page appears (a switch back from Movies or Live TV). It starts from what was built last, so the shelves and the slideshow are there at once, and the
+    /// mix is worked out again only when what it depends on changed (the playlist, the catalog, a shuffle, the profile, Kids mode, the audio language).
+    init() {
+        _content = State(initialValue: DiscoverCache.content)
+        _slides = State(initialValue: DiscoverCache.slides)
+        _loaded = State(initialValue: DiscoverCache.content != nil)
+    }
+    private var mixKey: String {
+        "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.shuffleTick)-\(container?.profiles.activeID ?? "")-\(container?.parental.kidsMode == true)-\(container?.settings.preferredAudioLanguage ?? "")-\(container?.parental.restrictionRevision ?? 0)"
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The view switch of a ranked shelf rebuilds only that shelf; a newer tap on the same shelf cancels the older build.
     @State private var modeTasks: [String: Task<Void, Never>] = [:]
@@ -189,11 +213,14 @@ struct DiscoverPage: View {
         .onAppear { state.reloadWatched() }
         .task(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.shuffleTick)") {
             guard let c = container, state.hasLibrary else { loaded = true; return }
+            let key = mixKey
+            if DiscoverCache.mixKey == key, DiscoverCache.content != nil { content = DiscoverCache.content; loaded = true; return }          // nothing changed since it was last built
             let sid = state.activeSourceID
             // The engine picks the mix off the main thread; if the identity layer is not ready it returns nil and the earlier Home is drawn.
             let smart = await c.smartMix.home(profile: c.profiles.activeID, sourceID: sid, preferredLanguage: c.settings.preferredAudioLanguage, kids: c.parental.kidsMode)
             let built = await offMain { try? c.discover.build(sourceID: sid, smart: smart) }
             content = built; loaded = true
+            if let built { DiscoverCache.store(mixKey: key, content: built) }
             c.smartMix.refreshTrendingIfNeeded()
             c.smartMix.refreshListsIfNeeded(genres: (built?.shelves ?? []).compactMap { $0.genre })
             let warm = (built?.shelves ?? []).compactMap { sh in sh.smartID.flatMap { id in sh.mode.map { (id: id, mode: $0) } } }
@@ -203,10 +230,12 @@ struct DiscoverPage: View {
         // filter or a catalog update never rebuilds or restarts the slideshow.
         .task(id: slideshowKey) {
             guard let c = container, let content, state.hasLibrary else { return }
+            if DiscoverCache.slideKey == slideshowKey, !DiscoverCache.slides.isEmpty { if slides.isEmpty { slides = DiscoverCache.slides }; return }          // the same slideshow as last time
             let ranked = content.heroOrder.isEmpty ? DiscoverFilter.slideshowOrder(content.shelves) : content.heroOrder
             c.artworkMatcher.expressHero(ranked)          // hero candidates: posters and backdrops are matched at once
             let built = await c.featured.discoverSlides(ranked: ranked, sourceID: state.activeSourceID, revision: c.parental.restrictionRevision)
             if !built.isEmpty || slides.isEmpty { slides = built }
+            if !built.isEmpty { DiscoverCache.storeSlides(key: slideshowKey, slides: built) }
         }
     }
 
