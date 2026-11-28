@@ -11,44 +11,85 @@ struct YouTubeIPv4TransportTests {
         for h in ["rr1---sn-abc.googlevideo.com", "i.ytimg.com", "api.deezer.com", "notyoutube.com", "youtube.com.evil.example"] { #expect(!YouTubeIPv4Transport.handles(host: h), "\(h)") }
     }
 
-    @Test func aPostIsWrittenAsHTTP11WithItsBodyAndHeaders() {
+    @Test func aPostIsWrittenAsHTTP11WithItsBodyAndHeaders() throws {
         var r = URLRequest(url: url); r.httpMethod = "POST"; r.httpBody = Data("{\"a\":1}".utf8)
         r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("agent/1", forHTTPHeaderField: "User-Agent"); r.setValue("gzip", forHTTPHeaderField: "Accept-Encoding")
-        let text = String(decoding: IPv4HTTPS.requestBytes(r, url: url, host: "music.youtube.com"), as: UTF8.self)
+        let text = String(decoding: try FamilyHTTPS.requestBytes(r, url: url, host: "music.youtube.com"), as: UTF8.self)
         #expect(text.hasPrefix("POST /youtubei/v1/player?prettyPrint=false&key=a%20b HTTP/1.1\r\nHost: music.youtube.com\r\n"))
         #expect(text.contains("Connection: close\r\n") && text.contains("Accept-Encoding: identity\r\n") && !text.contains("gzip"))
         #expect(text.contains("Content-Type: application/json\r\n") && text.contains("User-Agent: agent/1\r\n") && text.contains("Content-Length: 7\r\n"))
         #expect(text.hasSuffix("\r\n\r\n{\"a\":1}"))
     }
 
-    @Test func aGetHasNoBodyLength() {
-        let text = String(decoding: IPv4HTTPS.requestBytes(URLRequest(url: URL(string: "https://music.youtube.com/sw.js_data")!), url: URL(string: "https://music.youtube.com/sw.js_data")!, host: "music.youtube.com"), as: UTF8.self)
+    @Test func aGetHasNoBodyLength() throws {
+        let text = String(decoding: try FamilyHTTPS.requestBytes(URLRequest(url: URL(string: "https://music.youtube.com/sw.js_data")!), url: URL(string: "https://music.youtube.com/sw.js_data")!, host: "music.youtube.com"), as: UTF8.self)
         #expect(text.hasPrefix("GET /sw.js_data HTTP/1.1\r\n") && !text.contains("Content-Length"))
     }
 
     @Test func aPlainAnswerIsParsedWithItsLength() throws {
         let raw = Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 5\r\n\r\n{\"a\"}EXTRA".utf8)
-        let (body, resp) = try IPv4HTTPS.parse(raw, url: url)
+        let (body, resp) = try FamilyHTTPS.parse(raw, url: url)
         #expect(resp.statusCode == 200 && String(decoding: body, as: UTF8.self) == "{\"a\"}")
         #expect(resp.value(forHTTPHeaderField: "content-type") == "application/json")
     }
 
     @Test func aChunkedAnswerIsJoined() throws {
         let raw = Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6;ext=1\r\n world\r\n0\r\n\r\n".utf8)
-        let (body, _) = try IPv4HTTPS.parse(raw, url: url)
+        let (body, _) = try FamilyHTTPS.parse(raw, url: url)
         #expect(String(decoding: body, as: UTF8.self) == "hello world")
     }
 
     @Test func errorsAreAnswersToo() throws {
-        let (body, resp) = try IPv4HTTPS.parse(Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno".utf8), url: url)
+        let (body, resp) = try FamilyHTTPS.parse(Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno".utf8), url: url)
         #expect(resp.statusCode == 403 && String(decoding: body, as: UTF8.self) == "no")
     }
 
+    @Test func aLineBreakCannotAddHeaders() {
+        // Foundation already drops a header whose value or name holds a line break; whichever happens (dropped there, or refused here), no injected line may reach the wire.
+        for bad in ["x\r\nX-Injected: 1", "x\nX-Injected: 1", "x\rX-Injected: 1"] {
+            var r = URLRequest(url: url); r.setValue(bad, forHTTPHeaderField: "X-Token")
+            let bytes = (try? FamilyHTTPS.requestBytes(r, url: url, host: "music.youtube.com")).map { String(decoding: $0, as: UTF8.self) } ?? ""
+            #expect(!bytes.contains("X-Injected"), "value \(bad.debugDescription)")
+        }
+        var named = URLRequest(url: url); named.setValue("v", forHTTPHeaderField: "X-A\r\nX-B")
+        #expect(!((try? FamilyHTTPS.requestBytes(named, url: url, host: "music.youtube.com")).map { String(decoding: $0, as: UTF8.self) } ?? "").contains("\r\nX-B"))
+    }
+
+    /// The parts this code writes itself (the host and the path) are checked by the code: "\r\n" is one character to Swift, so this is the case a plain contains("\r") would miss.
+    @Test func aLineBreakInTheHostOrPathIsRefused() {
+        for host in ["music.youtube.com\r\nX: 1", "music.youtube.com\nX: 1", "music.youtube.com\rX: 1", "a\r\n"] {
+            #expect(throws: (any Error).self) { _ = try FamilyHTTPS.requestBytes(URLRequest(url: url), url: url, host: host) }
+        }
+        // A path can only hold a line break as its percent-encoded text, which is harmless on the wire: it must stay encoded and never become a real line break.
+        let enc = URL(string: "https://music.youtube.com/x%0D%0AX:%201")!
+        let line = String(decoding: try! FamilyHTTPS.requestBytes(URLRequest(url: enc), url: enc, host: "music.youtube.com"), as: UTF8.self).components(separatedBy: "\r\n").first ?? ""
+        #expect(line == "GET /x%0D%0AX:%201 HTTP/1.1")
+    }
+
+    @Test func hugeAndEmptyBodiesAndOddHeadersAreHandled() throws {
+        var r = URLRequest(url: url); r.httpMethod = "POST"; r.httpBody = Data(repeating: 0x41, count: 500_000)
+        let big = try FamilyHTTPS.requestBytes(r, url: url, host: "music.youtube.com")
+        #expect(String(decoding: big.prefix(400), as: UTF8.self).contains("Content-Length: 500000\r\n") && big.count > 500_000)
+        var empty = URLRequest(url: url); empty.httpMethod = "POST"
+        #expect(String(decoding: try FamilyHTTPS.requestBytes(empty, url: url, host: "music.youtube.com"), as: UTF8.self).contains("Content-Length: 0\r\n"))
+        // Unicode and long header values are carried as they are.
+        var u = URLRequest(url: url); u.setValue("ఈ-" + String(repeating: "x", count: 8_000), forHTTPHeaderField: "X-Long")
+        #expect(String(decoding: try FamilyHTTPS.requestBytes(u, url: url, host: "music.youtube.com"), as: UTF8.self).contains("X-Long: ఈ-xxx"))
+    }
+
+    @Test func truncatedAndAbusiveAnswersAreRefusedNotTrusted() {
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.parse(Data("HTTP/1.1 200 OK\r\nContent-Length: 10".utf8), url: url) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.parse(Data("HTTP/1.1 abc OK\r\n\r\n".utf8), url: url) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.decodeChunked(Data("zz\r\nhello\r\n0\r\n\r\n".utf8)) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.decodeChunked(Data("ffffffffff\r\nx".utf8)) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.decodeChunked(Data()) }
+    }
+
     @Test func redirectsAndOddAnswersLeaveItToTheNormalTransport() {
-        #expect(throws: (any Error).self) { _ = try IPv4HTTPS.parse(Data("HTTP/1.1 302 Found\r\nLocation: https://x/\r\n\r\n".utf8), url: url) }
-        #expect(throws: (any Error).self) { _ = try IPv4HTTPS.parse(Data("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 1\r\n\r\nx".utf8), url: url) }
-        #expect(throws: (any Error).self) { _ = try IPv4HTTPS.parse(Data("garbage".utf8), url: url) }
-        #expect(throws: (any Error).self) { _ = try IPv4HTTPS.decodeChunked(Data("5\r\nhel".utf8)) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.parse(Data("HTTP/1.1 302 Found\r\nLocation: https://x/\r\n\r\n".utf8), url: url) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.parse(Data("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 1\r\n\r\nx".utf8), url: url) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.parse(Data("garbage".utf8), url: url) }
+        #expect(throws: (any Error).self) { _ = try FamilyHTTPS.decodeChunked(Data("5\r\nhel".utf8)) }
     }
 
     @Test func aProxyOrOtherHostGoesToTheNormalTransport() async throws {

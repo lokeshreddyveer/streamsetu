@@ -115,10 +115,12 @@ actor YouTubeMusicStreamResolver {
     private var failures: [String: Date] = [:]
     private let proof: MusicStreamProof = .shared
     static let failureMemory: TimeInterval = 30 * 60
+    private let networkPath: YouTubeNetworkPath
 
     init(client: YouTubeMusicClient, solver: YTMStreamURLSolver? = nil, poToken: YouTubePoTokenSource? = nil, disabledClients: Set<YTMClientKey> = [],
          unplayable: MusicUnplayableMemory = .shared, verifier: MusicStreamVerifier.Reader? = MusicStreamResolver.defaultVerifier,
-         now: @escaping @Sendable () -> Date = { Date() }) {
+         now: @escaping @Sendable () -> Date = { Date() }, networkPath: YouTubeNetworkPath = .shared) {
+        self.networkPath = networkPath
         self.unplayable = unplayable; self.verifier = verifier
         self.client = client
         self.solver = solver ?? YTMStreamURLSolver(http: client.http)
@@ -271,13 +273,13 @@ actor YouTubeMusicStreamResolver {
         var tried = Set<YTMClientKey>()
         // The two guest clients that serve a whole file with no token are asked together, and whichever answers first is looked at first (the one that is slower is still read afterwards if the first
         // one's stream does not pass the checks). One pacing slot covers the pair, and only these two are raced.
-        var raced: [YTMClientKey: Task<YTMResponse?, Never>] = [:]
+        var raced: [YTMClientKey: Task<YouTubeNetworkPath.Answer, Never>] = [:]
         defer { for t in raced.values { t.cancel() } }
         let racers = queue.filter { YTMClientOrder.race.contains($0) && !client.identity($0).useSignatureTimestamp }
         if !signedIn, !isUpload, racers.count == 2, !YouTubeBotGate.shared.isClosed {
             await YouTubeRequestPacer.shared.wait()
-            let c = client, token = sessionToken
-            for k in racers { raced[k] = Task { try? await c.player(videoID: videoID, client: k, signatureTimestamp: nil, poToken: token, playlistID: nil) } }
+            let c = client, token = sessionToken, path = networkPath
+            for k in racers { raced[k] = Task { await path.run { try await c.player(videoID: videoID, client: k, signatureTimestamp: nil, poToken: token, playlistID: nil) } } }
             // Not a task group: a group waits for every child before it returns, and the slower request is exactly the one that must not be waited for.
             let firstBox = FirstResult<YTMClientKey>()
             for (k, t) in raced { Task { _ = await t.value; firstBox.resolve(k) } }
@@ -301,15 +303,15 @@ actor YouTubeMusicStreamResolver {
             let id = client.identity(key)
             // The signature timestamp costs a request; only the clients that send one pay for it.
             if id.useSignatureTimestamp, !stsFetched { sts = await solver.signatureTimestamp(); stsFetched = true }
-            let resp: YTMResponse
+            let answer: YouTubeNetworkPath.Answer
             if let t = raced.removeValue(forKey: key) {
-                guard let r = await t.value else { continue }
-                resp = r
+                answer = await t.value
             } else {
                 await YouTubeRequestPacer.shared.wait()
-                guard let r = try? await client.player(videoID: videoID, client: key, signatureTimestamp: id.useSignatureTimestamp ? sts : nil, poToken: sessionToken, playlistID: isUpload ? "MLPT" : nil) else { continue }
-                resp = r
+                let c = client, sts = id.useSignatureTimestamp ? sts : nil, token = sessionToken, list = isUpload ? "MLPT" : nil
+                answer = await networkPath.run { try await c.player(videoID: videoID, client: key, signatureTimestamp: sts, poToken: token, playlistID: list) }
             }
+            guard let resp = answer.response else { continue }
             outcome.anyAnswer = true
             outcome.answers += 1
             let root = resp.dict
@@ -322,7 +324,7 @@ actor YouTubeMusicStreamResolver {
                 // wrongly stop every guest lookup, including the ones that work the moment the visitor id is back.
                 let snapNow = await client.session.snapshot()
                 let hadVisitor = !((snapNow.visitorData ?? "").isEmpty)
-                if !signedIn, hadVisitor { YouTubeBotGate.shared.observe(status: status, reason: reason ?? "", videoID: videoID) }
+                if !signedIn, hadVisitor, answer.refusedEverywhere { YouTubeBotGate.shared.observe(status: status, reason: reason ?? "", videoID: videoID) }          // only when the other address family was refused too
                 if !(YouTubeBotGate.isBotCheck(status: status, reason: reason ?? "")), let v = YouTubePlayability.from(status: status, reason: reason).verdict { outcome.permanent.append(v) }
                 if key == .webRemix, signedIn, ["AGE_CHECK_REQUIRED", "AGE_VERIFICATION_REQUIRED", "LOGIN_REQUIRED", "CONTENT_CHECK_REQUIRED"].contains(status) { queue.insert(.webCreator, at: 0) }
                 continue

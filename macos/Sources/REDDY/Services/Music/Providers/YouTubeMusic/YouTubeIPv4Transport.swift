@@ -8,6 +8,7 @@ import Network
 struct YouTubeIPv4Transport: MusicHTTPTransport {
     let fallback: MusicHTTPTransport
     var proxyActive: @Sendable () -> Bool = { HTTPClient.app.activeProxyDictionary != nil }
+    var path: YouTubeNetworkPath = .shared
 
     /// YouTube's own hosts: the API and the pages, not the media servers.
     static func handles(host: String) -> Bool {
@@ -17,23 +18,29 @@ struct YouTubeIPv4Transport: MusicHTTPTransport {
 
     func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         guard let url = request.url, url.scheme == "https", let host = url.host, Self.handles(host: host), !proxyActive() else { return try await fallback.data(for: request) }
-        do { return try await IPv4HTTPS.exchange(request, url: url, host: host) }
+        let forced = YouTubeNetworkPath.forced
+        let family = forced ?? path.preferred
+        do { return try await FamilyHTTPS.exchange(request, url: url, host: host, family: family) }
         catch is CancellationError { throw MusicError.cancelled }
-        catch { return try await fallback.data(for: request) }          // no IPv4 route, a redirect, an odd reply: the normal way
+        catch {
+            // A family asked for by name that does not work is a failure for the caller to act on (it asks the other family); the normal transport would only pick a family again by itself.
+            if forced != nil { throw MusicError.network("no \(family.rawValue) connection to YouTube") }
+            return try await fallback.data(for: request)          // no route, a redirect, an odd reply: the normal way
+        }
     }
 }
 
 /// One HTTPS request over an IPv4-only connection (HTTP/1.1, the connection closed after the answer). Small answers only: the player and the page scripts.
-enum IPv4HTTPS {
+enum FamilyHTTPS {
     struct Unusable: Error { var why: String }
     static let maxBytes = 12_000_000
 
-    static func exchange(_ request: URLRequest, url: URL, host: String) async throws -> (Data, HTTPURLResponse) {
+    static func exchange(_ request: URLRequest, url: URL, host: String, family: IPFamily = .v4) async throws -> (Data, HTTPURLResponse) {
         let timeout = min(max(request.timeoutInterval, 1), 20)
         let session = Session()
         return try await withTaskCancellationHandler {
             try await withThrowingTaskGroup(of: (Data, HTTPURLResponse).self) { group in
-                group.addTask { try await session.run(request: request, url: url, host: host) }
+                group.addTask { try await session.run(request: request, url: url, host: host, family: family) }
                 group.addTask { try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000)); throw Unusable(why: "timed out") }
                 guard let first = try await group.next() else { throw Unusable(why: "no answer") }
                 group.cancelAll(); session.cancel()
@@ -44,12 +51,16 @@ enum IPv4HTTPS {
 
     // MARK: request and answer text (pure)
 
-    static func requestBytes(_ request: URLRequest, url: URL, host: String) -> Data {
+    static func requestBytes(_ request: URLRequest, url: URL, host: String) throws -> Data {
         let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         var path = comps?.percentEncodedPath ?? "/"
         if path.isEmpty { path = "/" }
         if let q = comps?.percentEncodedQuery, !q.isEmpty { path += "?" + q }
         let method = request.httpMethod ?? "GET"
+        // A line break inside a header or the address would let a value add headers of its own: refuse it, and the normal transport (which does not write text by hand) sends the request.
+        let all = (request.allHTTPHeaderFields ?? [:]).flatMap { [$0.key, $0.value] } + [path, method, host]
+        // Looked at as scalars: Swift reads "\r\n" as ONE character, so a plain contains("\r") does not see it.
+        if all.contains(where: { $0.unicodeScalars.contains { $0 == "\r" || $0 == "\n" } }) { throw Unusable(why: "line break in a header") }
         var lines = ["\(method) \(path) HTTP/1.1", "Host: \(host)", "Connection: close", "Accept-Encoding: identity"]
         let skip: Set<String> = ["host", "connection", "accept-encoding", "content-length", "transfer-encoding"]
         for (k, v) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) where !skip.contains(k.lowercased()) { lines.append("\(k): \(v)") }
@@ -103,17 +114,17 @@ enum IPv4HTTPS {
 
         func cancel() { lock.withLock { cancelled = true; conn?.cancel() } }
 
-        func run(request: URLRequest, url: URL, host: String) async throws -> (Data, HTTPURLResponse) {
+        func run(request: URLRequest, url: URL, host: String, family: IPFamily) async throws -> (Data, HTTPURLResponse) {
             let params = NWParameters(tls: NWProtocolTLS.Options(), tcp: NWProtocolTCP.Options())
-            if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
+            if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = family == .v4 ? .v4 : .v6 }
             let c = NWConnection(host: NWEndpoint.Host(host), port: 443, using: params)
             let wasCancelled = lock.withLock { () -> Bool in conn = c; return cancelled }
             if wasCancelled { throw CancellationError() }
             defer { c.cancel() }
             try await ready(c)
-            try await send(c, IPv4HTTPS.requestBytes(request, url: url, host: host))
+            try await send(c, try FamilyHTTPS.requestBytes(request, url: url, host: host))
             let raw = try await readAll(c)
-            return try IPv4HTTPS.parse(raw, url: url)
+            return try FamilyHTTPS.parse(raw, url: url)
         }
 
         private func ready(_ c: NWConnection) async throws {
@@ -147,7 +158,7 @@ enum IPv4HTTPS {
                     }
                 }
                 if let chunk { all.append(chunk) }
-                if all.count > IPv4HTTPS.maxBytes { throw Unusable(why: "too large") }
+                if all.count > FamilyHTTPS.maxBytes { throw Unusable(why: "too large") }
                 if done { return all }
             }
         }
