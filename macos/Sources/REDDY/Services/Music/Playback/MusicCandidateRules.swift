@@ -17,6 +17,9 @@ enum MusicCandidateRules {
     static let videoDriftMs: Int64 = 90_000
     static let exceptionDriftMs: Int64 = 2_000
     static let exceptionPenalty: Float = 0.2
+    /// An untagged candidate for a row that names a language: the original-language upload of a dubbed song looks exactly like that.
+    static let untaggedLanguagePenaltyTitle: Float = 0.3
+    static let untaggedLanguagePenaltyAlbum: Float = 0.15
     /// Services whose explicit flag is trustworthy when it says "not explicit".
     static let explicitKnownProviders: Set<String> = ["spotify", "itunes"]
 
@@ -42,7 +45,8 @@ enum MusicCandidateRules {
 
     private static let languages: Set<String> = [
         "hindi", "tamil", "telugu", "malayalam", "kannada", "punjabi", "bengali", "marathi", "gujarati", "bhojpuri", "urdu", "english", "spanish",
-        "korean", "japanese", "chinese", "mandarin", "cantonese", "arabic", "french", "german", "portuguese", "turkish", "thai", "indonesian"
+        "korean", "japanese", "chinese", "mandarin", "cantonese", "arabic", "french", "german", "portuguese", "turkish", "thai", "indonesian",
+        "odia", "oriya", "assamese", "nepali", "sinhala", "konkani", "tulu", "persian", "farsi", "russian", "ukrainian", "italian", "vietnamese", "swahili", "hebrew", "greek"
     ]
 
     private static let foreignVersionWords: [(String, String)] = [
@@ -182,7 +186,23 @@ enum MusicCandidateRules {
         if plain(wantedTags) != plain(candTags) { return .rejected(.version) }
         if !candTags.filter({ $0.hasPrefix("lang:") }).isSubset(of: wantedTags) { return .rejected(.version) }
 
+        // Writing systems: a dub shares its title and credits with the original, so when the texts are in different scripts the recording is another language's.
+        let wantedText = ([track.title, track.album?.title].compactMap { $0 } + track.artists.map(\.name)).joined(separator: " ")
+        let candText = ([candidate.title, candidate.album, candidate.artist].compactMap { $0 }).joined(separator: " ")
+        if MusicScriptLanguage.contradict(wantedText, candText) { return .rejected(.version) }
+        let wantedLangs = wantedTags.filter { $0.hasPrefix("lang:") }.map { String($0.dropFirst(5)) }
+        let candScripts = MusicScriptLanguage.scripts(in: candText)
+        for l in wantedLangs {
+            if let sc = MusicScriptLanguage.script(ofLanguage: l), !candScripts.isEmpty, !candScripts.contains(sc) { return .rejected(.version) }
+        }
+
         var penalty: Float = 0
+        // The row names its language and the candidate does not. A dub shares its title and credits with the original upload, which usually carries no language word:
+        // so an untagged candidate ranks below one that names the language, and below more when the title itself carries the tag (the catalogue then tells the editions apart).
+        if !wantedLangs.isEmpty, candTags.allSatisfy({ !$0.hasPrefix("lang:") }) {
+            let candAffirms = wantedLangs.contains { l in MusicScriptLanguage.script(ofLanguage: l).map(candScripts.contains) ?? false }
+            if !candAffirms { penalty += versionTags(title: track.title).contains(where: { $0.hasPrefix("lang:") }) ? untaggedLanguagePenaltyTitle : untaggedLanguagePenaltyAlbum }
+        }
         let share = sharesArtist(track: track, candidateArtist: candidate.artist, candidateTitle: candidate.title)
         let wantedMs = track.durationMs, candMs = candidate.durationMs ?? 0
         let known = wantedMs > 0 && candMs > 0
@@ -278,6 +298,9 @@ enum MusicCandidateRules {
         let first = track.artists.first { $0.name.trimmingCharacters(in: .whitespaces) == artist } ?? track.artists.first
         let withArtist = first.map { [$0] } ?? []
         var list: [Plan] = [Plan(title: clean, artists: withArtist), Plan(title: clean, artists: [])]
+        // A row that names its language is searched with that word first, so the dub is found before the original upload of the same song.
+        let langs = versionTags(title: track.title, album: track.album?.title).filter { $0.hasPrefix("lang:") }.map { String($0.dropFirst(5)) }.sorted()
+        if let l = langs.first { list.insert(Plan(title: clean + " " + l.capitalized, artists: withArtist), at: 0) }
         let nonLatin = hasNonLatinScript(clean) || (artist.map(hasNonLatinScript) ?? false)
         if nonLatin {
             var r = first
@@ -294,7 +317,7 @@ enum MusicCandidateRules {
             let key = MusicText.normalize(([p.title] + p.artists.prefix(1).map(\.name)).joined(separator: " "))
             if !key.isEmpty, seen.insert(key).inserted { out.append(p) }
         }
-        return Array(out.prefix(3))
+        return Array(out.prefix(langs.isEmpty ? 3 : 4))
     }
 
     /// Up to three search texts, in order: title and artist, title alone, then the romanised form (non-Latin scripts) or the movie/album hint.

@@ -46,6 +46,47 @@ struct CandidateRuleTests {
         #expect(verdict(wanted("Song", album: "Hits (Instrumental)"), cand("Song", album: "Hits (Instrumental)")).isAccepted)
     }
 
+    /// A dubbed song shares its title, artists and length with the original upload, which usually names no language. The row's own language must not be satisfied by the original.
+    @Test func aDubbedRowDoesNotAcceptTheUntaggedOriginalAsEasilyAsItsOwnLanguage() {
+        let w = wanted("Salam Rocky Bhai (Telugu)", artist: "Ravi Basrur")
+        let own = verdict(w, cand("Salam Rocky Bhai (Telugu)", artist: "Ravi Basrur"))
+        let original = verdict(w, cand("Salaam Rocky Bhai", artist: "Ravi Basrur"))
+        guard case .accepted(let ownPenalty) = own, case .accepted(let origPenalty) = original else { Issue.record("both should pass the hard rules"); return }
+        #expect(ownPenalty == 0)
+        #expect(origPenalty >= MusicCandidateRules.untaggedLanguagePenaltyTitle)
+        #expect(verdict(w, cand("Salaam Rocky Bhai (Kannada)", artist: "Ravi Basrur")) == .rejected(.version))
+    }
+
+    @Test func aLanguageNamedOnlyByTheAlbumCountsLessThanOneInTheTitle() {
+        let w = wanted("Toofan", artist: "Ravi Basrur", album: "KGF Chapter 2 (Telugu)")
+        guard case .accepted(let p) = verdict(w, cand("Toofan", artist: "Ravi Basrur")) else { Issue.record("should pass"); return }
+        #expect(p == MusicCandidateRules.untaggedLanguagePenaltyAlbum)
+    }
+
+    @Test func rankingPutsTheRowsOwnLanguageAheadOfTheUntaggedOriginal() {
+        let w = wanted("Salam Rocky Bhai (Telugu)", artist: "Ravi Basrur")
+        let original = cand("Salaam Rocky Bhai", artist: "Ravi Basrur"), dub = cand("Salam Rocky Bhai (Telugu)", artist: "Ravi Basrur")
+        let ranked = MusicCandidateRules.rank(track: w, candidates: [original, dub], minimum: 0, limit: 2) { _, _ in 0.9 }
+        #expect(ranked.first?.source.id == dub.id)
+    }
+
+    /// The same holds for every language, not a list of them: scripts decide when the text is native.
+    @Test func differentScriptsAreDifferentLanguages() {
+        let telugu = wanted("సలాం రాకీ భాయ్", artist: "రవి బస్రూర్")
+        #expect(verdict(telugu, cand("ಸಲಾಂ ರಾಕಿ ಭಾಯ್", artist: "ರವಿ ಬಸ್ರೂರ್")) == .rejected(.version))
+        #expect(verdict(telugu, cand("సలాం రాకీ భాయ్", artist: "రవి బస్రూర్")).isAccepted)
+        let tamilRow = wanted("Vaathi Coming (Tamil)", artist: "Anirudh")
+        #expect(verdict(tamilRow, cand("வாத்தி கமிங்", artist: "Anirudh")).isAccepted)
+        #expect(verdict(tamilRow, cand("వాతి కమింగ్", artist: "Anirudh")) == .rejected(.version))
+        #expect(verdict(wanted("Chaleya (Hindi)", artist: "Anirudh"), cand("சலேயா", artist: "Anirudh")) == .rejected(.version))
+    }
+
+    @Test func aRowThatNamesALanguageIsSearchedWithItFirst() {
+        let q = MusicCandidateRules.queries(for: wanted("Salam Rocky Bhai (Telugu)", artist: "Ravi Basrur"))
+        #expect(q.first?.localizedCaseInsensitiveContains("telugu") == true)
+        #expect(MusicCandidateRules.queries(for: wanted("Blinding Lights")).count <= 3)
+    }
+
     @Test func languageTaggedVariantsAreDifferentRecordings() {
         #expect(verdict(wanted("Kaavaalaa (Tamil)", artist: "Anirudh"), cand("Kaavaalaa (Hindi Version)", artist: "Anirudh")) == .rejected(.version))
         #expect(verdict(wanted("Kaavaalaa (Tamil)", artist: "Anirudh"), cand("Kaavaalaa [Tamil]", artist: "Anirudh")).isAccepted)
