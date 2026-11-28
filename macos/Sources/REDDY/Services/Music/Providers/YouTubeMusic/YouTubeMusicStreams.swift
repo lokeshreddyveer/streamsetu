@@ -274,6 +274,7 @@ actor YouTubeMusicStreamResolver {
         // The two guest clients that serve a whole file with no token are asked together, and whichever answers first is looked at first (the one that is slower is still read afterwards if the first
         // one's stream does not pass the checks). One pacing slot covers the pair, and only these two are raced.
         var raced: [YTMClientKey: Task<YouTubeNetworkPath.Answer, Never>] = [:]
+        var ipBlocked = false          // both address families were refused for one client of this lookup: the rest are asked once, not twice
         defer { for t in raced.values { t.cancel() } }
         let racers = queue.filter { YTMClientOrder.race.contains($0) && !client.identity($0).useSignatureTimestamp }
         if !signedIn, !isUpload, racers.count == 2, !YouTubeBotGate.shared.isClosed {
@@ -309,8 +310,9 @@ actor YouTubeMusicStreamResolver {
             } else {
                 await YouTubeRequestPacer.shared.wait()
                 let c = client, sts = id.useSignatureTimestamp ? sts : nil, token = sessionToken, list = isUpload ? "MLPT" : nil
-                answer = await networkPath.run { try await c.player(videoID: videoID, client: key, signatureTimestamp: sts, poToken: token, playlistID: list) }
+                answer = await networkPath.run(bothFamilies: !ipBlocked) { try await c.player(videoID: videoID, client: key, signatureTimestamp: sts, poToken: token, playlistID: list) }
             }
+            if answer.refusedEverywhere { ipBlocked = true }
             guard let resp = answer.response else { continue }
             outcome.anyAnswer = true
             outcome.answers += 1

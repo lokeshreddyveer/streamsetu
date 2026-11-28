@@ -42,10 +42,12 @@ final class YouTubeNetworkPath: @unchecked Sendable {
     private struct Attempt: @unchecked Sendable { var response: YTMResponse? }
 
     /// Asks over the preferred family first, then over the other when the first is refused, fails or takes longer than `firstTryTimeout`. At most two requests. The family that answers becomes the preferred one.
-    func run(_ call: @escaping @Sendable () async throws -> YTMResponse) async -> Answer {
+    /// `bothFamilies` false: the other family was already found refused during this lookup, so a refusal here is not asked again over it (an IP-level block hits every client alike).
+    func run(bothFamilies: Bool = true, _ call: @escaping @Sendable () async throws -> YTMResponse) async -> Answer {
         let first = preferred
         let r1 = await attempt(first, call)
         if let r1, !Self.isBotRefusal(r1) { return Answer(response: r1, family: first, refusedEverywhere: false, requests: 1) }
+        if !bothFamilies { return Answer(response: r1, family: nil, refusedEverywhere: r1.map(Self.isBotRefusal) == true, requests: 1) }
         if Task.isCancelled { return Answer(response: r1, family: nil, refusedEverywhere: false, requests: 1) }
         let second = first.other
         let r2 = await attempt(second, call)

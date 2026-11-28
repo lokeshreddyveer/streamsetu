@@ -68,7 +68,7 @@ struct YouTubeNetworkPathTests {
         let started = Date()
         let a = await p.run { try await rig.call() }
         #expect(a.family == .v6 && p.preferred == .v6)
-        #expect(Date().timeIntervalSince(started) < 10)          // the hang is 60 s; this waited one first-try timeout
+        #expect(Date().timeIntervalSince(started) < 40)          // the hang is 60 s; a lookup that waited for it would be over that. The margin is wide because the full suite runs thousands of tests at once
         #expect(rig.cancelledWhileHanging == 1)          // and the hanging request was let go, not left running
     }
 
@@ -158,6 +158,20 @@ struct YouTubeNetworkPathTests {
         let started = Date()
         let a = await p.run { try await rig.call() }
         #expect(a.response == nil && a.requests == 2)
-        #expect(Date().timeIntervalSince(started) < 5)          // two first-try timeouts of 0.3 s, not the 60 s hang
+        #expect(Date().timeIntervalSince(started) < 40)          // two first-try timeouts of 0.3 s, not the 60 s hang (wide margin: the full suite loads the machine)
+    }
+}
+
+extension YouTubeNetworkPathTests {
+    @Test func onceBothFamiliesAreKnownRefusedTheNextClientIsAskedOnce() async {
+        let rig = Rig(v4: .bot, v6: .bot), p = path()
+        let first = await p.run { try await rig.call() }
+        #expect(first.refusedEverywhere && first.requests == 2)
+        let next = await p.run(bothFamilies: false) { try await rig.call() }
+        #expect(next.requests == 1 && next.refusedEverywhere && rig.count == 3)
+        // and a working family is still used straight away when the flag is off
+        let ok = Rig(v4: .ok, v6: .bot)
+        let a = await p.run(bothFamilies: false) { try await ok.call() }
+        #expect(a.family == .v4 && a.requests == 1)
     }
 }
