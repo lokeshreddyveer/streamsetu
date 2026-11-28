@@ -269,6 +269,30 @@ actor YouTubeMusicStreamResolver {
         var sawHigh = false
         var queue = order
         var tried = Set<YTMClientKey>()
+        // The two guest clients that serve a whole file with no token are asked together, and whichever answers first is looked at first (the one that is slower is still read afterwards if the first
+        // one's stream does not pass the checks). One pacing slot covers the pair, and only these two are raced.
+        var raced: [YTMClientKey: Task<YTMResponse?, Never>] = [:]
+        defer { for t in raced.values { t.cancel() } }
+        let racers = queue.filter { YTMClientOrder.race.contains($0) && !client.identity($0).useSignatureTimestamp }
+        if !signedIn, !isUpload, racers.count == 2, !YouTubeBotGate.shared.isClosed {
+            await YouTubeRequestPacer.shared.wait()
+            let c = client, token = sessionToken
+            for k in racers { raced[k] = Task { try? await c.player(videoID: videoID, client: k, signatureTimestamp: nil, poToken: token, playlistID: nil) } }
+            // Not a task group: a group waits for every child before it returns, and the slower request is exactly the one that must not be waited for.
+            let firstBox = FirstResult<YTMClientKey>()
+            for (k, t) in raced { Task { _ = await t.value; firstBox.resolve(k) } }
+            let first = await firstBox.value()
+            // The preferred client (the first in the guest order) gets a short grace when the other one answered first: if both are about as fast, the better one is used.
+            var winner = first
+            if first != racers[0], let preferred = raced[racers[0]] {
+                let graceBox = FirstResult<Bool>()
+                Task { _ = await preferred.value; graceBox.resolve(true) }
+                Task { try? await Task.sleep(nanoseconds: 150_000_000); graceBox.resolve(false) }
+                if await graceBox.value() { winner = racers[0] }
+            }
+            queue.removeAll { raced[$0] != nil }
+            queue.insert(contentsOf: [winner] + racers.filter { $0 != winner }, at: 0)
+        }
         while !queue.isEmpty {
             // The gate closed while this song was being tried: the other clients would only be refused the same way.
             if !signedIn, YouTubeBotGate.shared.isClosed { break }
@@ -277,8 +301,15 @@ actor YouTubeMusicStreamResolver {
             let id = client.identity(key)
             // The signature timestamp costs a request; only the clients that send one pay for it.
             if id.useSignatureTimestamp, !stsFetched { sts = await solver.signatureTimestamp(); stsFetched = true }
-            await YouTubeRequestPacer.shared.wait()
-            guard let resp = try? await client.player(videoID: videoID, client: key, signatureTimestamp: id.useSignatureTimestamp ? sts : nil, poToken: sessionToken, playlistID: isUpload ? "MLPT" : nil) else { continue }
+            let resp: YTMResponse
+            if let t = raced.removeValue(forKey: key) {
+                guard let r = await t.value else { continue }
+                resp = r
+            } else {
+                await YouTubeRequestPacer.shared.wait()
+                guard let r = try? await client.player(videoID: videoID, client: key, signatureTimestamp: id.useSignatureTimestamp ? sts : nil, poToken: sessionToken, playlistID: isUpload ? "MLPT" : nil) else { continue }
+                resp = r
+            }
             outcome.anyAnswer = true
             outcome.answers += 1
             let root = resp.dict
@@ -479,5 +510,27 @@ actor YouTubeMusicStreamResolver {
         let chosen = YTMHLS.choose(master: text, low: low, masterURL: manifest)
         let s = MusicStream(url: chosen, codec: "aac", container: "m3u8", proto: .hls, headers: headers, expiresAt: expiresAt)
         return YTMResolvedStream(videoID: videoID, streams: [s], clientKey: clientKey.rawValue, expiresAt: expiresAt, loudnessDb: nil, isLive: true)
+    }
+}
+
+/// The first value put in wins; later ones are ignored. `value()` waits for it. Used to take whichever of two requests answers first without waiting for the other.
+final class FirstResult<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var result: T?
+    private var waiter: CheckedContinuation<T, Never>?
+    func resolve(_ v: T) {
+        let w: CheckedContinuation<T, Never>? = lock.withLock {
+            guard result == nil else { return nil }
+            result = v
+            let w = waiter; waiter = nil
+            return w
+        }
+        w?.resume(returning: v)
+    }
+    func value() async -> T {
+        await withCheckedContinuation { c in
+            let ready: T? = lock.withLock { if let r = result { return r }; waiter = c; return nil }
+            if let r = ready { c.resume(returning: r) }
+        }
     }
 }

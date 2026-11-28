@@ -542,7 +542,7 @@ private func client(_ t: StubTransport, session: YouTubeMusicSession = GuestYouT
         let (t, r) = resolverSetup { playerReply() }
         let s = try await r.resolve(videoID: "vid00000001", title: "T", quality: .high, durationSeconds: 200)
         #expect(s.clientKey == "VISIONOS" && s.streams.count == 1 && s.streams[0].codec == "opus")
-        let player = try #require(t.last(path: "player"))
+        let player = try #require(t.requests.last { ($0.url?.path ?? "").hasSuffix("player") && $0.value(forHTTPHeaderField: "x-youtube-client-name") == "101" })
         #expect(player.value(forHTTPHeaderField: "x-youtube-client-name") == "101")
         // The opening, middle and tail probes are sent at the same time (a task group in YouTubeMusicStreams.validate), so which one the stub records last is not
         // fixed. The test checks the whole set: every probe is a GET with identity encoding and the ranges are exactly the ones the product plans for this length.
@@ -550,7 +550,28 @@ private func client(_ t: StubTransport, session: YouTubeMusicSession = GuestYouT
         let planned = Set(YTMClientOrder.probeRanges(length: 5000).map { "bytes=\($0.lowerBound)-\($0.upperBound)" })
         #expect(Set(probes.compactMap { $0.value(forHTTPHeaderField: "Range") }) == planned && planned.contains("bytes=4744-4999"))
         #expect(probes.allSatisfy { $0.httpMethod == "GET" && $0.value(forHTTPHeaderField: "Accept-Encoding") == "identity" })
-        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 1)
+        // VISIONOS and IOS_PRODUCER are asked together (one request each); the others are not asked while one of them works.
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 2)
+    }
+
+    /// Both whole-file guest clients are asked at once and the one that answers first is used: a slow VISIONOS does not hold up a quick IOS_PRODUCER.
+    @Test func theGuestClientThatAnswersFirstPlays() async throws {
+        let t = StubTransport { req, _ in
+            switch req.url?.path ?? "" {
+            case "/youtubei/v1/player":
+                let name = req.value(forHTTPHeaderField: "x-youtube-client-name") == "101" ? "VISIONOS" : "OTHER"
+                if name == "VISIONOS" { Thread.sleep(forTimeInterval: 0.6) }          // slower than the grace the better client gets
+                return ok(#"{"playabilityStatus":{"status":"OK"},"streamingData":{"expiresInSeconds":"21540","adaptiveFormats":[{"itag":251,"url":"https://rr1---sn.googlevideo.com/videoplayback?id=\#(name ?? "x")","mimeType":"audio/webm; codecs=\"opus\"","bitrate":130000,"contentLength":"5000","approxDurationMs":"200000"}]}}"#)
+            case "/youtubei/v1/navigation/resolve_url": return ok("{}")
+            default: return StubTransport.Reply(status: 206, body: Data())
+            }
+        }
+        let c = YouTubeMusicClient(http: MusicHTTP(transport: t), session: GuestYouTubeMusicSession(visitorData: "CgtV"), sleep: { _ in })
+        let solver = YTMStreamURLSolver(http: MusicHTTP(transport: t), runner: nil, useRegistry: { false }, cacheDirectory: nil)
+        let r = YouTubeMusicStreamResolver(client: c, solver: solver, now: { Date() })
+        let s = try await r.resolve(videoID: "vid00000003", title: "T", quality: .high, durationSeconds: 200)
+        #expect(s.clientKey == "IOS_PRODUCER")
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 2)
     }
 
     @Test func formatsWithoutLengthAreProbedWithHead() async throws {
@@ -559,18 +580,19 @@ private func client(_ t: StubTransport, session: YouTubeMusicSession = GuestYouT
         #expect(t.requests.last { $0.url?.host?.hasSuffix("googlevideo.com") == true }?.httpMethod == "HEAD")
     }
 
+    /// Every lookup that reaches YouTube asks two guest clients at once (VISIONOS and IOS_PRODUCER), so the player requests count in pairs: 2 is one lookup, 4 is two, 6 is three.
     @Test func cacheRuleNeedsExpiryBeyondNowPlusSixtyPlusDuration() async throws {
         let clock = Clock0()
         let (t, r) = resolverSetup(visionOS: { playerReply(expires: 1000) }, now: { clock.value })
         _ = try await r.resolve(videoID: "vid00000003", title: "T", quality: .high, durationSeconds: 100)
         _ = try await r.resolve(videoID: "vid00000003", title: "T", quality: .high, durationSeconds: 100)
-        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 1)
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 2)
         // 1000 s of life left minus 60 minus a 950 s track is not enough: resolve again.
         _ = try await r.resolve(videoID: "vid00000003", title: "T", quality: .high, durationSeconds: 950)
-        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 2)
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 4)
         clock.advance(2000)
         _ = try await r.resolve(videoID: "vid00000003", title: "T", quality: .high, durationSeconds: 1)
-        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 3)
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 6)
     }
 
     @Test func playbackFailureEvictsTheCache() async throws {
@@ -578,7 +600,7 @@ private func client(_ t: StubTransport, session: YouTubeMusicSession = GuestYouT
         _ = try await r.resolve(videoID: "vid00000004", title: "T", quality: .high, durationSeconds: 1)
         await r.reportPlaybackFailure(videoID: "vid00000004")
         _ = try await r.resolve(videoID: "vid00000004", title: "T", quality: .high, durationSeconds: 1)
-        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 2)
+        #expect(t.requests.filter { $0.url?.path.hasSuffix("player") == true }.count == 4)
     }
 
     @Test func uploadsNeedAnAccountAndAreNeverCached() async {

@@ -51,6 +51,8 @@ enum YouTubePlayability: Sendable, Equatable {
 /// when the middle-of-file probe passes (their addresses stop working after the first MiB).
 enum YTMClientOrder {
     static let guest: [YTMClientKey] = [.visionOS, .iosProducer, .tvhtml5Simply, .ios, .androidVR]
+    /// The guest clients asked together for a song: both serve the whole file straight from the answer, with no cipher and no token.
+    static let race: Set<YTMClientKey> = [.visionOS, .iosProducer]
     /// Offsets a whole-file probe reads: start, the first MiB boundary, the middle and the tail.
     static func probeRanges(length: Int) -> [ClosedRange<Int>] {
         guard length > 0 else { return [] }
