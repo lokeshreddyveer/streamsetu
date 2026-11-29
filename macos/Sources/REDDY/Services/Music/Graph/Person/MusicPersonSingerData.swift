@@ -91,17 +91,20 @@ extension MusicPersonReader {
     }
 
     static func languageCode(_ raw: String?) -> String? {
-        guard let t = raw?.trimmingCharacters(in: .whitespaces).lowercased(), !t.isEmpty, t.count <= 16 else { return nil }
+        guard let t = raw?.trimmingCharacters(in: .whitespaces).lowercased(), !t.isEmpty, t.count <= 40 else { return nil }          // long enough for "Kurdish (Kurmanji)" and "Norwegian Nynorsk"
         // The sources' words for "no language" are not languages.
         if ["xx", "und", "zxx", "mul", "mis", "zz", "00"].contains(t) { return nil }
         let map = ["bengali": "bn", "hin": "hi", "tel": "te", "tam": "ta", "mal": "ml", "kan": "kn", "eng": "en", "kor": "ko", "ben": "bn", "pan": "pa", "mar": "mr", "guj": "gu", "urd": "ur", "jpn": "ja", "spa": "es", "fra": "fr", "fre": "fr"]
         // A full name ("malayalam", "kannada") is looked up as a name: its first two letters are another language's code (ma, ka, be). A word that is neither a known name nor
         // a code is no language rather than a wrong one.
-        return map[t] ?? MusicLanguageNames.code(forEnglishName: t) ?? (t.count <= 3 ? t : nil)
+        if let known = map[t] { return known }
+        // Every language the app knows, by its name or any code a source uses ("Tagalog" and "tl" are both "fil", "Bhojpuri" is "bho").
+        if let l = MusicLanguage(stated: t), l != .latin, let c = l.code { return c }
+        return MusicLanguageNames.code(forEnglishName: t) ?? (t.count <= 3 ? t : nil)
     }
 
     static func languageName(_ code: String) -> String {
-        MusicLanguageNames.displayName(code: code)?.capitalized(with: Locale(identifier: Localized.activeCode)) ?? code.uppercased()
+        MusicLanguageNames.displayName(code: code)?.capitalized(with: Locale(identifier: Localized.activeCode)) ?? MusicLanguage(stated: code).map(\.displayName) ?? code.uppercased()
     }
 
     /// Singers who sang for the same top composers (two composers, twenty songs each): ranked by shared songs, plus stored `collaboratedWith` links.

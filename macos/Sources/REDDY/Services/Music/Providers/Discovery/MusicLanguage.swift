@@ -31,7 +31,13 @@ struct MusicLanguage: Hashable, Codable, Sendable, RawRepresentable, CaseIterabl
     var code: String? { entry.code }
 
     /// The languages of the Indian subcontinent that have their own lists (their songs are looked up the same way).
-    var isSouthAsian: Bool { [Self.telugu, .hindi, .tamil, .kannada, .malayalam, .bengali, .punjabi, .marathi, .gujarati].contains(self) }
+    /// A language of the Indian subcontinent: the ones named first, and any other language not written in Latin letters that is spoken in India, Pakistan, Bangladesh, Sri Lanka, Nepal or Bhutan
+    /// (Odia, Assamese, Urdu, Bhojpuri, Sinhala, Nepali...). English and the other Latin-letter languages of those countries are not.
+    var isSouthAsian: Bool {
+        if [Self.telugu, .hindi, .tamil, .kannada, .malayalam, .bengali, .punjabi, .marathi, .gujarati].contains(self) { return true }
+        guard script != .latin, self != .latin else { return false }
+        return !Set(countries).isDisjoint(with: ["in", "pk", "bd", "lk", "np", "bt"])
+    }
 
     /// English name; the screen passes it through `Localized.string`.
     var englishName: String { entry.english }
@@ -204,7 +210,7 @@ enum MusicLanguageCatalog {
     /// Main languages of countries, ISO region (lower case) to language codes, first the most spoken. The system's list says where a language is spoken but not which are a country's main ones, so
     /// this is the one place that is written out: it only decides which language lists a country's page leads with.
     static let countryLanguages: [String: [String]] = [
-        "in": ["hi", "te", "ta", "kn", "ml", "bn", "mr", "pa", "gu", "ur", "or", "as", "bho", "mai", "kok", "tcy", "sat", "doi", "raj", "bgc", "en"], "pk": ["ur", "pa", "sd", "ps", "en"], "bd": ["bn", "en"], "lk": ["si", "ta", "en"], "np": ["ne", "hi", "en"],
+        "in": ["hi", "te", "ta", "kn", "ml", "bn", "mr", "pa", "gu", "ur", "or", "as", "bho", "mai", "kok", "tcy", "sat", "doi", "raj", "bgc", "awa", "hne", "mag", "mni", "brx", "en"], "pk": ["ur", "pa", "sd", "ps", "en"], "bd": ["bn", "en"], "lk": ["si", "ta", "en"], "np": ["ne", "hi", "en"],
         "us": ["en", "es"], "gb": ["en"], "ca": ["en", "fr"], "au": ["en"], "nz": ["en"], "ie": ["en"], "za": ["en", "zu", "af", "xh"], "ng": ["en", "yo", "ha", "ig"], "ke": ["sw", "en"], "gh": ["en"],
         "tz": ["sw", "en"], "et": ["am", "om", "ti"], "eg": ["ar"], "sa": ["ar"], "ae": ["ar", "en"], "ma": ["ar", "fr"], "dz": ["ar", "fr"], "iq": ["ar", "ku"], "il": ["he", "ar", "en"], "ir": ["fa"],
         "tr": ["tr", "ku"], "mx": ["es"], "ar": ["es"], "co": ["es"], "cl": ["es"], "pe": ["es", "qu"], "ve": ["es"], "es": ["es", "ca", "gl", "eu"], "br": ["pt"], "pt": ["pt"],

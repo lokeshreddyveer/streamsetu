@@ -33,10 +33,7 @@ struct RadioAdapters {
         case .genre, .language, .mood:
             guard let q = seed.query, let p = hub.registry.activeMetadata else { return ([], false) }
             var found = ((try? await p.searchTracks(q, page: nil))?.items ?? []).filter { $0.isPodcast != true }
-            if let key = seed.languageKey {
-                let inLanguage = found.filter { MusicLanguageDetector.language(of: $0)?.rawValue == key }
-                if !inLanguage.isEmpty { found = inLanguage }
-            }
+            if let key = seed.languageKey { found = RadioSeedWords.inLanguage(found, key: key) }
             for (i, t) in found.enumerated() { out.append(RadioCandidate(track: t, source: .provider, rank: i, reason: MusicAutoplayReason(.radio, seed.name), fromSeed: true)) }
             for t in found.prefix(2) { out += await recommendations(from: t, limit: limit / 2, startRank: 30) }
         }

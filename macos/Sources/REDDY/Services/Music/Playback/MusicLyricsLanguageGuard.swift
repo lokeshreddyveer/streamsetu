@@ -25,8 +25,12 @@ enum MusicLyricsLanguageGuard {
         let counts = MusicLanguageDetector.scriptCounts(sample(l)).filter { $0.key != .latin }
         let total = counts.values.reduce(0, +)
         guard total >= 12 else { return true }                       // too little non-Latin text to judge
-        // Scripts a language is also written in: Hindi and Urdu songs are printed in Devanagari or in Arabic script, so either passes.
-        let accepted: Set<MusicLanguage> = expected == .hindi ? [.hindi, .arabic] : expected == .arabic ? [.arabic, .hindi] : [expected]
+        // The counts are kept per writing system, under the language that stands for it (Marathi and Nepali are counted under Hindi's Devanagari): the expected language is looked up by its script.
+        let script = expected.script
+        // Scripts a language is also written in: Hindi and Urdu songs are printed in Devanagari or in Arabic script, so either passes; Japanese and Korean lyrics carry Han characters too.
+        var accepted: Set<MusicLanguage> = [script]
+        if script == .hindi || script == .arabic { accepted = [.hindi, .arabic] }
+        if script == .japanese || script == .korean { accepted.insert(MusicLanguage(rawValue: "zh") ?? script) }
         let mine = accepted.reduce(0) { $0 + (counts[$1] ?? 0) }
         return Double(mine) / Double(total) >= 0.25                  // the expected script is a real part of it (mixed songs pass)
     }

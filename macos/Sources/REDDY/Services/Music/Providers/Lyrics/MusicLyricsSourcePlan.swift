@@ -68,9 +68,18 @@ struct MusicLyricsLocale: Equatable, Sendable {
     /// A song from the Indian subcontinent (a regional script or a regional language word).
     var indian: Bool
 
-    private static let words: [String: MusicLanguage] = [
-        "telugu": .telugu, "tollywood": .telugu, "hindi": .hindi, "bollywood": .hindi, "tamil": .tamil, "kollywood": .tamil, "kannada": .kannada,
-        "sandalwood": .kannada, "malayalam": .malayalam, "mollywood": .malayalam, "punjabi": .punjabi, "bengali": .bengali]
+    /// The words a title or album may carry that name a language: every language the app knows by its English name, and the industries and scenes the catalogue knows by their own words
+    /// (Tollywood, Kollywood, Bollywood, Sandalwood, Mollywood, K-pop, J-pop). Names shorter than four letters are left out (too likely to be another word).
+    static let words: [String: MusicLanguage] = {
+        var m: [String: MusicLanguage] = [:]
+        for l in MusicLanguage.allCases where l != .latin {
+            let name = l.englishName.lowercased()
+            if name.count >= 4, name.allSatisfy({ $0.isLetter }) { m[name] = l }
+            for tag in l.lastFMTags where !tag.contains(" ") && tag.count >= 5 && tag.lowercased() != name && m[tag.lowercased()] == nil { m[tag.lowercased()] = l }
+        }
+        for w in ["latin", "world", "pop", "folk", "rock", "dance", "latino"] { m[w] = nil }          // genre words that are also a tag of some language
+        return m
+    }()
 
     static func detect(title: String, artists: String, album: String?) -> MusicLyricsLocale {
         let text = [title, artists, album ?? ""].joined(separator: " ")
@@ -78,7 +87,9 @@ struct MusicLyricsLocale: Equatable, Sendable {
             return MusicLyricsLocale(language: l, indian: l.isSouthAsian)
         }
         let lower = text.lowercased()
-        for (w, l) in words where lower.range(of: "\\b\(w)\\b", options: .regularExpression) != nil { return MusicLyricsLocale(language: l, indian: true) }
+        for token in lower.split(whereSeparator: { !$0.isLetter && $0 != "-" }) {
+            if let l = words[String(token)] { return MusicLyricsLocale(language: l, indian: l.isSouthAsian) }
+        }
         return MusicLyricsLocale(language: nil, indian: false)
     }
 }
