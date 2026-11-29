@@ -1,5 +1,5 @@
-<!-- atlas-inputs-sha256: 058bf575139fef51137bc52a49db3f61e941a2a955b82728d04d604438f951e3 -->
-<!-- coverage-body-sha256: 754a00a4584e0800ee357b512dd34d8673fa60c45cc2fc45a7ff86936736f982 -->
+<!-- atlas-inputs-sha256: 68edfa1b7709058243f7ca16627a016d75e2b68cda88bc2457b6db053aa1eca2 -->
+<!-- coverage-body-sha256: 3cd1d707950e2702fc9f60a5ef11b77077167594bc4a45ecef42dd3c765b3c50 -->
 # Assistant coverage
 
 Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to rewrite it). Everything Setu can answer about the app is one entry in `macos/Sources/REDDY/Atlas`; this page lists them all. *Reviewed* means the wording was checked against the code by a person or in a test; the rest was written from the code and has not had a second look. Setu answers from these entries with no language model.
@@ -10,7 +10,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 |---|---|---|---|---|---|
 | Screens | 165 | 144 | 122 | 46 | 45 |
 | Settings pages | 24 | 24 | 6 | 18 | 18 |
-| Controls and settings groups | 1762 | 630 | 1558 | 235 | 235 |
+| Controls and settings groups | 1782 | 630 | 1578 | 235 | 235 |
 | Settings | 151 | 151 | 143 | 89 | 90 |
 | Menu commands | 47 | 47 | 47 | 1 | 1 |
 | Keyboard shortcuts | 54 | 54 | 51 | 0 | 3 |
@@ -20,7 +20,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 | How-tos | 78 | 78 | 77 | 60 | 62 |
 | Troubleshooting | 39 | 39 | 39 | 25 | 25 |
 | About Setu and what is new | 23 | 23 | 20 | 18 | 18 |
-| **All** | **2430** | **1277** | 2113 | 551 | 552 |
+| **All** | **2450** | **1277** | 2133 | 551 | 552 |
 
 Entries Setu explains but never changes (app lock, proxy, parental controls and similar): 57.
 
@@ -862,17 +862,37 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.expandedPlayerNext | Next | Music > Expanded player | explained only | Mac | no |
 | control.music.expandedPlayerPrevious | Previous | Music > Expanded player | explained only | Mac | no |
 | control.music.expandedPlayerRetry | Retry in the full-window player | Music > Expanded player | explained only | Mac | no |
+| control.music.exploreAlternative | Show another list | Music > Explore | explained only | Mac | no |
 | control.music.exploreChartShowAll | Show all chart songs | Music > Menus | explained only | Mac | no |
+| control.music.exploreChartType | Choose a chart type | Music > Explore | explained only | Mac | no |
+| control.music.exploreCommunity | Community picks | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountrySearch | Search countries | Music > Explore | explained only | Mac | no |
 | control.music.exploreFeatureCards | Explore feature cards | Music > Explore | destination music | Mac | yes |
+| control.music.exploreFiltersPill | Explore filters | Music > Explore | explained only | Mac | no |
 | control.music.exploreGenre | Open a genre | Music > Explore | explained only | Mac | no |
 | control.music.exploreHeroOpen | Open the featured item | Music > Explore | explained only | Mac | no |
 | control.music.exploreHeroPlay | Play the featured item | Music > Explore | explained only | Mac | yes |
+| control.music.exploreHideExplicit | Hide explicit songs in Explore | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageClear | Clear Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguagePill | Choose Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageSearch | Search Explore languages | Music > Explore | explained only | Mac | no |
 | control.music.exploreLanguageTile | Language tile on Explore | Music > Explore > Languages | destination music | Mac | yes |
+| control.music.exploreLanguageToggle | Pick an Explore language | Music > Explore | explained only | Mac | no |
+| control.music.explorePinLanguage | Pin an Explore language | Music > Explore | explained only | Mac | no |
+| control.music.explorePinRegion | Pin a country | Music > Explore | explained only | Mac | no |
+| control.music.explorePlayableOnly | Only playable songs in Explore | Music > Explore | explained only | Mac | no |
 | control.music.exploreRagas | Ragas | Music > Menus | explained only | Mac | no |
+| control.music.exploreReset | Reset Explore | Music > Explore | explained only | Mac | no |
+| control.music.exploreRetry | Try Explore again | Music > Explore | explained only | Mac | no |
 | control.music.exploreSeeAllBack | Back to Explore | Music > Menus | explained only | Mac | no |
 | control.music.exploreSeeAllPage | Explore shelf, full page | Music > Menus | explained only | Mac | no |
 | control.music.exploreSeeAllPlay | Play the whole Explore list | Music > Menus | explained only | Mac | no |
+| control.music.exploreShowAll | Show the whole chart | Music > Explore | explained only | Mac | no |
 | control.music.exploreShuffleChart | Shuffle the chart | Music > Explore > Chart | destination music | Mac | yes |
+| control.music.exploreSoundtracks | Soundtracks | Music > Explore | explained only | Mac | no |
+| control.music.exploreTab | Choose an Explore tab | Music > Explore | explained only | Mac | no |
+| control.music.exploreWindow | Choose a chart period | Music > Explore | explained only | Mac | no |
+| control.music.exploreWorldwideCountry | Open a country's chart | Music > Explore | explained only | Mac | no |
 | control.music.facetSearch | Search for the language or era | Music > Explore > Languages and eras | explained only | Mac | no |
 | control.music.filmActor | Open an actor | Music > Film info | explained only | Mac | no |
 | control.music.filmAddToPlaylist | Add the film's songs to a playlist | Music > Film > Add to playlist | explained only | Mac | no |

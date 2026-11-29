@@ -6,7 +6,7 @@ import SwiftUI
 /// Explore: charts and new releases for a country, languages, and every mood and genre as a cover tile.
 struct MusicExplorePage: View {
     @Bindable var hub: MusicHub
-    var body: some View { MusicExploreView(hub: hub) }
+    var body: some View { ExploreScreen(hub: hub) }
 }
 
 /// What the Radio page offers a start from: the playing song, liked songs and recently played songs, each once.
