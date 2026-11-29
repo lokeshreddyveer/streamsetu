@@ -332,6 +332,17 @@ enum AtlasMusicContextMenu {
         c("control.music.settingsAcoustIDField", "AcoustID key field", "Where you paste your AcoustID key."),
         c("control.music.settingsAcoustIDSave", "Save AcoustID key", "Saves the key you pasted."),
         c("control.music.settingsAcoustIDRemove", "Remove AcoustID key", "Forgets the saved key."),
+        c("control.music.countryLanguageChip", "Language of this country", "In Explore, under a country's \"Music of\" heading: opens that language's own page."),
+        c("control.music.languageBack", "Back from a language page", "Escape on a language page: goes back to where you came from."),
+        c("control.music.languagePlay", "Play language", "On a language page: plays that language's songs from the top."),
+        c("control.music.languageShuffle", "Shuffle language", "On a language page: plays that language's songs in a new order."),
+        c("control.music.languageShowAllSongs", "Show all songs of a language", "On a language page: opens the full list under Top songs or More new songs."),
+        c("control.music.languageMoreChip", "Another language", "On a language page, under More languages: opens that language's page."),
+        c("control.music.newReleasesWindow", "New releases time frame", "Under New releases: picks this week, this month, the last three months or this year; only releases dated inside it are shown."),
+        c("control.music.setupLanguageSearch", "Find a language", "In first-run setup, Languages: type a language's name, in any writing, to find it among every language the app knows."),
+        c("control.music.setupLanguagesAll", "Show all languages", "In first-run setup, Languages: shows every language the app knows, or only the common ones."),
+        c("control.music.settingsRefreshHours", "Refresh in the background", "In Music settings, Sources & Plugins: how often, while the app is open, Music asks its sources again for new releases, charts, Explore and Listen Now. Off, every 4 hours or every 6 hours."),
+        c("control.music.settingsRefreshNow", "Refresh now", "In Music settings, Sources & Plugins: asks every source again right now, whatever the schedule, unless the profile is locked or you are offline."),
         c("control.music.settingsFpcalc", "Fingerprint tool", "In Music settings, Local folders: shows where Chromaprint's fpcalc tool was found."),
     ]
 }

@@ -137,6 +137,7 @@ final class MusicHub {
         Task { await MusicHomeFeedModel.shared.preload() }
         guard !attached else { return }
         attached = true
+        if allowed { MusicRefreshScheduler.shared.start(hub: self) }          // refreshes Music's data every few hours while the app is open, if the person has not turned it off
         MusicExtras.shared.attach(to: self)
         _ = devices          // restores the remote-control host after a relaunch, only if the person left it switched on
         let player = self.player

@@ -111,7 +111,7 @@ extension HomeItem {
 // MARK: - the feed
 
 enum HomeSectionKind: String, Codable, Sendable {
-    case madeForYou, newForYou, onRepeat, rediscover, artistsYouLove, because, graph, quickPicks, timeOfDay, albumsMostPlayed, yourDecade, yourPlaylists, languageMix, localMusic, genrePicks
+    case madeForYou, newForYou, onRepeat, rediscover, artistsYouLove, because, graph, quickPicks, timeOfDay, albumsMostPlayed, yourDecade, yourPlaylists, languageMix, localMusic, genrePicks, recentlyPlayed
 }
 
 struct HomeSection: Codable, Hashable, Sendable, Identifiable {
@@ -174,6 +174,8 @@ struct HomeSignals: Sendable {
     /// The language of the person's songs where it could be found beyond the title's script (track uid -> language), and new songs in the languages they play most (language -> songs), searched in the active source.
     var trackLanguages: [String: String] = [:]
     var languageSongs: [String: [HomeItem]] = [:]
+    /// New albums, dated, in the languages the person plays most (language -> albums, newest first): the same engine as a language page's "New releases".
+    var languageFresh: [String: [HomeItem]] = [:]
     /// Playlists that feature the artists the person plays most (found by searching the active source).
     var playlistsForYou: [HomeItem] = []
     /// A sample of songs from the music folders the person added.

@@ -32,6 +32,9 @@ struct MusicExtrasSettingsSection: View {
     @State private var folders = LocalMediaFolders.shared
     @State private var tidy: MusicLocalTidySheet.Tab?
     @State private var healthOpen = false
+    @State private var refreshHours = MusicRefreshSettings.hours()
+    @State private var refreshing = false
+    @State private var refreshedAt = MusicRefreshSettings.lastRun()
     @State private var toolsOpen = false
 
     init(hub: MusicHub, part: Part = .library) {
@@ -42,7 +45,7 @@ struct MusicExtrasSettingsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MusicTokens.settingsGroupSpacing) {
-            if part == .library { localFolders } else { pluginUpdates }
+            if part == .library { localFolders } else { refreshGroup; pluginUpdates }
         }
         .task { await folders.refresh() }
         .sheet(isPresented: $toolsOpen) { MusicConvertSheet(hub: hub) { toolsOpen = false } }
@@ -105,6 +108,24 @@ struct MusicExtrasSettingsSection: View {
     }
 
     // MARK: updates
+
+    // MARK: keeping Music fresh
+
+    private var refreshGroup: some View {
+        MusicSettingsGroup(title: "Keep Music fresh",
+                           footer: "While the app is open, Music asks its sources again every few hours for new releases, charts, Explore and Listen Now, so pages open already up to date. It waits when the profile is locked, you are offline, the connection is metered, the Mac is in low-power mode or a song is starting, and in a private session it refreshes only public lists.") {
+            MusicPickerRow(title: "Refresh in the background", atlas: "control.music.settingsRefreshHours",
+                           selection: Binding(get: { refreshHours }, set: { refreshHours = $0; MusicRefreshSettings.setHours($0) }),
+                           options: [(0, "Off"), (4, "Every 4 hours"), (6, "Every 6 hours")])
+            MusicSettingsRow(title: "Refresh now", detail: refreshedAt.map { Localized.string("Last refreshed %@", $0.formatted(date: .abbreviated, time: .shortened)) }) {
+                Button((refreshing ? "Refreshing…" : "Refresh now").loc) {
+                    refreshing = true
+                    Task { _ = await MusicRefreshScheduler.shared.refreshNow(hub: hub); refreshedAt = MusicRefreshSettings.lastRun(); refreshing = false }
+                }
+                .musicButton().disabled(refreshing).accessibilityLabel(Text("Refresh Music now")).atlas("control.music.settingsRefreshNow")
+            }
+        }
+    }
 
     private var pluginUpdates: some View {
         MusicSettingsGroup(title: "Plugin updates", footer: "Updates are never installed on their own. You see what changed and any new permissions, then decide.") {

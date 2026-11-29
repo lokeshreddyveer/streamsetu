@@ -165,6 +165,64 @@ final class MusicHomeFeedModel {
         Task.detached(priority: .utility) { HomeFeedCache.clear() }
     }
 
+    private var graphTask: Task<Void, Never>?
+
+    /// How long the page waits for the sources together, and for the graph.
+    static let composeBudget: TimeInterval = 9
+    static let graphWait: TimeInterval = 5
+
+    /// The work's answer, or `fallback` when it is not ready in `seconds`: it returns at the deadline whatever the work is doing. With `cancelOnTimeout` the work is told to stop (a source being asked);
+    /// without it the work carries on by itself (the graph, which places its own shelves when it is done). Leaving the page (cancelling the caller) stops the wait at once.
+    nonisolated static func within<T: Sendable>(_ seconds: TimeInterval, _ fallback: T, cancelOnTimeout: Bool = true, _ work: @escaping @Sendable () async -> T) async -> T {
+        let race = Race<T>()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<T, Never>) in
+                race.arm(cont)
+                let worker = Task { race.finish(await work()) }
+                let timer = Task {
+                    try? await Task.sleep(nanoseconds: UInt64(max(0.05, seconds) * 1_000_000_000))
+                    if race.finish(fallback), cancelOnTimeout { worker.cancel() }
+                }
+                race.onFinish { timer.cancel() }
+                race.onCancel { timer.cancel(); if cancelOnTimeout { worker.cancel() } }
+            }
+        } onCancel: { race.cancelled(fallback) }
+    }
+
+    /// Resolves a continuation once: whoever answers first wins, the rest are ignored.
+    private final class Race<T: Sendable>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cont: CheckedContinuation<T, Never>?
+        private var done = false
+        private var pending: T?
+        private var finishHooks: [@Sendable () -> Void] = []
+        private var cancelHooks: [@Sendable () -> Void] = []
+        func arm(_ c: CheckedContinuation<T, Never>) {
+            lock.lock(); defer { lock.unlock() }
+            if done, let v = pending { pending = nil; c.resume(returning: v) } else { cont = c }
+        }
+        func onFinish(_ h: @escaping @Sendable () -> Void) { lock.lock(); let run = done; if !run { finishHooks.append(h) }; lock.unlock(); if run { h() } }
+        func onCancel(_ h: @escaping @Sendable () -> Void) { lock.lock(); let run = done; if !run { cancelHooks.append(h) }; lock.unlock(); if run { h() } }
+        /// True when this call was the one that decided the answer.
+        @discardableResult func finish(_ v: T) -> Bool {
+            lock.lock()
+            guard !done else { lock.unlock(); return false }
+            done = true
+            let c = cont; cont = nil
+            if c == nil { pending = v }
+            let hooks = finishHooks; finishHooks = []; cancelHooks = []
+            lock.unlock()
+            c?.resume(returning: v)
+            hooks.forEach { $0() }
+            return true
+        }
+        func cancelled(_ fallback: T) {
+            lock.lock(); let hooks = cancelHooks; lock.unlock()
+            hooks.forEach { $0() }
+            finish(fallback)
+        }
+    }
+
     // MARK: compose
 
     /// Composes, and composes again when what the feed was made from changed meanwhile (three tries; the next change asks again).
@@ -206,12 +264,18 @@ final class MusicHomeFeedModel {
             // The names of songs whose own language is not known follow the languages this person plays (from their listening).
             MusicNativeNames.shared.setPreferred(Set(languageTaste.bucketShare.filter { $0.value >= 0.15 }.compactMap { MusicLanguage(rawValue: $0.key) }))
             let seeds = MusicHomeSignalLoader.seedArtists(taste: taste, followed: signals.followed, limit: 16)
-            async let releases = MusicHomeSignalLoader.releases(hub: hub, seeds: Self.releaseSeeds(seeds, seed: seed))
-            async let adjacent = MusicHomeSignalLoader.adjacent(hub: hub, taste: taste, seeds: seeds, visit: seed)
-            async let genrePicks = MusicHomeSignalLoader.genreShelves(hub: hub, taste: taste, wording: wording)
-            async let playlists = MusicHomeSignalLoader.playlistsForYou(hub: hub, taste: taste)
-            async let languageSongs = MusicHomeSignalLoader.languageSongs(hub: hub, taste: languageTaste)
-            async let graphDone: Void = loadGraph(hub: hub, seed: seed, force: true)
+            // Each source is asked together and none is waited for past its share of the budget: a page that is ready in a few seconds without one slow source beats a complete page a minute later.
+            // The graph keeps loading after the page is composed (its shelves are placed when it is done), so a slow graph never holds the page.
+            let budget = Self.composeBudget
+            async let releases = Self.within(budget, [MusicAlbum]()) { await MusicHomeSignalLoader.releases(hub: hub, seeds: Self.releaseSeeds(seeds, seed: seed)) }
+            async let adjacent = Self.within(budget, [HomeItem]()) { await MusicHomeSignalLoader.adjacent(hub: hub, taste: taste, seeds: seeds, visit: seed) }
+            async let genrePicks = Self.within(budget, [HomeSection]()) { await MusicHomeSignalLoader.genreShelves(hub: hub, taste: taste, wording: wording) }
+            async let playlists = Self.within(budget, [HomeItem]()) { await MusicHomeSignalLoader.playlistsForYou(hub: hub, taste: taste) }
+            async let languageSongs = Self.within(budget, [String: [HomeItem]]()) { await MusicHomeSignalLoader.languageSongs(hub: hub, taste: languageTaste) }
+            async let languageFresh = Self.within(budget, [String: [HomeItem]]()) { await MusicHomeSignalLoader.languageFresh(hub: hub, taste: languageTaste) }
+            graphTask?.cancel()          // the graph of a compose that was replaced is not carried on beside the new one
+            let task = Task { await self.loadGraph(hub: hub, seed: seed, force: true) }
+            graphTask = task
             signals.releases = (await releases).filter { r in !r.artists.contains { hub.library.isBlacklisted(artist: $0) } }
             // A song marked Never Play after an answer was cached must not come back from the cache.
             let allowed: (HomeItem) -> Bool = { item in
@@ -221,7 +285,9 @@ final class MusicHomeFeedModel {
             signals.genreShelves = await genrePicks.map { c in var c = c; c.items = hidden.filter(c.items).filter(allowed); return c }
             signals.playlistsForYou = hidden.filter(await playlists).filter(allowed)
             signals.languageSongs = (await languageSongs).mapValues { hidden.filter($0).filter(allowed) }
-            await graphDone
+            signals.languageFresh = (await languageFresh).mapValues { hidden.filter($0).filter(allowed) }
+            // The graph is given a short while: when it is ready the films are used for the hero, when not the page does not wait (the graph block still fills in when it finishes).
+            _ = await Self.within(Self.graphWait, (), cancelOnTimeout: false) { await task.value }
             signals.films = graph.first { $0.id == "fill.personal.films" }?.tiles.prefix(4).map {
                 HomeFilmPick(entityRaw: $0.entity.rawValue, title: $0.title, subtitle: $0.subtitle, imageURL: $0.imageRef)
             } ?? []

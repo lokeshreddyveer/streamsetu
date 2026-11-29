@@ -17,17 +17,22 @@ final class MusicLanguageModel {
         guard !started else { return }
         started = true
         await run(hub: hub)
+        // A load cut short (the page was left while it ran) is not a finished one: the next visit asks again, keeping what had arrived meanwhile.
+        if Task.isCancelled { started = false; loading = true }
     }
 
     func reload(hub: MusicHub) async {
+        // Try again asks the sources again: the kept release pool of this language is let go first.
+        if let id = hub.registry.activeMetadata?.info.id { await MusicFreshPoolStore.shared.forget(id + "|" + language.rawValue) }
         data = MusicLanguageHubData(); loading = true
         await run(hub: hub)
     }
 
     private func run(hub: MusicHub) async {
-        let source = MusicLanguageHub(provider: hub.registry.activeMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch)
+        let source = MusicLanguageHub.forApp(provider: hub.registry.activeMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch)
         let me = self
         await source.load(language) { part in await MainActor.run { me.data.apply(part) } }
+        guard !Task.isCancelled else { return }
         loading = false
         let d = data, name = language.rawValue
         MusicDebugLog.log("language", "\(name): songs \(d.songs.count), new \(d.newSongs.count), albums \(d.albums.count), singers \(d.singers.count), films \(d.films.count), people \(d.people.count), playlists \(d.playlists.count), missing \(d.missing.keys.sorted())")
@@ -98,7 +103,7 @@ struct MusicLanguagePage: View {
 
     private var backButton: some View {
         Button { hub.nav.back() } label: { EmptyView() }
-            .buttonStyle(.plain).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true).keyboardShortcut(.cancelAction)
+            .buttonStyle(.plain).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true).keyboardShortcut(.cancelAction).atlas("control.music.languageBack")
     }
 
     // MARK: hero
@@ -121,9 +126,9 @@ struct MusicLanguagePage: View {
                     if let own = l.nativeName, own.lowercased() != l.displayName.lowercased() { Text(verbatim: own).musicText(.section).foregroundStyle(MusicInk.onArtworkSecondary) }
                     HStack(spacing: MusicSpace.xs) {
                         Button { hub.play(songs, at: 0, sourceName: l.displayName) } label: { Label(Localized.string("Play"), systemImage: "play.fill") }
-                            .musicButton(.hero, size: .large).disabled(songs.isEmpty).accessibilityLabel(Localized.string("Play %@", l.displayName))
+                            .musicButton(.hero, size: .large).disabled(songs.isEmpty).accessibilityLabel(Localized.string("Play %@", l.displayName)).atlas("control.music.languagePlay")
                         Button { hub.playShuffled(songs, sourceName: l.displayName) } label: { Label(Localized.string("Shuffle"), systemImage: "shuffle") }
-                            .musicButton(.secondary, size: .large).disabled(songs.isEmpty).accessibilityLabel(Localized.string("Shuffle %@", l.displayName))
+                            .musicButton(.secondary, size: .large).disabled(songs.isEmpty).accessibilityLabel(Localized.string("Shuffle %@", l.displayName)).atlas("control.music.languageShuffle")
                     }
                 }
                 .padding(MusicSpace.xl)
@@ -192,7 +197,7 @@ struct MusicLanguagePage: View {
             MusicChartSongs(hub: hub, tracks: open ? list : Array(list.prefix(MusicLanguageLayout.songPreview)), chartID: "language:" + l.rawValue + ":" + key)
             if !open, list.count > MusicLanguageLayout.songPreview {
                 Button(Localized.string("Show all %@ songs", "\(list.count)")) { expanded.insert(key) }
-                    .buttonStyle(.plain).musicText(.caption).foregroundStyle(ColorTokens.textSecondary).frame(minHeight: MusicTokens.hitTarget).hoverHighlight()
+                    .buttonStyle(.plain).musicText(.caption).foregroundStyle(ColorTokens.textSecondary).frame(minHeight: MusicTokens.hitTarget).hoverHighlight().atlas("control.music.languageShowAllSongs")
             }
         }
     }
@@ -206,7 +211,7 @@ struct MusicLanguagePage: View {
     // MARK: films and people (each leads somewhere)
 
     private func filmCard(_ f: MusicFilmCredit) -> some View {
-        MusicGraphFilmCard(title: f.title, year: f.year, subtitle: Localized.string("Songs from the film"), imageRef: f.posterPath.map { MusicFilmTMDBParser.imageBase + "w342" + $0 }) {
+        MusicGraphFilmCard(title: f.title, year: f.year, subtitle: Localized.string("Songs from the film"), imageRef: f.posterPath.map { MusicLanguageFilms.imageAddress($0, size: "w342") }) {
             hub.open(.genre(MusicBrowseGenre(id: "search:" + f.title + " songs", name: f.title)))
         }
     }
@@ -241,7 +246,7 @@ struct MusicLanguagePage: View {
                     HStack(spacing: MusicSpace.xs) {
                         ForEach(others, id: \.self) { o in
                             Button { hub.open(.genre(MusicBrowseGenre(id: MusicLanguageLayout.routeID(o), name: o.displayName))) } label: { Text(verbatim: o.displayName).musicText(.caption) }
-                                .musicButton(.secondary, size: .compact).accessibilityLabel(o.displayName)
+                                .musicButton(.secondary, size: .compact).accessibilityLabel(o.displayName).atlas("control.music.languageMoreChip")
                         }
                     }
                 }

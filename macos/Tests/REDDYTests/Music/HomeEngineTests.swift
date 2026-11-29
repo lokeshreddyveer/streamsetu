@@ -114,8 +114,10 @@ struct HomeEnginePersonaTests {
         #expect(f.mode == .light)
         #expect(!f.continueItems.isEmpty && f.continueItems.count <= HomeEngine.continueLimit)
         #expect(f.hero != nil)
-        #expect(!f.sections.contains { $0.kind == .onRepeat }, "two plays of a song is not on repeat")
-        #expect(f.hidden.contains { $0.hasPrefix("onRepeat") })
+        // A short history is not left with an empty page: a song played twice lately counts as on repeat, a song heard once never does.
+        if let repeats = f.sections.first(where: { $0.kind == .onRepeat }) {
+            for item in repeats.items { #expect(s.history.filter { HomeItem.make($0.track).id == item.id }.count >= 2, "\(item.title) was played once") }
+        }
     }
 
     @Test func aHeavyListenerGetsEverythingAndNoCharts() {

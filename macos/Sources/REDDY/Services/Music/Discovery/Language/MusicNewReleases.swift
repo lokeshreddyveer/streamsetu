@@ -61,10 +61,10 @@ enum MusicReleaseDate {
         }
     }
 
-    /// Newest first; at the same moment the more exactly dated one first. Undated releases sort last.
+    /// Newest first by the earliest moment the date can mean ("2026" is read as 1 January, so a release dated to the day this year ranks above it); at the same moment the more exactly dated one first. Undated releases sort last.
     static func sortKey(_ raw: String?) -> (Double, Int) {
         guard let p = parse(raw) else { return (-.infinity, 0) }
-        return (p.end.timeIntervalSince1970, p.precision.rawValue)
+        return (p.start.timeIntervalSince1970, p.precision.rawValue)
     }
 }
 
@@ -88,7 +88,9 @@ enum MusicFreshPool {
         }
         return order.compactMap { byKey[$0] }.sorted { x, y in
             let a = MusicReleaseDate.sortKey(x.releaseDate), b = MusicReleaseDate.sortKey(y.releaseDate)
-            return a.0 != b.0 ? a.0 > b.0 : a.1 > b.1
+            if a.0 != b.0 { return a.0 > b.0 }
+            if a.1 != b.1 { return a.1 > b.1 }
+            return x.title.localizedCaseInsensitiveCompare(y.title) == .orderedAscending          // a fixed order for ties, so two loads read the same
         }
     }
 
@@ -115,11 +117,45 @@ struct MusicFreshReleases: Sendable {
         return JioSaavnDiscoveryProvider.newAlbums(in: launch, languages: [l])
     }
 
-    /// ListenBrainz's fresh releases of the last `days` days (every language together, the newest first).
-    func listenBrainz(days: Int = 90) async throws -> [Release] {
-        let data = try await http.get(URL(string: "https://api.listenbrainz.org/1/explore/fresh-releases/")!,
-                                      query: ["days": String(max(1, min(days, 90))), "sort": "release_date", "past": "true", "future": "false"])
-        return Self.parseListenBrainz(data)
+    /// ListenBrainz's fresh releases of the last `days` days (every language together, the newest first). Its answer grows fast (a week is 0.6 MB, a month 5 MB, three months 16 MB and 13 s), so a page asks for three weeks and never more than a month.
+    func listenBrainz(days: Int = 21) async throws -> [Release] {
+        let n = max(1, min(days, 30))
+        // Every language page, Recently Added and Listen Now ask for the same list (it holds every language); it is fetched once and shared while it is fresh, and a fetch already running is joined.
+        return try await ListenBrainzFeedCache.shared.releases(days: n) {
+            let data = try await self.http.get(URL(string: "https://api.listenbrainz.org/1/explore/fresh-releases/")!, query: ["days": String(n), "sort": "release_date", "past": "true", "future": "false"])          // the explore page does not list these two, but the server honours them
+            // Whatever the server sends, a release dated after tomorrow is not new yet.
+            let latest = Date().addingTimeInterval(86_400)
+            return Self.parseListenBrainz(data).filter { MusicReleaseDate.parse($0.date).map { $0.start <= latest } ?? false }
+        }
+    }
+
+    /// Apple's most-played albums in one country, each with the day it came out: what is new and played there. A feed for the languages written in Latin letters, where no source dates releases by language.
+    func appleCharts(country: String) async throws -> [Release] {
+        let cc = country.lowercased()
+        guard cc.count == 2, cc.allSatisfy(\.isLetter) else { return [] }
+        return try await ListenBrainzFeedCache.shared.chart(country: cc) {
+            let data = try await self.http.get(URL(string: "https://rss.marketingtools.apple.com/api/v2/\(cc)/music/most-played/50/albums.json")!)
+            return Self.parseAppleCharts(data)
+        }
+    }
+
+    /// The countries whose own main language is this one (France for French, Brazil for Portuguese): only there is a country's chart taken as the language's. At most three.
+    static func chartCountries(for l: MusicLanguage) -> [String] {
+        // The biggest music markets first (not alphabetical: Argentina must not come before Spain and Mexico).
+        let big = ["es", "mx", "fr", "de", "br", "pt", "tr", "id", "it", "nl", "pl", "ru", "jp", "kr", "gb", "us", "ar", "co", "cl", "pe"]
+        let own = l.countries.filter { MusicLanguageCatalog.languages(ofCountry: $0).first == l }
+        return Array(own.sorted { (big.firstIndex(of: $0) ?? 999, $0) < (big.firstIndex(of: $1) ?? 999, $1) }.prefix(3))
+    }
+
+    static func parseAppleCharts(_ data: Data) -> [Release] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let rows = (root["feed"] as? [String: Any])?["results"] as? [[String: Any]] else { return [] }
+        return rows.compactMap { r in
+            guard let t = (r["name"] as? String)?.trimmingCharacters(in: .whitespaces), !t.isEmpty, t.count <= 200,
+                  let a = (r["artistName"] as? String)?.trimmingCharacters(in: .whitespaces), !a.isEmpty, a.count <= 200,
+                  let d = r["releaseDate"] as? String, MusicReleaseDate.parse(d) != nil else { return nil }
+            return Release(title: t, artist: a, date: String(d.prefix(10)))
+        }
     }
 
     static func parseListenBrainz(_ data: Data) -> [Release] {
@@ -132,4 +168,41 @@ struct MusicFreshReleases: Sendable {
             return Release(title: t, artist: a, date: String(d.prefix(10)))
         }
     }
+}
+
+
+/// One shared copy of ListenBrainz's fresh releases per number of days, kept for a quarter of an hour, with callers that ask while it is being fetched joining the same fetch.
+actor ListenBrainzFeedCache {
+    static let shared = ListenBrainzFeedCache()
+    static let lifetime: TimeInterval = 15 * 60
+    private var kept: [Int: (at: Date, rows: [MusicFreshReleases.Release])] = [:]
+    private var running: [Int: Task<[MusicFreshReleases.Release], Error>] = [:]
+
+    func releases(days: Int, now: Date = Date(), fetch: @escaping @Sendable () async throws -> [MusicFreshReleases.Release]) async throws -> [MusicFreshReleases.Release] {
+        if let k = kept[days], now.timeIntervalSince(k.at) < Self.lifetime { return k.rows }
+        if let t = running[days] { return try await t.value }
+        let t = Task { try await fetch() }
+        running[days] = t
+        defer { running[days] = nil }
+        let rows = try await t.value
+        if !rows.isEmpty { kept[days] = (now, rows) }
+        return rows
+    }
+
+    private var keptCharts: [String: (at: Date, rows: [MusicFreshReleases.Release])] = [:]
+    private var runningCharts: [String: Task<[MusicFreshReleases.Release], Error>] = [:]
+
+    /// The same, for one country's chart.
+    func chart(country: String, now: Date = Date(), fetch: @escaping @Sendable () async throws -> [MusicFreshReleases.Release]) async throws -> [MusicFreshReleases.Release] {
+        if let k = keptCharts[country], now.timeIntervalSince(k.at) < Self.lifetime { return k.rows }
+        if let t = runningCharts[country] { return try await t.value }
+        let t = Task { try await fetch() }
+        runningCharts[country] = t
+        defer { runningCharts[country] = nil }
+        let rows = try await t.value
+        if !rows.isEmpty { keptCharts[country] = (now, rows) }
+        return rows
+    }
+
+    func forget() { kept = [:]; keptCharts = [:] }
 }

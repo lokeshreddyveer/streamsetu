@@ -17,6 +17,8 @@ struct MusicSetupSheet: View {
     @Environment(\.reddyAccent) private var accent
 
     private let languages = MusicLanguage.allCases.filter { $0 != .latin }
+    @State private var languageQuery = ""
+    @State private var languagesExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: MusicSpace.md) {
@@ -54,8 +56,18 @@ struct MusicSetupSheet: View {
     @ViewBuilder private var content: some View {
         switch flow.step {
         case .languages:
-            MusicChipFlow(spacing: MusicSpace.xs) {
-                ForEach(languages, id: \.self) { l in MusicChip(title: Localized.string(l.englishName), selected: flow.languages.contains(l.rawValue)) { flow.toggleLanguage(l.rawValue) } }
+            VStack(alignment: .leading, spacing: MusicSpace.sm) {
+                MusicSheetField(placeholder: Localized.string("Find a language"), text: $languageQuery, atlas: "control.music.setupLanguageSearch")
+                let shown = MusicLanguagePick.list(all: languages, selected: flow.languages, query: languageQuery, expanded: languagesExpanded)
+                MusicChipFlow(spacing: MusicSpace.xs) {
+                    ForEach(shown, id: \.self) { l in MusicChip(title: Localized.string(l.englishName), selected: flow.languages.contains(l.rawValue)) { flow.toggleLanguage(l.rawValue) } }
+                }
+                if languageQuery.trimmingCharacters(in: .whitespaces).isEmpty, languages.count > MusicLanguagePick.commonCount {
+                    Button(languagesExpanded ? Localized.string("Show fewer languages") : Localized.string("Show all %@ languages", String(languages.count))) { languagesExpanded.toggle() }
+                        .musicButton(.tertiary, size: .compact, accentText: true).atlas("control.music.setupLanguagesAll")
+                } else if shown.isEmpty {
+                    Text(Localized.string("No language matches that.")).musicText(.caption).foregroundStyle(ColorTokens.textSecondary)
+                }
             }
         case .genres:
             Text(Localized.string("Tap to like, double-tap to love, press and hold for not for me.")).font(Typography.caption).foregroundStyle(ColorTokens.textTertiary)

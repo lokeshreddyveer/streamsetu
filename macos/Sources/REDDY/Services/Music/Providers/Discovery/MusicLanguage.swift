@@ -146,7 +146,8 @@ enum MusicLanguageCatalog {
         var others: [Entry] = []
         for c in Locale.LanguageCode.isoLanguageCodes {
             let code = c.identifier
-            guard code.count == 2, !have.contains(code), let name = english.localizedString(forLanguageCode: code), name.lowercased() != code else { continue }
+            guard code.count == 2, !have.contains(code), var name = english.localizedString(forLanguageCode: code), name.lowercased() != code else { continue }
+            if code == "la" { name = "Classical Latin" }          // "Latin" alone is the writing system and a music genre; the language has its own name
             let own = Locale(identifier: code).localizedString(forLanguageCode: code)
             let native = (own?.lowercased() == name.lowercased() || own?.lowercased() == code) ? nil : own.map { $0.prefix(1).uppercased() + $0.dropFirst() }
             others.append(Entry(raw: code, code: code, english: name, native: native, scriptRaw: scriptRaw(code), jio: false, firstClass: false))
@@ -171,7 +172,7 @@ enum MusicLanguageCatalog {
     /// The raw value for what a source states: a name, a two- or three-letter code, or a tag ("te-IN", "pt_BR"). Plain Latin script is only ever stated as "latin".
     static func raw(forStated stated: String) -> String? {
         let w = stated.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !w.isEmpty else { return nil }
+        guard !w.isEmpty, w != "latin" else { return nil }          // "Latin" is a genre and the Latin writing system, never a language a source states
         if let e = built.byRaw[w] ?? built.byName[w].flatMap({ built.byRaw[$0] }) { return e.raw }
         if let r = built.byCode[w] { return built.byRaw[r]?.raw }
         if let a = aliases[w], let e = built.byRaw[a] ?? built.byCode[a].flatMap({ built.byRaw[$0] }) { return e.raw }

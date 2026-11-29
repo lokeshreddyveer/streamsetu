@@ -116,7 +116,8 @@ enum MusicExploreComposition {
 
 /// What a page keeps in memory so a return is instant (ten minutes).
 @MainActor enum MusicExploreMemory {
-    static let lifetime: TimeInterval = 600
+    /// Ten minutes, or most of the refresh interval when the background refresh is on (it keeps these lists new, so there is no reason to ask again sooner).
+    static var lifetime: TimeInterval { let h = MusicRefreshSettings.hours(); return h > 0 ? Double(h) * 3600 * 0.9 : 600 }
     private static var store: [String: (at: Date, sections: [MusicBrowseSection])] = [:]
     private static var categoryStore: (at: Date, key: String, list: [MusicCategory])?
     private static var shelfStore: [String: (at: Date, section: MusicBrowseSection, provenance: MusicChartProvenance?)] = [:]
@@ -143,6 +144,7 @@ enum MusicExploreComposition {
         return e.sections
     }
     static func setSections(_ s: [MusicBrowseSection], key: String) { store[key] = (Date(), s) }
+    static func forgetSections() { store = [:] }
     static func categories(_ key: String) -> [MusicCategory]? {
         guard let c = categoryStore, c.key == key, Date().timeIntervalSince(c.at) < lifetime else { return nil }
         return c.list
@@ -287,6 +289,7 @@ struct MusicExploreView: View {
             if !switching, let releases = composed.releases { shelf(MusicExploreComposition.isRelease(releases) ? Localized.string(composed.releasesAreWorldwide ? "New releases worldwide" : "New releases") : releases.title, releases) }
             // Every tile below opens a page that asks the active metadata source; with none switched on (a chart source alone) they would lead to an error page.
             let canBrowse = hub.registry.activeMetadata != nil
+            if !switching, canBrowse, !region.isEmpty { MusicCountryMusicSection(hub: hub, region: region) }
             if !switching, canBrowse { languageSection(composed) }
             if !switching, canBrowse { decadesAndActivities }
             if !switching, canBrowse { MusicGenreFamilies { open($0) } }
@@ -381,7 +384,7 @@ struct MusicExploreView: View {
         let derived = MusicDerivedLanguages.derive(.init(preferredLanguages: [], library: [],
                                                          region: region.isEmpty ? [:] : MusicDerivedLanguages.counts(in: regional),
                                                          other: MusicDerivedLanguages.counts(in: (region.isEmpty ? regional : []) + composed.worldwide + composed.more)))
-        let list = MusicDerivedLanguages.tiles(MusicDerivedLanguages.withBaseline(derived), expanded: languagesExpanded)
+        let list = MusicCountryMusic.leading(MusicDerivedLanguages.tiles(MusicDerivedLanguages.withBaseline(derived), expanded: languagesExpanded), region: region)          // the chosen country's own languages lead
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: MusicSpace.xs) {
                 MusicSectionTitle(title: Localized.string("Languages"))
@@ -447,6 +450,7 @@ struct MusicExploreView: View {
     private func loadDiscovery() async {
         guard !hub.gated else { return }
         let asked = retries != drawnRetries
+        if asked { MusicExploreMemory.forgetSections() }          // Try again asks every source again, whatever was kept
         drawnRetries = retries
         shelfSeed = MusicShelfVariety.seed("explore", refresh: asked)
         let list = providers, region = self.region

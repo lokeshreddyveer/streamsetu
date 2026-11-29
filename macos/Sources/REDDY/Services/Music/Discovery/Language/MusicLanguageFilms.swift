@@ -37,9 +37,12 @@ enum MusicLanguageFilms {
             guard let data else { continue }
             for f in MusicFilmTMDBParser.credits(from: data) where !f.title.isEmpty && seen.insert(f.tmdbID).inserted { out.append(f) }
         }
-        if out.isEmpty { throw MusicError.network("TMDB has no films for this language") }
+        if out.isEmpty { throw MusicError.network("no films were found for this language") }
         return Array(out.prefix(limit))
     }
+
+    /// The address of a picture the film service keeps, from its path and a size.
+    static func imageAddress(_ path: String, size: String) -> String { let base = MusicFilmTMDBParser.imageBase; return base + size + path }
 
     struct Credits: Equatable, Sendable {
         var cast: [MusicFilmPerson] = []
@@ -52,7 +55,7 @@ enum MusicLanguageFilms {
         func person(_ d: [String: Any]) -> MusicFilmPerson? {
             guard let name = (d["name"] as? String)?.trimmingCharacters(in: .whitespaces), !name.isEmpty else { return nil }
             let id = (d["id"] as? Int) ?? (d["id"] as? NSNumber)?.intValue
-            let photo = (d["profile_path"] as? String).flatMap { $0.hasPrefix("/") ? MusicFilmTMDBParser.imageBase + "w185" + $0 : nil }
+            let photo = (d["profile_path"] as? String).flatMap { path -> String? in path.hasPrefix("/") ? Self.imageAddress(path, size: "w185") : nil }
             return MusicFilmPerson(tmdbID: id, wikidataID: nil, imdbID: nil, name: name, character: d["character"] as? String, photoURL: photo)
         }
         var c = Credits()

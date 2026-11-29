@@ -35,9 +35,11 @@ struct MusicLanguageCatalogTests {
 
     @Test func aSourcesWordsForALanguageAreAllUnderstood() {
         for (word, raw) in [("te", "telugu"), ("TE", "telugu"), ("te-IN", "telugu"), ("te_IN", "telugu"), ("tel", "telugu"), ("Telugu", "telugu"), ("  telugu  ", "telugu"),
-                            ("pt-BR", "pt"), ("PT", "pt"), ("swa", "sw"), ("Swahili", "sw"), ("zh-Hans", "zh"), ("en-US", "english"), ("es-419", "spanish"), ("fil", "fil"), ("tl", "fil"), ("Tagalog", "fil"), ("fil-PH", "fil"), ("bho", "bho"), ("yue", "yue"), ("tcy", "tcy"), ("latin", "latin")] {
+                            ("pt-BR", "pt"), ("PT", "pt"), ("swa", "sw"), ("Swahili", "sw"), ("zh-Hans", "zh"), ("en-US", "english"), ("es-419", "spanish"), ("fil", "fil"), ("tl", "fil"), ("Tagalog", "fil"), ("fil-PH", "fil"), ("bho", "bho"), ("yue", "yue"), ("tcy", "tcy"), ] {
             #expect(MusicLanguage(stated: word)?.rawValue == raw, "\(word)")
         }
+        #expect(MusicLanguage(stated: "Latin") == nil && MusicLanguage(stated: "latin") == nil, "a genre called Latin is never a language a source states")
+        #expect(MusicLanguage(stated: "Classical Latin")?.rawValue == "la")
         for junk in ["", " ", "zz", "xx-YY", "not a language at all", "123", "t3", "-", "🙂", String(repeating: "a", count: 40)] { #expect(MusicLanguage(stated: junk) == nil, "\(junk.debugDescription)") }
     }
 

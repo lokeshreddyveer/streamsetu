@@ -158,7 +158,7 @@ private func track(_ title: String, popularity: Int? = nil) -> MusicTrack {
             return Data(FilmParserTests.movie.utf8)
         }
         let cache = tempCache()
-        let service = MusicFilmService(sources: [MusicTMDBFilmSource(tmdb: fetch)], cache: cache)
+        let service = MusicFilmService(sources: [MusicTMDBFilmSource(tmdb: fetch)], tmdb: fetch, cache: cache)          // the service is told TMDB is on: it does not read this Mac's own settings
         let id = MusicFilmIdentity(title: "Jailer", year: 2023, language: "ta", evidence: .titlePattern)
         let first = await service.info(for: id)
         #expect(first?.source == .tmdb); #expect(first?.provenance?.source == .tmdb); #expect(first?.cast.first?.name == "Rajinikanth")

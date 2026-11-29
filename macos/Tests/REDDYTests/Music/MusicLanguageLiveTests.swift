@@ -17,7 +17,7 @@ private enum Live {
         return { path, query in
             var c = URLComponents(string: "https://api.themoviedb.org" + path)!
             c.queryItems = query
-            var r = URLRequest(url: c.url!); r.timeoutInterval = 20
+            var r = URLRequest(url: c.url!); r.timeoutInterval = 20; r.cachePolicy = .reloadIgnoringLocalAndRemoteCacheData          // a cached answer to the same address would hide a wrong key
             r.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             let (d, resp) = try await URLSession.shared.data(for: r)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { throw MusicError.network("TMDB \((resp as? HTTPURLResponse)?.statusCode ?? 0)") }
@@ -164,6 +164,7 @@ struct MusicLanguageLiveTests {
 
     @Test func aBadTMDBTokenOnlyCostsTheFilmsAndPeople() async throws {
         let (d, _) = await Live.run(Live.hub(tmdb: Live.tmdb(token: "bad-token")), .hindi)
+        print("LIVE badtmdb films \(d.films.count) people \(d.people.count) missing \(d.missing)")
         #expect(d.films.isEmpty && d.people.isEmpty && d.missing.keys.contains("films"))
         #expect(d.songs.count >= 5 && d.albums.count + d.singers.count > 0)
     }

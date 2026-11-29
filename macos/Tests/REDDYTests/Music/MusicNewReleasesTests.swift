@@ -88,7 +88,17 @@ struct MusicNewReleasesTests {
 
     @Test func theListIsNewestFirstAndUndatedIsLast() {
         let m = MusicFreshPool.merge([[album("Old", date: day(40)), album("None", date: nil), album("New", date: day(1)), album("Month", "B", date: "2026-11"), album("Mid", date: day(10))]])
-        #expect(m.map(\.title) == ["Month", "New", "Mid", "Old", "None"])          // "2026-11" ends on the 30th, so it sorts as the newest of the month
+        #expect(m.map(\.title) == ["New", "Mid", "Month", "Old", "None"])          // "2026-11" is read as the 1st, so a release dated to a later day of November ranks above it
+    }
+
+    @Test func aYearOnlyDateNeverOutranksAReleaseDatedToTheDay() {
+        let m = MusicFreshPool.merge([[album("Year", "A", date: "2026"), album("Day", "B", date: day(20)), album("Month", "C", date: "2026-11")]])
+        #expect(m.map(\.title) == ["Day", "Month", "Year"])
+    }
+
+    @Test func tiesComeOutInAFixedOrderWhateverTheArrivalOrder() {
+        let a = [album("B", "x", date: "2026"), album("A", "y", date: "2026"), album("C", "z", date: "2026")]
+        #expect(MusicFreshPool.merge([a]).map(\.title) == ["A", "B", "C"] && MusicFreshPool.merge([a.reversed()]).map(\.title) == ["A", "B", "C"])
     }
 
     @Test func theDefaultWindowIsTheNarrowestWithEnoughReleases() {
@@ -138,6 +148,13 @@ struct MusicNewReleasesTests {
         return box.d
     }
 
+    @Test func aReleaseListedAheadOfItsDayIsNotInThePool() async {
+        let src = Source()
+        src.albums = { _ in [album("Soon", date: day(-10)), album("Out", date: day(1))] }
+        let d = await load(MusicLanguage(rawValue: "telugu")!, source: src)
+        #expect(d.fresh.contains { $0.title == "Out" } && !d.fresh.contains { $0.title == "Soon" })
+    }
+
     @Test func jioSaavnsDayReplacesTheYearTheSearchGave() async {
         let s = Source()
         s.albums = { q in [self.album2("Maleya Hani", "Vijay", "2026")] }
@@ -175,3 +192,126 @@ struct MusicNewReleasesTests {
 }
 
 private final class LockedCount: @unchecked Sendable { private let l = NSLock(); private var n = 0; func bump() { l.withLock { n += 1 } }; var value: Int { l.withLock { n } } }
+
+@Suite("ListenBrainz's shared copy")
+struct ListenBrainzFeedCacheTests {
+    private func rows(_ n: Int) -> [MusicFreshReleases.Release] { (0..<n).map { .init(title: "T\($0)", artist: "A", date: "2026-11-20") } }
+
+    @Test func oneFetchServesEveryAskWhileItIsFresh() async throws {
+        final class Count: @unchecked Sendable { let l = NSLock(); var n = 0; func bump() { l.lock(); n += 1; l.unlock() } }
+        let c = Count(), cache = ListenBrainzFeedCache()
+        for _ in 0..<5 { _ = try await cache.releases(days: 21) { c.bump(); return self.rows(3) } }
+        #expect(c.n == 1)
+        _ = try await cache.releases(days: 7) { c.bump(); return self.rows(2) }
+        #expect(c.n == 2, "another number of days is another list")
+    }
+
+    @Test func askersWhileItIsBeingFetchedJoinTheSameFetch() async throws {
+        final class Count: @unchecked Sendable { let l = NSLock(); var n = 0; func bump() { l.lock(); n += 1; l.unlock() } }
+        let c = Count(), cache = ListenBrainzFeedCache()
+        let results = try await withThrowingTaskGroup(of: Int.self) { g -> [Int] in
+            for _ in 0..<8 { g.addTask { try await cache.releases(days: 21) { c.bump(); try await Task.sleep(nanoseconds: 300_000_000); return self.rows(4) }.count } }
+            var out: [Int] = []; for try await r in g { out.append(r) }; return out
+        }
+        #expect(c.n == 1 && results == Array(repeating: 4, count: 8))
+    }
+
+    @Test func aFailureOrAnEmptyAnswerIsNotKept() async throws {
+        let cache = ListenBrainzFeedCache()
+        await #expect(throws: (any Error).self) { _ = try await cache.releases(days: 21) { throw MusicError.network("down") } }
+        _ = try await cache.releases(days: 21) { [] }
+        let again = try await cache.releases(days: 21) { self.rows(2) }
+        #expect(again.count == 2, "an empty or failed answer is asked again next time")
+    }
+
+    @Test func anOldCopyIsFetchedAgain() async throws {
+        let cache = ListenBrainzFeedCache()
+        _ = try await cache.releases(days: 21, now: Date().addingTimeInterval(-3_600)) { self.rows(1) }
+        let fresh = try await cache.releases(days: 21) { self.rows(5) }
+        #expect(fresh.count == 5)
+    }
+}
+
+@Suite("Apple's country charts as a source of dated releases")
+struct AppleChartsTests {
+    @Test func theFeedIsReadForTitleArtistAndDay() {
+        let json = #"{"feed":{"results":[{"name":"Un disque","artistName":"Une artiste","releaseDate":"2026-11-20"},{"name":"","artistName":"x","releaseDate":"2026-11-20"},{"name":"Sans date","artistName":"y"},{"name":"Mauvais","artistName":"z","releaseDate":"nope"}]}}"#
+        #expect(MusicFreshReleases.parseAppleCharts(Data(json.utf8)) == [.init(title: "Un disque", artist: "Une artiste", date: "2026-11-20")])
+        for junk in ["", "null", "[]", "{", #"{"feed":null}"#, #"{"feed":{"results":"x"}}"#, String(repeating: "x", count: 100_000)] { #expect(MusicFreshReleases.parseAppleCharts(Data(junk.utf8)).isEmpty) }
+    }
+
+    @Test func onlyACountryWhoseOwnLanguageItIsStandsInForTheLanguage() {
+        let fr = MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "fr")!)
+        #expect(fr.contains("fr") && !fr.contains("ca") && !fr.contains("ch") && fr.count <= 3, "\(fr)")
+        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "pt")!).contains("br"))
+        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "tr")!) == ["tr"])
+        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "spanish")!).prefix(2) == ["es", "mx"], "Spain and Mexico before Argentina")
+        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "de")!).first == "de")
+        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "haw")!).isEmpty)
+        for l in MusicLanguage.pickable { #expect(MusicFreshReleases.chartCountries(for: l).count <= 3) }
+    }
+
+    @Test func aBadCountryCodeAsksNothing() async throws {
+        for bad in ["", "f", "fra", "1a", "../x", "fr/../../x"] { #expect(try await MusicFreshReleases().appleCharts(country: bad).isEmpty, "\(bad)") }
+    }
+
+    @Test func aChartIsFetchedOncePerCountryAndShared() async throws {
+        final class Count: @unchecked Sendable { let l = NSLock(); var n = 0; func bump() { l.lock(); n += 1; l.unlock() } }
+        let c = Count(), cache = ListenBrainzFeedCache()
+        let rows = [MusicFreshReleases.Release(title: "A", artist: "B", date: "2026-11-20")]
+        for _ in 0..<4 { _ = try await cache.chart(country: "fr") { c.bump(); return rows } }
+        _ = try await cache.chart(country: "tr") { c.bump(); return rows }
+        #expect(c.n == 2)
+    }
+}
+
+@Suite("The cap on simultaneous searches")
+struct SearchLimiterTests {
+    private final class Peak: @unchecked Sendable {
+        let l = NSLock(); var now = 0; var peak = 0
+        func enter() { l.lock(); now += 1; peak = max(peak, now); l.unlock() }
+        func leave() { l.lock(); now -= 1; l.unlock() }
+    }
+
+    @Test func neverMoreThanTheLimitAtOnceAndEveryoneIsServed() async throws {
+        let lim = SearchLimiter(limit: 4), p = Peak()
+        let done = try await withThrowingTaskGroup(of: Int.self) { g -> Int in
+            for i in 0..<40 { g.addTask { try await lim.run { p.enter(); try await Task.sleep(nanoseconds: 20_000_000); p.leave(); return i } } }
+            var n = 0; for try await _ in g { n += 1 }; return n
+        }
+        #expect(done == 40 && p.peak <= 4 && p.peak >= 2, "peak \(p.peak)")
+        let left = await lim.inFlight
+        #expect(left == 0)
+    }
+
+    @Test func aThrowingJobGivesItsPlaceBack() async throws {
+        let lim = SearchLimiter(limit: 1)
+        for _ in 0..<5 { await #expect(throws: (any Error).self) { try await lim.run { throw MusicError.network("x") } } }
+        let ok = try await lim.run { 7 }
+        #expect(ok == 7)
+    }
+
+    @Test func aWaiterThatIsCancelledLeavesTheLineAndNothingIsStuck() async throws {
+        let lim = SearchLimiter(limit: 1)
+        let holder = Task { try await lim.run { try await Task.sleep(nanoseconds: 400_000_000) } }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let waiter = Task { try await lim.run { 1 } }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        waiter.cancel()
+        await #expect(throws: CancellationError.self) { try await waiter.value }
+        _ = try await holder.value
+        let after = try await lim.run { 2 }
+        let left = await lim.inFlight
+        #expect(after == 2 && left == 0)
+    }
+
+    @Test func aCancelledCallerThatNeverWaitedStillGetsItsAnswerOrCancels() async throws {
+        let lim = SearchLimiter(limit: 3)
+        let t = Task { try await lim.run { try await Task.sleep(nanoseconds: 5_000_000_000); return 1 } }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        t.cancel()
+        await #expect(throws: (any Error).self) { _ = try await t.value }
+        let left = await lim.inFlight
+        #expect(left == 0)
+    }
+}

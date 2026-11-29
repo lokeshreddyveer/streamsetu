@@ -14,7 +14,7 @@ enum MusicHomeSignalLoader {
     static let providerDeadline: TimeInterval = 4
     static let searchDeadline: TimeInterval = 8
 
-    static func forget() { releasesCache = nil; adjacentByArtist = [:]; genreShelvesCache = nil; playlistsCache = nil; languageSongsCache = nil; trackLanguageCache = [:] }
+    static func forget() { releasesCache = nil; adjacentByArtist = [:]; genreShelvesCache = nil; playlistsCache = nil; languageSongsCache = nil; languageFreshCache = nil; trackLanguageCache = [:] }
 
     private static func provider(_ id: String, hub: MusicHub) -> (any MusicMetadataProvider)? { hub.registry.metadataProvider(id: id) }
 
@@ -72,25 +72,41 @@ enum MusicHomeSignalLoader {
         guard !seeds.isEmpty else { return [] }
         var rng = HomeRandom.child(of: visit, "adjacent-lead")
         let lead = HomeRandom.sample(Array(seeds.prefix(16)), count: 2, weight: { 1 + taste.artistWeight(named: $0.name) }, using: &rng)
-        var out: [HomeItem] = []
-        for seed in lead {
-            // The source is asked about before the cache: a seed whose source is switched off gives nothing, remembered or not.
-            guard let p = provider(seed.providerID, hub: hub) else { continue }
-            if let c = adjacentByArtist[seed.uid], Date().timeIntervalSince(c.at) < adjacentLifetime { out += c.items; continue }
-            var mine: [HomeItem] = []
-            let related = (try? await MusicStreamResolver.withDeadline(providerDeadline) { try await p.relatedArtists(id: seed.id) }) ?? []
-            let fresh = related.filter { !$0.name.isEmpty && !taste.isFamiliar(artistKey: HomeKeys.fold($0.name)) && !MusicCompilationArtist.isCompilation($0.name) }.prefix(10)
-            for a in fresh { mine.append(HomeItem.make(a).adjacent(to: seed.name)) }
-            for a in fresh.prefix(4) {
-                let tracks = (try? await MusicStreamResolver.withDeadline(providerDeadline) { try await p.artistTopTracks(id: a.id) }) ?? []
-                for t in tracks.prefix(3) where !t.title.isEmpty && !hub.library.isBlacklisted(t) { mine.append(HomeItem.make(t).adjacent(to: seed.name)) }
+        // Both artists, and the songs of each one's related artists, are asked together: the page waits for the slowest answer, not for the sum of them.
+        let results = await withTaskGroup(of: (Int, [HomeItem]).self) { group -> [(Int, [HomeItem])] in
+            for (index, seed) in lead.enumerated() {
+                group.addTask { (index, await adjacentItems(hub: hub, taste: taste, seed: seed)) }
             }
-            if !mine.isEmpty, !Task.isCancelled { adjacentByArtist[seed.uid] = (Date(), mine) }   // a cancelled run holds half an answer
-            out += mine
+            var all: [(Int, [HomeItem])] = []
+            for await r in group { all.append(r) }
+            return all.sorted { $0.0 < $1.0 }
         }
+        let out = results.flatMap(\.1)
         let outCount = out.count, leadNames = lead.map(\.name).joined(separator: ", ")
         MusicDebugLog.log("home", "adjacent loaded: \(outCount) items next to \(leadNames)")
         return out
+    }
+
+    /// Related artists of one seed artist and a few songs of some of them (answers kept per seed). The related artists' songs are asked together.
+    private static func adjacentItems(hub: MusicHub, taste: HomeTaste, seed: MusicArtist) async -> [HomeItem] {
+        // The source is asked about before the cache: a seed whose source is switched off gives nothing, remembered or not.
+        guard let p = provider(seed.providerID, hub: hub) else { return [] }
+        if let c = adjacentByArtist[seed.uid], Date().timeIntervalSince(c.at) < adjacentLifetime { return c.items }
+        let deadline = providerDeadline
+        let related = (try? await MusicStreamResolver.withDeadline(deadline) { try await p.relatedArtists(id: seed.id) }) ?? []
+        let fresh = related.filter { !$0.name.isEmpty && !taste.isFamiliar(artistKey: HomeKeys.fold($0.name)) && !MusicCompilationArtist.isCompilation($0.name) }.prefix(10)
+        var mine: [HomeItem] = fresh.map { HomeItem.make($0).adjacent(to: seed.name) }
+        let songs = await withTaskGroup(of: (Int, [MusicTrack]).self) { group -> [(Int, [MusicTrack])] in
+            for (i, a) in fresh.prefix(4).enumerated() {
+                group.addTask { (i, (try? await MusicStreamResolver.withDeadline(deadline) { try await p.artistTopTracks(id: a.id) }) ?? []) }
+            }
+            var all: [(Int, [MusicTrack])] = []
+            for await r in group { all.append(r) }
+            return all.sorted { $0.0 < $1.0 }
+        }
+        for (_, tracks) in songs { for t in tracks.prefix(3) where !t.title.isEmpty && !hub.library.isBlacklisted(t) { mine.append(HomeItem.make(t).adjacent(to: seed.name)) } }
+        if !mine.isEmpty, !Task.isCancelled { adjacentByArtist[seed.uid] = (Date(), mine) }   // a cancelled run holds half an answer
+        return mine
     }
 
     // MARK: the person's languages and folders
@@ -149,19 +165,27 @@ enum MusicHomeSignalLoader {
     /// New songs in the languages the person plays most (the top two that are not plain Latin script): the active source is searched for "<language> songs", and what it returns is kept only if it is
     /// not clearly in another language (a title in another script is dropped; a Latin-letter title is kept, since it says nothing). Songs the person has played are left out.
     static func languageSongs(hub: MusicHub, taste: HomeTaste) async -> [String: [HomeItem]] {
-        let top = taste.bucketShare.filter { !$0.key.isEmpty && $0.key != MusicLanguage.latin.rawValue }.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(2).map(\.key)
+        let top = topLanguages(taste)
         guard !top.isEmpty, let source = hub.registry.activeMetadata else { return [:] }
         let played = Set(taste.tracks.map(\.key))
         let key = source.id + "|" + top.joined(separator: ",") + "|\(played.count)"
         if let c = languageSongsCache, c.key == key, Date().timeIntervalSince(c.at) < searchLifetime { return c.songs }
+        let deadline = searchDeadline
+        // Every language, and both of its searches, are asked together.
+        let answers = await withTaskGroup(of: (String, [MusicTrack]).self) { group -> [String: [MusicTrack]] in
+            for bucket in top {
+                guard let lang = MusicLanguage(rawValue: bucket) else { continue }
+                for query in [lang.englishName + " songs", "latest " + lang.englishName + " songs"] {
+                    group.addTask { (bucket, (try? await MusicStreamResolver.withDeadline(deadline) { try await source.searchTracks(query, page: nil) })?.items ?? []) }
+                }
+            }
+            var all: [String: [MusicTrack]] = [:]
+            for await (bucket, tracks) in group { all[bucket, default: []] += tracks }
+            return all
+        }
         var out: [String: [HomeItem]] = [:]
         for bucket in top {
-            guard let lang = MusicLanguage(rawValue: bucket) else { continue }
-            var found: [MusicTrack] = []
-            for query in [lang.englishName + " songs", "latest " + lang.englishName + " songs"] {
-                let page = try? await MusicStreamResolver.withDeadline(searchDeadline) { try await source.searchTracks(query, page: nil) }
-                found += page?.items ?? []
-            }
+            guard let lang = MusicLanguage(rawValue: bucket), let found = answers[bucket] else { continue }
             var seen = Set<String>()
             let items = found.filter { t in
                 guard !t.thumbnails.isEmpty, !hub.library.isBlacklisted(t), !played.contains(HomeKeys.recording(t)), seen.insert(HomeKeys.recording(t)).inserted else { return false }
@@ -171,6 +195,41 @@ enum MusicHomeSignalLoader {
             if !items.isEmpty { out[bucket] = Array(items.prefix(20)) }
         }
         if !out.isEmpty, !Task.isCancelled { languageSongsCache = (key, Date(), out) }
+        return out
+    }
+
+    /// The languages the person plays most that are not plain Latin script (any language the app knows), as many as the page gives shelves to.
+    static func topLanguages(_ taste: HomeTaste) -> [String] {
+        taste.bucketShare.filter { !$0.key.isEmpty && $0.key != MusicLanguage.latin.rawValue && MusicLanguage(rawValue: $0.key) != nil }
+            .sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }.prefix(HomeEngine.languageShelves).map(\.key)
+    }
+
+    private static var languageFreshCache: (key: String, at: Date, albums: [String: [HomeItem]])?
+    static let freshLifetime: TimeInterval = 6 * 3600
+
+    /// New, dated albums in each of the person's languages: the language page's "New releases" engine (JioSaavn's launch data, ListenBrainz, the source's own search), asked for each language together.
+    static func languageFresh(hub: MusicHub, taste: HomeTaste) async -> [String: [HomeItem]] {
+        let top = topLanguages(taste)
+        guard !top.isEmpty, let source = hub.registry.activeMetadata else { return [:] }
+        let key = source.id + "|" + top.joined(separator: ",")
+        if let c = languageFreshCache, c.key == key, Date().timeIntervalSince(c.at) < freshLifetime { return c.albums }
+        let found = await withTaskGroup(of: (String, [MusicAlbum]).self) { group -> [String: [MusicAlbum]] in
+            for bucket in top {
+                guard let lang = MusicLanguage(rawValue: bucket) else { continue }
+                group.addTask { (bucket, await MusicLanguageHub.forApp(provider: source, timeout: 12).freshReleases(for: lang)) }
+            }
+            var all: [String: [MusicAlbum]] = [:]
+            for await (bucket, albums) in group { all[bucket] = albums }
+            return all
+        }
+        var out: [String: [HomeItem]] = [:]
+        for (bucket, pool) in found {
+            // Only what is really new: the narrowest time frame that holds a few releases, never a guess from a year alone.
+            let window = MusicFreshPool.defaultWindow(pool)
+            let items = MusicFreshPool.releases(pool, in: window).filter { !$0.thumbnails.isEmpty && !$0.artists.contains { hub.library.isBlacklisted(artist: $0) } }.prefix(16).map { var i = HomeItem.make($0); i.bucket = bucket; return i }
+            if !items.isEmpty { out[bucket] = Array(items) }
+        }
+        if !out.isEmpty, !Task.isCancelled { languageFreshCache = (key, Date(), out) }
         return out
     }
 

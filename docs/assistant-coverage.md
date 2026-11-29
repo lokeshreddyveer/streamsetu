@@ -1,5 +1,5 @@
-<!-- atlas-inputs-sha256: cb8430b396162501db1ea985815ff00c1baee92b291c3d1a7d51944b542513c0 -->
-<!-- coverage-body-sha256: 03365b2eca8a98b3aa424cd83d9c32f7cab9f8c2a9b81812fbfad0c82f448b43 -->
+<!-- atlas-inputs-sha256: 058bf575139fef51137bc52a49db3f61e941a2a955b82728d04d604438f951e3 -->
+<!-- coverage-body-sha256: 754a00a4584e0800ee357b512dd34d8673fa60c45cc2fc45a7ff86936736f982 -->
 # Assistant coverage
 
 Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to rewrite it). Everything Setu can answer about the app is one entry in `macos/Sources/REDDY/Atlas`; this page lists them all. *Reviewed* means the wording was checked against the code by a person or in a test; the rest was written from the code and has not had a second look. Setu answers from these entries with no language model.
@@ -10,7 +10,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 |---|---|---|---|---|---|
 | Screens | 165 | 144 | 122 | 46 | 45 |
 | Settings pages | 24 | 24 | 6 | 18 | 18 |
-| Controls and settings groups | 1751 | 630 | 1547 | 235 | 235 |
+| Controls and settings groups | 1762 | 630 | 1558 | 235 | 235 |
 | Settings | 151 | 151 | 143 | 89 | 90 |
 | Menu commands | 47 | 47 | 47 | 1 | 1 |
 | Keyboard shortcuts | 54 | 54 | 51 | 0 | 3 |
@@ -20,7 +20,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 | How-tos | 78 | 78 | 77 | 60 | 62 |
 | Troubleshooting | 39 | 39 | 39 | 25 | 25 |
 | About Setu and what is new | 23 | 23 | 20 | 18 | 18 |
-| **All** | **2419** | **1277** | 2102 | 551 | 552 |
+| **All** | **2430** | **1277** | 2113 | 551 | 552 |
 
 Entries Setu explains but never changes (app lock, proxy, parental controls and similar): 57.
 
@@ -789,6 +789,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.convertTab | Audio tools section | Music > Menus | explained only | Mac | no |
 | control.music.convertTrimEnd | Keep until | Music > Menus | explained only | Mac | no |
 | control.music.convertTrimStart | Keep from | Music > Menus | explained only | Mac | no |
+| control.music.countryLanguageChip | Language of this country | Music > Menus | explained only | Mac | no |
 | control.music.creditsAlbum | Open the song's album | Music > Details panel > Credits | explained only | Mac | no |
 | control.music.creditsFilm | Open the song's film | Music > Details panel > Credits | explained only | Mac | no |
 | control.music.creditsPerson | Open a credited person | Music > Details panel > Credits | explained only | Mac | no |
@@ -990,6 +991,11 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.karaokeGet | Get | Music > Karaoke | explained only | Mac | no |
 | control.music.karaokeNotNow | Not now | Music > Karaoke | explained only | Mac | no |
 | control.music.karaokeUse | Use | Music > Karaoke | explained only | Mac | no |
+| control.music.languageBack | Back from a language page | Music > Menus | explained only | Mac | no |
+| control.music.languageMoreChip | Another language | Music > Menus | explained only | Mac | no |
+| control.music.languagePlay | Play language | Music > Menus | explained only | Mac | no |
+| control.music.languageShowAllSongs | Show all songs of a language | Music > Menus | explained only | Mac | no |
+| control.music.languageShuffle | Shuffle language | Music > Menus | explained only | Mac | no |
 | control.music.libraryAddQueue | Add these songs to the queue | Music > Your Library | explained only | Mac | no |
 | control.music.libraryChip | Remove an active filter | Music > Your Library | explained only | Mac | no |
 | control.music.libraryClearFilters | Clear all filters | Music > Your Library | explained only | Mac | no |
@@ -1231,6 +1237,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.networkNode | Collaborator | Music > Menus | explained only | Mac | no |
 | control.music.networkOpen | Open page | Music > Menus | explained only | Mac | no |
 | control.music.networkOpenFromPerson | Collaborator network | Music > Menus | explained only | Mac | no |
+| control.music.newReleasesWindow | New releases time frame | Music > Menus | explained only | Mac | no |
 | control.music.nowPlayingArtwork | Now Playing cover | Music > Now Playing | explained only | Mac | no |
 | control.music.nowPlayingAudioSettings | Audio settings | Music > Now Playing | explained only | Mac | no |
 | control.music.nowPlayingLinkChip | Now Playing link chip | Music > Now Playing | explained only | Mac | no |
@@ -1506,6 +1513,8 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.settingsPreferredLanguages | Languages you like | Music > Menus | explained only | Mac | no |
 | control.music.settingsPrivateListening | Private listening | Music > Menus | explained only | Mac | no |
 | control.music.settingsRedoSetup | Redo setup | Music > Menus | explained only | Mac | no |
+| control.music.settingsRefreshHours | Refresh in the background | Music > Menus | explained only | Mac | no |
+| control.music.settingsRefreshNow | Refresh now | Music > Menus | explained only | Mac | no |
 | control.music.settingsResetConfirm | Confirm reset | Music > Menus | explained only | Mac | no |
 | control.music.settingsResetRecommendations | Reset recommendations | Music > Menus | explained only | Mac | no |
 | control.music.settingsResume | Remember my place | Music > Menus | explained only | Mac | no |
@@ -1561,6 +1570,8 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.setupGenreLove | Love this genre | Music > Menus | explained only | Mac | no |
 | control.music.setupGenreNo | Not for me | Music > Menus | explained only | Mac | no |
 | control.music.setupGroupButtons | Select recommended or turn all off | Music > Set up > Customize | explained only | Mac | no |
+| control.music.setupLanguageSearch | Find a language | Music > Menus | explained only | Mac | no |
+| control.music.setupLanguagesAll | Show all languages | Music > Menus | explained only | Mac | no |
 | control.music.setupNext | Continue or Done | Music > Menus | explained only | Mac | no |
 | control.music.setupShared | What is shared | Music > Set up | explained only | Mac | no |
 | control.music.setupSkip | Skip setup | Music > Menus | explained only | Mac | no |

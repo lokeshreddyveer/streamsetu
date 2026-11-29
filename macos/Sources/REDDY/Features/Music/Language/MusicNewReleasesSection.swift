@@ -22,7 +22,7 @@ struct MusicNewReleasesSection: View {
                 ForEach(MusicNewWindow.allCases, id: \.self) { option in
                     Button { chosen = option } label: { Text(verbatim: option.title).musicText(.caption) }
                         .musicButton(option == w ? .hero : .secondary, size: .compact)
-                        .accessibilityLabel(option.title).accessibilityAddTraits(option == w ? .isSelected : [])
+                        .accessibilityLabel(option.title).accessibilityAddTraits(option == w ? .isSelected : []).atlas("control.music.newReleasesWindow")
                 }
             }
             if items.isEmpty {

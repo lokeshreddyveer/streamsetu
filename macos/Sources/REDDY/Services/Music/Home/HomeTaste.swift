@@ -25,6 +25,9 @@ struct HomeTaste: Sendable {
         var followed: Bool
         /// Counted plays of this artist's songs (an artist heard once is not loved).
         var plays = 0
+        /// Counted plays in the last two weeks, and the last time one of this artist's songs was played: what "artists you played lately" is drawn from.
+        var recentPlays = 0
+        var lastPlay: Date?
     }
 
     enum DayPart: Int, Sendable, CaseIterable {
@@ -68,14 +71,14 @@ struct HomeTaste: Sendable {
         var stats: [String: TrackStat] = [:]
         var artistW: [String: ArtistStat] = [:]
 
-        func addArtists(of track: MusicTrack, weight: Double, counted: Bool = false) {
+        func addArtists(of track: MusicTrack, weight: Double, counted: Bool = false, at: Date? = nil, recent: Bool = false) {
             // A video upload's channel (an id that starts with UC) is the uploader, not the artist.
             for ref in track.artists.prefix(2) where MusicCompilationArtist.isUsableArtist(ref) && !ref.name.isEmpty && !ref.isUploaderChannel(of: track) {
                 let k = HomeKeys.fold(ref.name)
                 guard !k.isEmpty else { continue }
                 var e = artistW[k] ?? ArtistStat(key: k, name: ref.name, ref: ref, providerID: track.providerID, weight: 0, followed: false)
                 e.weight += weight
-                if counted { e.plays += 1 }
+                if counted { e.plays += 1; if recent { e.recentPlays += 1 }; if let at, e.lastPlay.map({ at > $0 }) ?? true { e.lastPlay = at } }
                 if e.ref.id.isEmpty, !ref.id.isEmpty { e.ref = ref; e.providerID = track.providerID }
                 artistW[k] = e
             }
@@ -92,7 +95,7 @@ struct HomeTaste: Sendable {
             e.dayPlays[DayPart.of(hour: calendar.component(.hour, from: r.at)).rawValue] += 1
             stats[key] = e
             t.countedPlays += 1
-            addArtists(of: r.track, weight: w, counted: true)
+            addArtists(of: r.track, weight: w, counted: true, at: r.at, recent: age <= recentWindowDays)
         }
         for l in liked where !(l.isPodcast ?? false) {
             let key = HomeKeys.recording(l)
