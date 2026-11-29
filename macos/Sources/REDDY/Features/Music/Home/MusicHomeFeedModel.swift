@@ -134,13 +134,14 @@ final class MusicHomeFeedModel {
 
     private func stillFits(_ kept: HomeFeed, hub: MusicHub) -> Bool {
         let mode: HomeFeed.Mode = hub.gated ? .gated : (MusicNetwork.watch.isOnline ? .full : .offline)
-        return Self.fits(kept, mode: mode, language: Localized.activeCode, sources: hub.registry.enabled.sorted(), hasSavedMusic: Self.hasStarted(hub: hub))
+        return Self.fits(kept, mode: mode, language: Localized.activeCode, sources: hub.registry.feedSources, hasSavedMusic: Self.hasStarted(hub: hub))
     }
 
     /// The songs of Continue listening as they are right now.
     private func liveContinue(hub: MusicHub) -> [HomeItem] {
-        let history = MusicTasteReset.visible(hub.library.history).filter { !hub.library.isBlacklisted($0.track) }
-        return HomeEngine.continueItems(history: history, current: hub.player.current)
+        let hidden = MusicHiddenRecommendations.shared.set
+        let history = MusicTasteReset.visible(hub.library.history).filter { !hub.library.isBlacklisted($0.track) && !hidden.hides($0.track) }
+        return HomeEngine.continueItems(history: history, current: hub.player.current.flatMap { hub.library.isBlacklisted($0) || hidden.hides($0) ? nil : $0 })
     }
 
     func refreshContinue(hub: MusicHub) {
@@ -243,7 +244,7 @@ final class MusicHomeFeedModel {
         let gated = hub.gated
         let offline = !MusicNetwork.watch.isOnline
         let language = Localized.activeCode
-        let sources = hub.registry.enabled.sorted()
+        let sources = hub.registry.feedSources
         let wording = MusicFillWording.localized
         var signals = HomeSignals()
         signals.history = MusicTasteReset.visible(hub.library.history)
@@ -259,7 +260,8 @@ final class MusicHomeFeedModel {
         if !gated, !offline {
             let taste = HomeTaste.build(history: signals.history, liked: signals.liked, followed: signals.followed, now: started)
             // The language of the person's songs, from the graph where the title's script says nothing (most titles are in Latin letters): the "More <language>" shelves follow it.
-            signals.trackLanguages = await MusicHomeSignalLoader.trackLanguages(of: taste.tracks.prefix(300).map(\.track))
+            let sample = Array(taste.tracks.prefix(300).map(\.track))
+            signals.trackLanguages = await Self.within(4, MusicHomeSignalLoader.knownTrackLanguages(of: sample)) { await MusicHomeSignalLoader.trackLanguages(of: sample) }
             let languageTaste = HomeTaste.build(history: signals.history, liked: signals.liked, followed: signals.followed, now: started, languageOf: signals.trackLanguages)
             // The names of songs whose own language is not known follow the languages this person plays (from their listening).
             MusicNativeNames.shared.setPreferred(Set(languageTaste.bucketShare.filter { $0.value >= 0.15 }.compactMap { MusicLanguage(rawValue: $0.key) }))
@@ -294,7 +296,7 @@ final class MusicHomeFeedModel {
         } else {
             if mine == generation { graph = []; graphPhase = .idle }
         }
-        if !gated { signals.localTracks = await MusicHomeSignalLoader.localSample(hub: hub, seed: seed) }
+        if !gated { signals.localTracks = await Self.within(3, [MusicTrack]()) { await MusicHomeSignalLoader.localSample(hub: hub, seed: seed) } }
         if Task.isCancelled || mine != generation { return false }
 
         var ctx = HomeContext()
@@ -302,6 +304,12 @@ final class MusicHomeFeedModel {
         // The history starts with the hero on screen; a compose of the same seed must keep it, so that one is not counted as already shown.
         ctx.heroHistory = feed?.seed == seed ? Array((feed?.heroHistory ?? []).dropFirst()) : (feed?.heroHistory ?? [])
         ctx.wording = wording
+        // The block list as it is now, copied (the engine runs off the main thread): a song or artist marked Never Play is never the hero.
+        let neverPlay = hub.library.blacklist
+        let blockedHere: @Sendable (HomeItem) -> Bool = { item in
+            item.isBlocked(track: { neverPlay.contains($0.uid) || $0.artists.contains { !$0.id.isEmpty && neverPlay.contains($0.id) } }, artist: { !$0.id.isEmpty && neverPlay.contains($0.id) })
+        }
+        ctx.hides = { hidden.hides($0) || blockedHere($0) }
         let input = signals
         let ctxCopy = ctx
         var composed = hidden.filter(await Task.detached(priority: .userInitiated) { HomeEngine.compose(input, ctx: ctxCopy) }.value)
@@ -324,7 +332,8 @@ final class MusicHomeFeedModel {
         // Shelves from similarity services arrive after the page is already drawn.
         if !gated, !offline {
             let seen = signals.history, likedCount = signals.liked.count
-            Task { [weak self] in await self?.addSimilarShelves(hub: hub, seed: seed, history: seen, likedCount: likedCount) }
+            let asked = generation
+            Task { [weak self] in await self?.addSimilarShelves(hub: hub, seed: seed, generation: asked, history: seen, likedCount: likedCount) }
         }
         // The completeness pass may have finished while this compose was running (the graph block skips such a revision): build again when the key moved.
         if !gated, graphKey != Self.graphKey(seed: seed, hub: hub) {
@@ -335,7 +344,7 @@ final class MusicHomeFeedModel {
 
     /// "Picked for you" (ListenBrainz) and "Because you play X" (Last.fm), both from the person's own listening. Nothing
     /// personal is asked for in a private session; after a reset only the listening since the reset is used; a thin history gets no generic list in its place.
-    private func addSimilarShelves(hub: MusicHub, seed: UInt64, history: [PlayRecord], likedCount: Int) async {
+    private func addSimilarShelves(hub: MusicHub, seed: UInt64, generation asked: Int, history: [PlayRecord], likedCount: Int) async {
         let state = MusicSimilarityRules.personal(isPrivate: MusicPrivateListening.shared.isOn, seedCount: history.count + likedCount)
         guard state != .privateSession else { return }
         let sources = hub.registry.metadata.filter { !MusicSearchEnrichment.isCatalogueOnly($0.capabilities) }
@@ -370,7 +379,7 @@ final class MusicHomeFeedModel {
                 shelf("similar.because", .because, Localized.string("Because you play %@", top.title), nil, like, because: top.artistLine)
             }
         }
-        guard !sections.isEmpty, !Task.isCancelled, feed?.seed == seed else { return }
+        guard !sections.isEmpty, !Task.isCancelled, feed?.seed == seed, asked == generation, !hub.gated else { return }
         // Checked again here, after the awaits: another compose of the same seed may have added these shelves while this one was asking.
         let have = Set(feed?.sections.map(\.id) ?? [])
         let fresh = sections.filter { !have.contains($0.id) }

@@ -23,6 +23,8 @@ struct MusicCoverImage: View {
     var initials: String?
     /// What this cover stands for, so a missing picture can be found (and the tile can wear the right glyph).
     var subject: MusicArtworkSubject?
+    /// A picture to use only when there is none and the artwork search found none (an artist no source has a photo of: the cover of their most played song). The search always runs first.
+    var lastResort: [MusicThumbnail] = []
     /// Where it is drawn, for the size to request; by default taken from `size` or `artworkClass`.
     var slot: MusicArtworkSlot?
     /// Which part of a picture that is taller or wider than the frame stays in view: the top for a portrait photo (faces sit high), the centre otherwise.
@@ -79,7 +81,13 @@ struct MusicCoverImage: View {
     /// A picture the person chose for this thing wins over every other.
     private var chosenAddress: String? { subject.flatMap { MusicArtworkOverrides.shared.address(for: $0) } }
     private var upgradedNow: String? { subject.flatMap { upgradedFor == $0.key ? upgradedAddress : nil } }
-    private var address: String? { chosenAddress ?? upgradedNow ?? thumbAddress ?? resolvedAddressNow }
+    /// The last resort, once it is clear nothing else will come: the search has answered with nothing, or there is nothing to search for.
+    private var lastResortAddress: String? {
+        guard !lastResort.isEmpty else { return nil }
+        if let subject { guard resolvedFor == subject.key, resolvedAddress == nil else { return nil } }
+        return MusicArtworkService.pickThumbnail(lastResort, neededPixels: needed)
+    }
+    private var address: String? { chosenAddress ?? upgradedNow ?? thumbAddress ?? resolvedAddressNow ?? lastResortAddress }
     /// Only the pictures a page makes large are upgraded (a poster, a portrait, a hero, the viewer), never a row or a card.
     private var isPageSlot: Bool {
         switch slot { case .poster?, .filmHero?, .profile?, .viewer?: true; default: false }
@@ -176,9 +184,9 @@ struct MusicCoverImage: View {
 
 extension MusicCoverImage {
     init(thumbs: [MusicThumbnail], artworkClass: MusicArtworkClass, size: CGFloat? = nil, corner: CGFloat = 8, seed: String?, initials: String? = nil,
-         subject: MusicArtworkSubject? = nil, slot: MusicArtworkSlot? = nil) {
+         subject: MusicArtworkSubject? = nil, slot: MusicArtworkSlot? = nil, lastResort: [MusicThumbnail] = []) {
         self.init(thumbs: thumbs, artworkClass: artworkClass, size: size, corner: corner)
-        self.seed = seed; self.initials = initials; self.subject = subject; self.slot = slot
+        self.seed = seed; self.initials = initials; self.subject = subject; self.slot = slot; self.lastResort = lastResort
     }
 
     /// A cover that can find its own picture (and says where it is drawn).

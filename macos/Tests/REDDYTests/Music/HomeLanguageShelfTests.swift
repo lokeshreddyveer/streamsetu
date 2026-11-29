@@ -29,7 +29,7 @@ struct HomeLanguageShelfTests {
             let feed = HomeEngine.compose(persona(language: lang), ctx: HomePersona.ctx(seed: 3))
             let shelf = feed.sections.first { $0.kind == .languageMix }
             #expect(shelf?.id == "languageMix-" + lang.rawValue, "\(lang.englishName)")
-            #expect(shelf?.title == "More " + lang.englishName, "\(lang.englishName)")
+            #expect(shelf?.title == "More " + lang.displayName, "\(lang.englishName)")   // named in the app's language, for every language
             #expect((shelf?.items.count ?? 0) >= 5, "\(lang.englishName)")
             #expect(feed.sections.filter { $0.kind == .languageMix }.count == 1, "only the one language the person plays")
         }

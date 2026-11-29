@@ -27,9 +27,21 @@ enum MusicTransliterationKey {
         return out
     }
 
+    /// A run of single letters is one initialism: "k g f chapter 2" (what "K.G.F: Chapter 2" normalizes to) becomes "kgf chapter 2", so "K.G.F", "KGF" and "K G F" are the same word, and so are "A. R. Rahman" and
+    /// "AR Rahman". Digits are never joined ("part 2" stays two words), and a lone letter is left as it is.
+    static func collapsingInitialisms(_ normalized: String) -> String {
+        var out: [String] = [], run = ""
+        func flush() { if !run.isEmpty { out.append(run); run = "" } }
+        for word in normalized.split(separator: " ") {
+            if word.count == 1, word.first?.isLetter == true { run.append(contentsOf: word) } else { flush(); out.append(String(word)) }
+        }
+        flush()
+        return out.joined(separator: " ")
+    }
+
     /// The key of a phrase: one key per word, spaces kept.
     static func key(_ text: String) -> String {
-        MusicText.normalize(MusicCandidateRules.latin(text)).split(separator: " ").map { key(word: String($0)) }.filter { !$0.isEmpty }.joined(separator: " ")
+        collapsingInitialisms(MusicText.normalize(MusicCandidateRules.latin(text))).split(separator: " ").map { key(word: String($0)) }.filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     static func sameKey(_ a: String, _ b: String) -> Bool {
@@ -43,6 +55,7 @@ enum MusicTransliterationKey {
         let na = MusicText.normalize(MusicCandidateRules.latin(a)), nb = MusicText.normalize(MusicCandidateRules.latin(b))
         guard !na.isEmpty, !nb.isEmpty else { return 0 }
         if na == nb { return 1 }
+        if collapsingInitialisms(na) == collapsingInitialisms(nb) { return 0.97 }          // the same words, one written with dots or spaces between its letters
         let ka = key(a), kb = key(b)
         if !ka.isEmpty, ka == kb { return 0.9 }
         let s = MusicTextMatch.similarity(ka.split(separator: " ").map(String.init), kb.split(separator: " ").map(String.init))

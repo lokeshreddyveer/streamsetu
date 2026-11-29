@@ -187,7 +187,7 @@ struct MusicRecentlyAddedPage: View {
                 running += 1
             }
             if let source {
-                let fresh = MusicLanguageHub.forApp(provider: source)
+                let fresh = MusicLanguageHub.forApp(provider: source, sourcesOn: hub.registry.enabledIDs)
                 for lang in langs {
                     group.addTask { .albums(await fresh.freshReleases(for: lang)) }
                     group.addTask {

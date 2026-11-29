@@ -31,6 +31,10 @@ struct HomeItem: Codable, Hashable, Sendable, Identifiable {
     var becauseOf: String?
     /// The artist a card was found for (a playlist that features them): every id the person's songs give that name. Hiding or blocking the artist takes the card with it.
     var seedArtists: [MusicArtistRef]?
+    /// For an artist: titles of albums of theirs the person has played (four at most). A picture source confirms a match with them; never shown.
+    var works: [String]?
+    /// For an artist no source has a picture of: the cover of their most played song, used by the card only when the picture search finds nothing.
+    var fallbackArt: [MusicThumbnail]?
 
     /// True when the song, the artist, the album's artist or the artist the card was found for is one the person never wants played.
     func isBlocked(track trackBlocked: (MusicTrack) -> Bool, artist artistBlocked: (MusicArtistRef) -> Bool) -> Bool {
@@ -192,4 +196,6 @@ struct HomeContext: Sendable {
     var heroHistory: [String] = []
     var wording: MusicFillWording = .english
     var calendar: Calendar = .current
+    /// True for an item the person has hidden or blocked: it is never the hero (the page removes such items afterwards, which would leave no hero at all).
+    var hides: @Sendable (HomeItem) -> Bool = { _ in false }
 }

@@ -47,7 +47,7 @@ struct MusicHomeTrackRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(track.title), \(track.artistLine)").accessibilityHint(Localized.string("Plays this song"))
+            .accessibilityLabel("\(MusicDisplayTitle.display(for: track)?.title ?? track.title), \(track.artistLine)").accessibilityHint(Localized.string("Plays this song"))
             .atlas("control.music.homeTopTrackRow")
             // one title line, one line of artist names; each name is its own click target, the rest of the block plays the song
             VStack(alignment: .leading, spacing: MusicSpace.xxs) {

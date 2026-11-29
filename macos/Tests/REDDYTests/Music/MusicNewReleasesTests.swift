@@ -126,7 +126,7 @@ struct MusicNewReleasesTests {
 
     @Test func listenBrainzRowsAreReadAndTheBadOnesDropped() {
         let data = Data(#"{"payload":{"releases":[{"release_name":"Album","artist_credit_name":"Band","release_date":"2026-11-21"},{"release_name":"","artist_credit_name":"X","release_date":"2026-11-21"},{"release_name":"NoDate","artist_credit_name":"X"},{"release_name":"BadDate","artist_credit_name":"X","release_date":"2026-13-40"},{"release_name":"Né","artist_credit_name":"한국","release_date":"2026-11-20T00:00:00"}]}}"#.utf8)
-        #expect(MusicFreshReleases.parseListenBrainz(data) == [.init(title: "Album", artist: "Band", date: "2026-11-21"), .init(title: "Né", artist: "한국", date: "2026-11-20")])
+        #expect(MusicFreshReleases.parseListenBrainz(data).map { [$0.title, $0.artist, $0.date] } == [["Album", "Band", "2026-11-21"], ["Né", "한국", "2026-11-20"]])
         for junk in ["", "null", "[]", "{", #"{"payload":null}"#, #"{"payload":{"releases":"x"}}"#, String(repeating: "x", count: 200_000)] { #expect(MusicFreshReleases.parseListenBrainz(Data(junk.utf8)).isEmpty) }
     }
 
@@ -143,7 +143,7 @@ struct MusicNewReleasesTests {
         final class Box: @unchecked Sendable { var d = MusicLanguageHubData(); let l = NSLock(); func take(_ p: MusicLanguageHubPart) { l.withLock { d.apply(p) } } }
         let box = Box()
         var hub = MusicLanguageHub(provider: source, timeout: 5)
-        hub.jioSaavn = jio ?? { _ in [] }; hub.listenBrainz = lb ?? { [] }; hub.now = { now }          // an offline test never reaches a real feed
+        hub.jioSaavn = jio ?? { _ in [] }; hub.listenBrainz = lb ?? { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }; hub.spotifyLatest = { _ in [] }; hub.now = { now }          // an offline test never reaches a real feed
         await hub.load(l) { box.take($0) }
         return box.d
     }
@@ -265,19 +265,25 @@ struct ListenBrainzFeedCacheTests {
 struct AppleChartsTests {
     @Test func theFeedIsReadForTitleArtistAndDay() {
         let json = #"{"feed":{"results":[{"name":"Un disque","artistName":"Une artiste","releaseDate":"2026-11-20"},{"name":"","artistName":"x","releaseDate":"2026-11-20"},{"name":"Sans date","artistName":"y"},{"name":"Mauvais","artistName":"z","releaseDate":"nope"}]}}"#
-        #expect(MusicFreshReleases.parseAppleCharts(Data(json.utf8)) == [.init(title: "Un disque", artist: "Une artiste", date: "2026-11-20")])
+        #expect(MusicFreshReleases.parseAppleCharts(Data(json.utf8)).map { [$0.title, $0.artist, $0.date] } == [["Un disque", "Une artiste", "2026-11-20"]])
+        #expect(MusicFreshReleases.parseAppleCharts(Data(json.utf8)).first?.source == "apple charts")
         for junk in ["", "null", "[]", "{", #"{"feed":null}"#, #"{"feed":{"results":"x"}}"#, String(repeating: "x", count: 100_000)] { #expect(MusicFreshReleases.parseAppleCharts(Data(junk.utf8)).isEmpty) }
     }
 
-    @Test func onlyACountryWhoseOwnLanguageItIsStandsInForTheLanguage() {
+    @Test func everyCountryWhoseOwnLanguageItIsStandsInForTheLanguageForAnyLanguage() {
+        var withCountries = 0
+        for l in MusicLanguage.pickable {
+            let c = MusicFreshReleases.chartCountries(for: l)
+            #expect(c.count <= 6 && c == c.sorted() && Set(c).count == c.count, "\(l.rawValue): \(c)")
+            for code in c { #expect(MusicLanguageCatalog.languages(ofCountry: code).first == l, "\(l.rawValue): \(code) speaks another language first") }
+            if !c.isEmpty { withCountries += 1 }
+        }
+        #expect(withCountries >= 40, "only \(withCountries) languages have a country of their own")
         let fr = MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "fr")!)
-        #expect(fr.contains("fr") && !fr.contains("ca") && !fr.contains("ch") && fr.count <= 3, "\(fr)")
-        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "pt")!).contains("br"))
-        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "tr")!) == ["tr"])
-        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "spanish")!).prefix(2) == ["es", "mx"], "Spain and Mexico before Argentina")
-        #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "de")!).first == "de")
+        #expect(fr.contains("fr") && !fr.contains("ca") && !fr.contains("ch"), "\(fr)")
+        let es = MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "spanish")!)
+        #expect(es.count >= 5 && es.contains("es") && es.contains("mx"), "\(es)")
         #expect(MusicFreshReleases.chartCountries(for: MusicLanguage(rawValue: "haw")!).isEmpty)
-        for l in MusicLanguage.pickable { #expect(MusicFreshReleases.chartCountries(for: l).count <= 3) }
     }
 
     @Test func aBadCountryCodeAsksNothing() async throws {
@@ -412,14 +418,34 @@ struct SpotifyLatestSourceTests {
         #expect(MusicFreshReleases.joinIntoAlbums([]).isEmpty)
     }
 
-    @Test func onlyLanguagesWithAnOfficialLatestListAreAskedAndNoneIsGuessed() async throws {
-        let table = MusicFreshReleases.spotifyLatestPlaylists
-        #expect(Set(table.keys) == ["telugu", "tamil", "kannada", "marathi"])
-        for (raw, id) in table { #expect(id.count == 22 && id.hasPrefix("37i9dQZF1D"), "\(raw): \(id) is not an editorial list id") }
-        for raw in ["hindi", "korean", "spanish", "malayalam", "punjabi", "bengali", "haw"] {
-            let l = try #require(MusicLanguage(rawValue: raw))
-            #expect(try await MusicFreshReleases().spotifyLatest(language: l).isEmpty, "\(raw)")
+    @Test func theListsAreDataAndOnlyWellFormedIdsAreUsedForAnyLanguage() throws {
+        for (raw, ids) in MusicSpotifyEditorial.seeds { for id in ids { #expect(MusicSpotifyEditorial.isListID(id), "\(raw): \(id)") } }
+        let l = try #require(MusicLanguage(rawValue: "hindi")), ko = try #require(MusicLanguage(rawValue: "korean"))
+        let good = "37i9dQZF1DWWwrjLPC16W7", other = "37i9dQZF1DWVo4cdnikh7Z"
+        // a language with no list has none; a file's entry works for ANY language; duplicates and malformed ids and long lists are cleaned
+        #expect(MusicSpotifyEditorial.playlistIDs(for: l, seeds: [:], overrides: [:]).isEmpty)
+        #expect(MusicSpotifyEditorial.playlistIDs(for: ko, seeds: [:], overrides: ["korean": [good]]) == [good])
+        #expect(MusicSpotifyEditorial.playlistIDs(for: l, seeds: ["hindi": [good, "bad id", "", String(repeating: "x", count: 40)]], overrides: ["hindi": [other, good, other, "a", "b", "c"]]) == [other, good])
+        let many = (0..<8).map { String(format: "%022d", $0) }
+        #expect(MusicSpotifyEditorial.playlistIDs(for: l, seeds: ["hindi": many], overrides: [:]).count == 3)
+    }
+
+    @Test func onlyAListSpotifyPublishesIsUsed() {
+        for owner in ["Spotify", "spotify", " SPOTIFY "] { #expect(MusicSpotifyEditorial.isEditorial(owner: owner), "\(owner)") }
+        for owner in [nil, "", "Playlists India", "Musico Playlists", "Spotify Fan", "not spotify"] as [String?] { #expect(!MusicSpotifyEditorial.isEditorial(owner: owner), "\(owner ?? "nil")") }
+    }
+
+    @Test func theOverrideFileIsReadSafely() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("spotify-ed-\(UUID().uuidString)"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let f = dir.appendingPathComponent("spotify-editorial.json")
+        try Data(#"{"korean":["37i9dQZF1DWWwrjLPC16W7"],"fil":["37i9dQZF1DWVo4cdnikh7Z"]}"#.utf8).write(to: f)
+        #expect(MusicSpotifyEditorial.overrides(from: f) == ["korean": ["37i9dQZF1DWWwrjLPC16W7"], "fil": ["37i9dQZF1DWVo4cdnikh7Z"]])
+        for junk in ["", "null", "[]", "{", #"{"a":1}"#, #"{"a":"x"}"#, String(repeating: "x", count: 300_000)] {
+            try Data(junk.utf8).write(to: f)
+            #expect(MusicSpotifyEditorial.overrides(from: f).isEmpty, "\(junk.prefix(20))")
         }
+        #expect(MusicSpotifyEditorial.overrides(from: dir.appendingPathComponent("missing.json")).isEmpty)
     }
 
     @Test func theHubUsesTheListAndKeepsSpotifysDay() async {
@@ -431,7 +457,7 @@ struct SpotifyLatestSourceTests {
             }
         }
         var hub = MusicLanguageHub(provider: Source(), lastFM: nil, tmdb: nil, timeout: 8)
-        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }
+        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }; hub.spotifyLatest = { _ in [] }
         let recent = { () -> String in let c = MusicReleaseDate.calendar.dateComponents([.year, .month, .day], from: Date().addingTimeInterval(-5 * 86_400)); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }()
         hub.spotifyLatest = { _ in [.init(title: "Aakasamlo Oka Tara", artist: "G. V. Prakash", date: recent), .init(title: "Not On The Source", artist: "Z", date: recent), .init(title: "Old One", artist: "Y", date: "2020-01-01")] }
         let pool = await hub.freshReleases(for: MusicLanguage(rawValue: "telugu")!)
@@ -442,7 +468,7 @@ struct SpotifyLatestSourceTests {
     @Test func aFailingListLeavesTheOtherSourcesAlone() async {
         var hub = MusicLanguageHub(provider: nil, timeout: 5)
         hub.spotifyLatest = { _ in throw MusicError.network("down") }
-        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }
+        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }; hub.spotifyLatest = { _ in [] }
         _ = await hub.freshReleases(for: MusicLanguage(rawValue: "telugu")!)
     }
 

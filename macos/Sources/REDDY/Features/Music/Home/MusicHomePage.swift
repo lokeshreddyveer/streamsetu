@@ -43,7 +43,7 @@ struct MusicHomePage: View {
     }
 
     private var feedInputs: String {
-        "\(hub.gated)|\(hub.networkRevision)|\(MusicNetwork.watch.isOnline)|\(hub.library.likedRevision)|\(hub.library.playlistsRevision)|\(hub.library.followedRevision)|\(Localized.activeCode)|\(hub.registry.enabled.sorted())|\(Self.playsWatched(newUser: model.feed?.mode == .newUser, revision: hub.library.historyRevision))"
+        "\(hub.gated)|\(hub.networkRevision)|\(MusicNetwork.watch.isOnline)|\(hub.library.likedRevision)|\(hub.library.playlistsRevision)|\(hub.library.followedRevision)|\(Localized.activeCode)|\(hub.registry.feedSources)|\(Self.playsWatched(newUser: model.feed?.mode == .newUser, revision: hub.library.historyRevision))"
     }
 
     /// A welcome page also ends with the first plays, so the play log is watched while it is shown (not otherwise: a play must not rebuild a full page).
@@ -71,24 +71,32 @@ struct MusicHomePage: View {
 
     @ViewBuilder private func loaded(_ composed: HomeFeed) -> some View {
         let feed = visible(composed)
-        if let note = note(for: feed.mode) { MusicHomeNote(symbol: note.symbol, text: note.text) }
-        if feed.mode == .newUser { MusicHomeWelcomeCard(hub: hub, onImport: { showImport = true }) }
-        if !model.continueItems.isEmpty, feed.mode != .newUser { MusicHomeContinue(items: model.continueItems, hub: hub) }
+        // What is drawn, and in what order, is decided by `MusicHomeRowPlan` (a pure function the tests read too); this only turns each row into its view.
+        // the films and people block weighs the shelves it really draws; while it loads it holds the space of one
+        let drawn = MusicConnectedHomeBlock.shown(MusicConnectedHomeBlock.withoutHidden(model.graph, hidden: MusicHiddenRecommendations.shared.set)).count
+        let graphShelves = drawn > 0 ? drawn : ((model.graphPhase == .loading || model.graphPhase == .idle) && !hub.gated ? 1 : 0)
+        let rows = MusicHomeRowPlan.rows(for: feed, continueCount: model.continueItems.count, graphShelves: graphShelves)
+        ForEach(rows.filter { $0.kind.isLead }) { row in rowView(row, feed) }
         Group {
-            if let hero = feed.hero { MusicHomeHeroCard(hero: hero, hub: hub).id(hero.id) }
-            ForEach(feed.sections) { section in
-                switch section.kind {
-                case .graph: MusicConnectedHomeBlock(hub: hub, model: model)
-                case .quickPicks: MusicHomeQuickPicks(section: section, hub: hub)
-                default: MusicHomeShelf(section: section, hub: hub)
-                }
-            }
-            if !feed.topTracks.isEmpty { MusicHomeTopTracks(tracks: feed.topTracks, hub: hub) }
-            MusicHomeExploreMore(hub: hub)
+            ForEach(rows.filter { !$0.kind.isLead }) { row in rowView(row, feed) }
         }
         // a refresh dims the page a little while the new feed is composed; the layout does not change, so the scroll position stays
         .opacity(model.refreshing ? 0.55 : 1)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: model.refreshing)
+    }
+
+    @ViewBuilder private func rowView(_ row: MusicHomeRow, _ feed: HomeFeed) -> some View {
+        switch row.kind {
+        case .note: if let note = note(for: feed.mode) { MusicHomeNote(symbol: note.symbol, text: note.text) }
+        case .welcome: MusicHomeWelcomeCard(hub: hub, onImport: { showImport = true })
+        case .continueListening: MusicHomeContinue(items: model.continueItems, hub: hub)
+        case .hero: if let hero = feed.hero { MusicHomeHeroCard(hero: hero, hub: hub).id(hero.id) }
+        case .graph: MusicConnectedHomeBlock(hub: hub, model: model)
+        case .quickPicks: if let section = feed.sections.first(where: { $0.id == row.sectionID }) { MusicHomeQuickPicks(section: section, hub: hub) }
+        case .shelf: if let section = feed.sections.first(where: { $0.id == row.sectionID }) { MusicHomeShelf(section: section, hub: hub) }
+        case .topTracks: MusicHomeTopTracks(tracks: feed.topTracks, hub: hub)
+        case .exploreMore: MusicHomeExploreMore(hub: hub)
+        }
     }
 
     /// The first run with nothing saved: the hero and two shelves at their final size.

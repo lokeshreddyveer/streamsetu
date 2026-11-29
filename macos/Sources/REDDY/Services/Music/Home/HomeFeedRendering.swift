@@ -20,7 +20,7 @@ extension HomeFeed {
                 let before = s.items.count
                 s.items = s.items.compactMap(current)
                 // A shelf of playlists that lost one (deleted or emptied) and fell under the minimum is not shown with one or two tiles.
-                if s.items.count < before, s.items.count < HomeEngine.minItems { return nil }
+                if s.items.count < before, s.items.count < (s.kind == .madeForYou ? 1 : HomeEngine.minItems) { return nil }
                 return s.items.isEmpty ? nil : s
             }
             if let h = feed.hero {
@@ -33,13 +33,14 @@ extension HomeFeed {
             let before = s.items.count
             s.items = s.items.filter { !blocked($0) }
             s.items = s.items.compactMap { item in
-                guard item.kind == .mix, !item.mixTracks.isEmpty else { return item }
+                guard item.kind == .mix else { return item }
+                if item.mixTracks.isEmpty { return nil }          // nothing to play: a tile that does nothing
                 var i = item
                 i.mixTracks = item.mixTracks.filter { !trackBlocked($0) }
                 return i.mixTracks.count >= HomeMixes.minTracks ? i : nil
             }
             // A shelf that lost songs and fell under the page's minimum is not shown with one or two tiles (the same rule Hide recommendation applies).
-            if s.items.count < before, s.items.count < HomeEngine.minItems { return nil }
+            if s.items.count < before, s.items.count < (s.kind == .madeForYou ? 1 : HomeEngine.minItems) { return nil }
             return s.items.isEmpty ? nil : s
         }
         if let h = feed.hero, blocked(h.item) { feed.hero = nil }

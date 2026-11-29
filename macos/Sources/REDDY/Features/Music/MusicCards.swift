@@ -54,6 +54,8 @@ struct MusicCard: View {
     /// What the card stands for, so a missing picture can be found (a person's photo, a film's poster, an album's cover). Without one it is taken from
     /// `entity`, or from the title when the card is round (a person).
     var subject: MusicArtworkSubject?
+    /// A picture used only when the search for the card's own finds none (see `MusicCoverImage.lastResort`).
+    var lastResort: [MusicThumbnail] = []
     /// A cover of the card's own (a playlist's composed 2x2); it takes the place of the picture and keeps the card's frame, hover and focus look.
     var coverOverride: AnyView?
     /// What the hover disc and the menu's Play do when that is more than playing the entity alone (a song on a shelf plays on through the shelf).
@@ -66,10 +68,10 @@ struct MusicCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(title: String, subtitle: String? = nil, thumbs: [MusicThumbnail], round: Bool = false, width: CGFloat? = MusicCardGeometry.defaultWidth,
-         entity: MusicEntity? = nil, hub: MusicHub? = nil, subject: MusicArtworkSubject? = nil, coverOverride: AnyView? = nil, playAction: (() -> Void)? = nil,
+         entity: MusicEntity? = nil, hub: MusicHub? = nil, subject: MusicArtworkSubject? = nil, lastResort: [MusicThumbnail] = [], coverOverride: AnyView? = nil, playAction: (() -> Void)? = nil,
          action: @escaping () -> Void) {
         self.title = title; self.subtitle = subtitle; self.thumbs = thumbs; self.round = round; self.width = width
-        self.entity = entity; self.hub = hub; self.subject = subject; self.coverOverride = coverOverride; self.playAction = playAction; self.action = action
+        self.entity = entity; self.hub = hub; self.subject = subject; self.lastResort = lastResort; self.coverOverride = coverOverride; self.playAction = playAction; self.action = action
     }
 
     private var theHub: MusicHub { hub ?? .shared }
@@ -98,7 +100,7 @@ struct MusicCard: View {
     private var cover: some View {
         Group {
             if let coverOverride { coverOverride }
-            else { MusicCoverImage(thumbs: thumbs, artworkClass: artworkClass, corner: corner, seed: fallbackSeed, initials: round ? MusicArtistPortrait.initials(title) : nil, subject: resolvedSubject) }
+            else { MusicCoverImage(thumbs: thumbs, artworkClass: artworkClass, corner: corner, seed: fallbackSeed, initials: round ? MusicArtistPortrait.initials(title) : nil, subject: resolvedSubject, lastResort: lastResort) }
         }
             .aspectRatio(1, contentMode: .fit)
             .scaleEffect(hovering && !reduceMotion ? MusicCardGeometry.hoverScale : 1)

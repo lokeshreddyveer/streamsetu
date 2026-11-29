@@ -17,6 +17,22 @@ enum MusicHomeActions {
         }
     }
 
+    /// For an artist: the subject the picture sources are asked with: the artist (its source and id), a singer or group, and albums of theirs the person played. Nothing for the other kinds (they derive their own).
+    static func artworkSubject(of item: HomeItem) -> MusicArtworkSubject? {
+        guard item.kind == .artist, let a = item.artist else { return nil }
+        var s = MusicArtworkSubject.derive(a)
+        s.roles = [.singer, .group]
+        s.works = Array((item.works ?? []).prefix(4))
+        return s
+    }
+
+    /// What a tile calls its item: a song by its clean title (no "(Official Video)", no "Full Video Song | Film | Singer"), the same name every other page of Music shows.
+    static func shownTitle(of item: HomeItem) -> String { item.track.flatMap { MusicDisplayTitle.display(for: $0)?.title } ?? item.title }
+    static func shownSubtitle(of item: HomeItem) -> String? {
+        if let t = item.track { let line = t.displayArtistLine; return line.isEmpty ? (item.subtitle.isEmpty ? nil : item.subtitle) : line }
+        return item.subtitle.isEmpty ? nil : item.subtitle
+    }
+
     /// The tap on a tile.
     static func tap(_ item: HomeItem, queue: [MusicTrack], hub: MusicHub) {
         MusicDebugLog.log("home", "tile tapped: \(item.kind.rawValue) '\(item.title)'")
@@ -73,8 +89,8 @@ struct MusicHomeTile: View {
         switch item.kind {
         case .mix: MusicHomeMixTile(item: item, hub: hub, width: width)
         default:
-            MusicCard(title: item.title, subtitle: item.subtitle.isEmpty ? nil : item.subtitle, thumbs: item.kind == .artist ? MusicArtistPortrait.portraits(item.thumbnails) : item.thumbnails,
-                      round: item.kind == .artist, width: width, entity: MusicHomeActions.entity(of: item), hub: hub,
+            MusicCard(title: MusicHomeActions.shownTitle(of: item), subtitle: MusicHomeActions.shownSubtitle(of: item), thumbs: item.kind == .artist ? MusicArtistPortrait.portraits(item.thumbnails) : item.thumbnails,
+                      round: item.kind == .artist, width: width, entity: MusicHomeActions.entity(of: item), hub: hub, subject: MusicHomeActions.artworkSubject(of: item), lastResort: item.fallbackArt ?? [],
                       // a song's Play disc plays from the shelf, like the tile itself
                       playAction: item.kind == .track ? { MusicHomeActions.tap(item, queue: queue, hub: hub) } : nil) {
                 MusicHomeActions.tap(item, queue: queue, hub: hub)
@@ -94,7 +110,7 @@ private struct MusicHomeMixTile: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        MusicCard(title: item.title, subtitle: item.subtitle.isEmpty ? nil : item.subtitle, thumbs: item.thumbnails, width: width, entity: nil, hub: hub) {
+        MusicCard(title: item.title, subtitle: item.subtitle.isEmpty ? nil : item.subtitle, thumbs: item.thumbnails, width: width, entity: nil, hub: hub, subject: item.mixTracks.first.map { MusicArtworkSubject.derive($0) }) {
             MusicHomeActions.tap(item, queue: [], hub: hub)
         }
         .overlay(alignment: .top) {
@@ -115,6 +131,11 @@ private struct MusicHomeMixTile: View {
         }
         .onHover { hovering = $0 }
         .musicAnimation(.hover, reduce: reduceMotion, value: hovering)
+        // The menu's actions for VoiceOver and the keyboard (the Play disc above shows only while the pointer is over the card).
+        .accessibilityAction(named: Localized.string("Play")) { MusicHomeActions.playMix(item, hub: hub) }
+        .accessibilityAction(named: Localized.string("Shuffle")) { MusicHomeActions.playMix(item, hub: hub, shuffled: true) }
+        .accessibilityAction(named: Localized.string("Play next")) { _ = hub.player.playNext(item.mixTracks, from: item.title) }
+        .accessibilityAction(named: Localized.string("Add to queue")) { _ = hub.player.enqueue(item.mixTracks, from: item.title) }
         .contextMenu {
             Button(Localized.string("Play"), systemImage: "play.fill") { MusicHomeActions.playMix(item, hub: hub) }.atlas("control.music.homeMixPlay")
             Button(Localized.string("Shuffle"), systemImage: "shuffle") { MusicHomeActions.playMix(item, hub: hub, shuffled: true) }.atlas("control.music.homeMixShuffle")

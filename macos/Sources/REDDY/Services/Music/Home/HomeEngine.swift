@@ -41,7 +41,7 @@ enum HomeEngine {
     }
 
     /// The song in the player first, then the last songs played, one entry per recording.
-    static func continueItems(history: [PlayRecord], current: MusicTrack?, limit: Int = continueLimit) -> [HomeItem] {
+    static func continueItems(history: [PlayRecord], current: MusicTrack?, now: Date = Date(), limit: Int = continueLimit) -> [HomeItem] {
         var seen = Set<String>()
         var out: [HomeItem] = []
         func add(_ t: MusicTrack) {
@@ -52,8 +52,25 @@ enum HomeEngine {
         }
         if let current { add(current) }
         // Songs heard for under half their length are skips, not something to continue.
-        for r in history where HomeTaste.counts(r) && !(r.track.isPodcast ?? false) { add(r.track); if out.count >= limit { break } }
+        // The same rule as the taste: a play dated in the future (a clock that was wrong) is not the last thing heard.
+        for r in history where HomeTaste.shapesTaste(r, now: now) { add(r.track); if out.count >= limit { break } }
         return out
+    }
+
+    /// The artist's tile: the artist, with the albums of theirs the person has played (four at most) for the picture sources to confirm a match with.
+    static func artistItem(_ a: HomeTaste.ArtistStat, taste: HomeTaste) -> HomeItem {
+        var item = HomeItem.make(MusicArtist(id: a.ref.id, providerID: a.providerID, name: a.name, thumbnails: a.ref.thumbnails))
+        var seen = Set<String>(), titles: [String] = []
+        for s in taste.tracks where HomeKeys.firstArtist(s.track) == a.key {
+            guard let t = s.track.album?.title, !t.isEmpty, seen.insert(HomeKeys.fold(t)).inserted else { continue }
+            titles.append(t)
+            if titles.count == 4 { break }
+        }
+        item.works = titles.isEmpty ? nil : titles
+        // The most played song of theirs that has a cover (taste.tracks is ordered by weight).
+        let song = taste.tracks.first { HomeKeys.firstArtist($0.track) == a.key && !($0.track.thumbnails.isEmpty && ($0.track.album?.thumbnails.isEmpty ?? true)) }?.track
+        if item.thumbnails.isEmpty, let song { item.fallbackArt = song.thumbnails.isEmpty ? song.album?.thumbnails : song.thumbnails }
+        return item
     }
 
     static func mode(taste: HomeTaste, signals: HomeSignals, ctx: HomeContext) -> HomeFeed.Mode {
@@ -81,14 +98,14 @@ enum HomeEngine {
         let mode = Self.mode(taste: taste, signals: signals, ctx: ctx)
         let need = Needs.forPlays(taste.countedPlays)
         var feed = HomeFeed(seed: ctx.seed, composedAt: ctx.now, mode: mode)
-        feed.continueItems = continueItems(history: signals.history, current: signals.current)
+        feed.continueItems = continueItems(history: signals.history, current: signals.current, now: ctx.now)
         var claims = HomeDiversity.Claims()
         let network = !ctx.gated && !ctx.offline
         func playable(_ t: MusicTrack) -> Bool { !ctx.offline || signals.downloaded.contains(t.uid) }
 
         // the hero first: it claims its item, so no shelf repeats it
         var heroRng = HomeRandom.child(of: ctx.seed, "hero")
-        let pool = HomeHeroPicker.candidates(taste: taste, signals: signals, ctx: ctx, mode: mode, heard: heard)
+        let pool = HomeHeroPicker.candidates(taste: taste, signals: signals, ctx: ctx, mode: mode, heard: heard).filter { !ctx.hides($0.hero.item) }
         feed.hero = HomeHeroPicker.choose(pool, previous: ctx.heroHistory, using: &heroRng)
         if let h = feed.hero { claims.claim(h.item); feed.heroHistory = Array(([h.id] + ctx.heroHistory).prefix(5)) }
         else { feed.hidden.append("hero: no candidate with artwork") }
@@ -133,7 +150,8 @@ enum HomeEngine {
 
         // Made for you
         var mixRng = HomeRandom.child(of: ctx.seed, "mixes")
-        finish("madeForYou", .madeForYou, w.s("Made for you"), reason: w.s("Mixes from what you play"), HomeMixes.build(taste: taste, signals: signals, ctx: ctx, rng: &mixRng))
+        // One mix is enough to show the shelf: auto playlists appear as soon as there is history for one (the builder itself needs a few distinct songs), and more join as the listening grows.
+        finish("madeForYou", .madeForYou, w.s("Made for you"), reason: w.s("Mixes from what you play"), HomeMixes.build(taste: taste, signals: signals, ctx: ctx, rng: &mixRng), min: 1)
 
         // New for you: fresh albums from artists they play that they have not played yet
         if network {
@@ -170,7 +188,9 @@ enum HomeEngine {
                 let fresh = (signals.languageSongs[bucket] ?? []).filter { i in i.keys.allSatisfy { !ownKeys.contains($0) && !heard.has($0) } && (i.track.map(playable) ?? true) }
                 let more = HomeRandom.sample(fresh, count: 16 - own.count, weight: { _ in 1 }, using: &rng).map { i -> HomeItem in var i = i; i.bucket = bucket; return i }
                 let drawn = own + more
-                let name = w.s(lang.englishName)
+                // the wording table names the languages it knows; every other language is named by the system in the app's language
+                let translated = w.s(lang.englishName)
+                let name = translated != lang.englishName ? translated : lang.displayName
                 finish("languageMix-" + bucket, .languageMix, w.f("More %@", name), reason: w.f("Songs in %@ from what you play and like", name), HomeDiversity.spread(drawn), min: need.language)
                 // New albums in that language, dated, from the same engine as a language page's "New releases": what is new in a language the person plays, not only what they have played.
                 let newAlbums = (signals.languageFresh[bucket] ?? []).filter { i in i.keys.allSatisfy { !heard.has($0) } }
@@ -230,7 +250,7 @@ enum HomeEngine {
             let artists = taste.artists.filter { !$0.ref.id.isEmpty && $0.ref.id != $0.name && ($0.followed || $0.plays >= need.lovedPlays) }
             let drawn = HomeRandom.sample(artists, count: 14, weight: { $0.weight }, using: &rng)
             finish("artistsYouLove", .artistsYouLove, w.s("Artists you love"), reason: nil,
-                   drawn.map { HomeItem.make(MusicArtist(id: $0.ref.id, providerID: $0.providerID, name: $0.name, thumbnails: $0.ref.thumbnails)) })
+                   drawn.map { artistItem($0, taste: taste) })
         } else { feed.hidden.append("artistsYouLove: no network") }
 
         // Artists you played lately: the ones not already on Artists you love, shown above it (an artist is on one shelf only)
@@ -239,7 +259,7 @@ enum HomeEngine {
                 .sorted { ($0.lastPlay ?? .distantPast) != ($1.lastPlay ?? .distantPast) ? ($0.lastPlay ?? .distantPast) > ($1.lastPlay ?? .distantPast) : $0.key < $1.key }
             let drawn = Array(lately.prefix(recentArtistsShown))
             finish("recentArtists", .artistsYouLove, w.s("Artists you played lately"), reason: w.s("The artists of the songs you played in the last two weeks"),
-                   drawn.map { HomeItem.make(MusicArtist(id: $0.ref.id, providerID: $0.providerID, name: $0.name, thumbnails: $0.ref.thumbnails)) })
+                   drawn.map { artistItem($0, taste: taste) })
         }
         if let i = feed.sections.firstIndex(where: { $0.id == "recentArtists" }) {
             let shelf = feed.sections.remove(at: i)

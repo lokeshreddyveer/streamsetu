@@ -13,7 +13,7 @@ struct MusicFillTileCard: View {
         case .film:
             MusicGraphFilmCard(title: tile.title, subtitle: tile.subtitle, imageRef: tile.imageRef, width: width, entity: tile.entity) { open() }
         case .musicDirector, .singer, .lyricist, .actor, .person:
-            MusicGraphPersonCard(name: tile.title, caption: tile.subtitle, imageRef: tile.imageRef, width: width) { open() }
+            MusicGraphPersonCard(name: tile.title, caption: tile.subtitle, imageRef: tile.imageRef, width: width, entity: tile.entity) { open() }
         default:
             // The tile's entity says what it is (an era, a language, a mood...): without it the card was taken for an album and sent to the album cover sources.
             MusicGraphAlbumCard(title: tile.title, subtitle: tile.subtitle, imageRef: tile.imageRef, width: width, entity: tile.entity) { open() }

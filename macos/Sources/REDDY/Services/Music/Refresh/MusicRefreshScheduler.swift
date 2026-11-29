@@ -76,9 +76,18 @@ final class MusicRefreshScheduler {
 
         // 1. The feeds that date releases: asked again, so nothing older than this refresh is served from their shared copies.
         await ListenBrainzFeedCache.shared.forget()
-        report.steps["listenbrainz"] = (try? await Self.bounded(20) { try await MusicFreshReleases().listenBrainz().count }) ?? 0
+        // A feed whose source the person has switched off is not downloaded.
+        let on = hub.registry.enabledIDs
+        report.steps["listenbrainz"] = MusicLanguageHub.isOn(MusicLanguageHub.listenBrainzIDs, in: on) ? ((try? await Self.bounded(20) { try await MusicFreshReleases().listenBrainz().count }) ?? 0) : 0
         var chartRows = 0
-        for l in languages { for c in MusicFreshReleases.chartCountries(for: l) { chartRows += (try? await Self.bounded(12) { try await MusicFreshReleases().appleCharts(country: c).count }) ?? 0 } }
+        for l in languages where MusicLanguageHub.isOn(MusicLanguageHub.appleIDs, in: on) {
+            chartRows += await withTaskGroup(of: Int.self) { group -> Int in
+                for c in MusicFreshReleases.chartCountries(for: l) { group.addTask { (try? await Self.bounded(12) { try await MusicFreshReleases().appleCharts(country: c).count }) ?? 0 } }
+                var n = 0
+                for await k in group { n += k }
+                return n
+            }
+        }
         report.steps["charts"] = chartRows
         if Task.isCancelled { return finish(report, started) }
 
@@ -87,7 +96,7 @@ final class MusicRefreshScheduler {
             await MusicFreshPoolStore.shared.forgetAll()
             var pools = 0
             for l in languages {
-                let found = await MusicLanguageHub.forApp(provider: source, timeout: 14).freshReleases(for: l)
+                let found = await MusicLanguageHub.forApp(provider: source, timeout: 14, sourcesOn: hub.registry.enabledIDs).freshReleases(for: l)
                 if !found.isEmpty { pools += 1 }
                 if Task.isCancelled { break }
             }

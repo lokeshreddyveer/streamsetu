@@ -44,7 +44,7 @@ enum HomeMixes {
         let groups = taste.bucketShare.filter { $0.value >= bucketMinShare }
         if groups.count >= 2 {
             for b in groups.keys.sorted(by: { groups[$0]! != groups[$1]! ? groups[$0]! > groups[$1]! : $0 < $1 }) {
-                let stats = pool.filter { HomeKeys.bucket($0.track) == b }
+                let stats = pool.filter { taste.bucket($0.track) == b }
                 guard let lead = stats.first?.track.artists.first?.name, !lead.isEmpty else { continue }
                 add("group-" + b, w.f("%@ and more", lead), stats, adjacent: [], spreadBuckets: false)
             }

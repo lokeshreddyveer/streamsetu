@@ -64,7 +64,8 @@ struct MusicConnectedHomeBlock: View {
                 .cardWidth(spec.tileWidth).detail(shelf.reason)
                 .accessibilityElement(children: .contain)
             }
-            if shelves.isEmpty, model.graphPhase == .loading { MusicHomeShelfSkeleton() }
+            // The space is held from the first frame (before the load starts too), so what is below does not jump down when the first shelf arrives; a locked profile has no block to wait for.
+            if shelves.isEmpty, model.graphPhase == .loading || (model.graphPhase == .idle && !hub.gated) { MusicHomeShelfSkeleton() }
         }
         .task(id: "\(rt.revision)|\(model.composing)") {   // runs again when a compose that was in the way ends
             // Pictures and names arrived in the graph: rebuild its shelves in place (the first build is made with the feed).

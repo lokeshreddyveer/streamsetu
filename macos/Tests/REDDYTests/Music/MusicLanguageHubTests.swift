@@ -157,7 +157,7 @@ struct MusicLanguageHubTests {
     private func make(_ l: MusicLanguage, source: FakeLanguageSource?, tmdb: MusicFilmTMDBGate.Fetch? = nil, lastFM: MusicLastFMTags? = nil, timeout: TimeInterval = 5) async -> MusicLanguageHubData {
         let sink = Sink()
         var hub = MusicLanguageHub(provider: source, lastFM: lastFM, tmdb: tmdb, timeout: timeout)
-        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }          // an offline test never reaches a real feed
+        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }; hub.spotifyLatest = { _ in [] }          // an offline test never reaches a real feed: every feed is a fake
         await hub.load(l) { await sink.take($0) }
         return await sink.snapshot()
     }
@@ -271,3 +271,72 @@ private final class LockedLog: @unchecked Sendable {
     func add(_ s: String) { lock.withLock { items.append(s) } }
     var all: [String] { lock.withLock { items } }
 }
+
+/// A source the person switched off is not called: each dated feed is asked only when its source is on.
+private final class FeedCalls: @unchecked Sendable {
+    private let lock = NSLock(); private var names: [String] = []
+    func hit(_ n: String) { lock.withLock { names.append(n) } }
+    var called: Set<String> { lock.withLock { Set(names) } }
+}
+
+extension MusicLanguageHubTests {
+    private func calls(sourcesOn: Set<String>?, language: MusicLanguage = .telugu) async -> Set<String> {
+        let c = FeedCalls()
+        var hub = MusicLanguageHub(provider: FakeLanguageSource(), lastFM: nil, tmdb: nil, timeout: 5)
+        hub.sourcesOn = sourcesOn
+        hub.jioSaavn = { _ in c.hit("jio"); return [] }
+        hub.listenBrainz = { c.hit("listenbrainz"); return [] }
+        hub.appleCharts = { _ in c.hit("charts"); return [] }
+        hub.itunes = { _ in c.hit("itunes"); return [] }
+        hub.spotifyLatest = { _ in c.hit("spotify"); return [] }
+        _ = await hub.freshReleases(for: language)
+        return c.called
+    }
+
+    @Test func withNoLimitEveryDatedFeedIsAsked() async {
+        #expect(await calls(sourcesOn: nil) == ["jio", "listenbrainz", "itunes", "spotify"])
+    }
+
+    @Test func aSwitchedOffSourceIsNotCalled() async {
+        #expect(await calls(sourcesOn: ["ytmusic"]).isEmpty, "no dated source on, none asked")
+        #expect(await calls(sourcesOn: ["spotify", "jiosaavn"]) == ["spotify", "jio"])
+        #expect(await calls(sourcesOn: ["discover-listenbrainz"]) == ["listenbrainz"])
+        #expect(await calls(sourcesOn: ["itunes"]) == ["itunes"], "the Apple store feed follows the iTunes source")
+    }
+
+    @Test func theDiscoveryIdOfASourceCountsAsThatSource() async {
+        #expect(await calls(sourcesOn: ["discover-jiosaavn"]) == ["jio"])
+    }
+}
+
+extension MusicLanguageHubTests {
+    private func pooled(feedDelay: Double, timeout: TimeInterval) async -> [MusicAlbum]? {
+        let store = MusicFreshPoolStore()
+        let source = FakeLanguageSource()
+        source.albums = { _ in var a = MusicAlbum(id: "a1", providerID: "fake", title: "A Release"); a.thumbnails = [MusicThumbnail(url: "https://art.example/a1.jpg")]; return [a] }
+        var hub = MusicLanguageHub(provider: source, lastFM: nil, tmdb: nil, timeout: timeout)
+        hub.pools = store
+        hub.sourcesOn = ["jiosaavn"]
+        hub.jioSaavn = { _ in
+            if feedDelay > 0 { try await Task.sleep(nanoseconds: UInt64(feedDelay * 1_000_000_000)) }
+            var a = MusicAlbum(id: "j1", providerID: "jiosaavn", title: "A Release"); a.releaseDate = MusicLanguageHubTests.today(); a.thumbnails = [MusicThumbnail(url: "https://art.example/j1.jpg")]
+            return [a]
+        }
+        hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }; hub.spotifyLatest = { _ in [] }
+        _ = await hub.freshReleases(for: .telugu)
+        return await store.pool(MusicLanguageHub.poolKey(providerID: "fake", language: .telugu, sourcesOn: ["jiosaavn"]))
+    }
+    static func today() -> String { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(identifier: "UTC"); return f.string(from: Date()) }
+
+    @Test func aPoolFromSourcesThatAnsweredInTimeIsKept() async {
+        let kept = await pooled(feedDelay: 0, timeout: 4)
+        #expect(kept?.isEmpty == false, "a complete pool was not kept")
+    }
+
+    @Test func aPoolMadeWhileASourceRanOutOfTimeIsNotKeptForHours() async {
+        // the feed answers after the source's slice (0.75 of the timeout): the page gets what there is now, and the next visit asks again
+        let kept = await pooled(feedDelay: 3, timeout: 1)
+        #expect(kept == nil, "a thin pool was kept for hours")
+    }
+}
+

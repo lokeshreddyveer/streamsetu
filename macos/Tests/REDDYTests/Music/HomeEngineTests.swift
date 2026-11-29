@@ -133,7 +133,8 @@ struct HomeEnginePersonaTests {
         for seed in UInt64(1)...12 {
             for s in [HomePersona.heavy(), HomePersona.light(), HomePersona.oneArtist()] {
                 let f = HomeEngine.compose(s, ctx: HomePersona.ctx(seed: seed))
-                for sec in f.sections where sec.kind != .graph { #expect(sec.items.count >= HomeEngine.minItems, "\(sec.id) has \(sec.items.count)") }
+                // every shelf holds at least three items, except "Made for you": auto playlists show from the first mix, and more join as the listening grows
+                for sec in f.sections where sec.kind != .graph { #expect(sec.items.count >= (sec.kind == .madeForYou ? 1 : HomeEngine.minItems), "\(sec.id) has \(sec.items.count)") }
             }
         }
     }
@@ -363,9 +364,9 @@ struct HomeEngineWordsTests {
 
     @Test func continueListeningLeadsWithTheLoadedSongAndHasNoRepeats() {
         let a = HomePersona.track("a", "A", artist: "X"), b = HomePersona.track("b", "B", artist: "Y"), c = HomePersona.track("c", "C", artist: "Z")
-        let items = HomeEngine.continueItems(history: [HomePersona.play(a, daysAgo: 0), HomePersona.play(b, daysAgo: 1), HomePersona.play(a, daysAgo: 2), HomePersona.play(c, daysAgo: 3)], current: b)
+        let items = HomeEngine.continueItems(history: [HomePersona.play(a, daysAgo: 0), HomePersona.play(b, daysAgo: 1), HomePersona.play(a, daysAgo: 2), HomePersona.play(c, daysAgo: 3)], current: b, now: HomePersona.now)
         #expect(items.compactMap(\.track?.id) == ["b", "a", "c"])
         let many = (0..<30).map { HomePersona.play(HomePersona.track("m\($0)", "M\($0)", artist: "A\($0)"), daysAgo: Double($0)) }
-        #expect(HomeEngine.continueItems(history: many, current: nil).count == HomeEngine.continueLimit)
+        #expect(HomeEngine.continueItems(history: many, current: nil, now: HomePersona.now).count == HomeEngine.continueLimit)
     }
 }

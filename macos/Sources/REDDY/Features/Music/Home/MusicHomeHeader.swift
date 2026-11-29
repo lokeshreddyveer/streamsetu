@@ -39,7 +39,7 @@ struct MusicHomeHeader: View {
         // The same plays Continue listening uses: a reset of recommendations starts "Play recent" fresh too, and a podcast episode or a skipped second is not a recent song.
         let now = Date()
         var seenRecent = Set<String>()
-        let recent = MusicTasteReset.visible(hub.library.history).filter { HomeTaste.shapesTaste($0, now: now) && !hub.library.isBlacklisted($0.track) && seenRecent.insert($0.track.uid).inserted }.prefix(MusicLibrary.recentLimit).map(\.track)
+        let recent = Array(MusicTasteReset.visible(hub.library.history).lazy.filter { HomeTaste.shapesTaste($0, now: now) && !hub.library.isBlacklisted($0.track) && seenRecent.insert($0.track.uid).inserted }.prefix(MusicLibrary.recentLimit).map(\.track))
         let liked = hub.library.liked.filter { !hub.library.isBlacklisted($0) }
         let current = hub.player.current
         let canRadio = current.map { hub.registry.provider(id: $0.providerID) is any MusicMetadataProvider } ?? false

@@ -23,13 +23,13 @@ final class MusicLanguageModel {
 
     func reload(hub: MusicHub) async {
         // Try again asks the sources again: the kept release pool of this language is let go first.
-        if let id = hub.registry.activeMetadata?.info.id { await MusicFreshPoolStore.shared.forget(id + "|" + language.rawValue) }
+        if let id = hub.registry.activeMetadata?.info.id { await MusicFreshPoolStore.shared.forget(MusicLanguageHub.poolKey(providerID: id, language: language, sourcesOn: hub.registry.enabledIDs)) }
         data = MusicLanguageHubData(); loading = true
         await run(hub: hub)
     }
 
     private func run(hub: MusicHub) async {
-        let source = MusicLanguageHub.forApp(provider: hub.registry.activeMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch)
+        let source = MusicLanguageHub.forApp(provider: hub.registry.activeMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch, sourcesOn: hub.registry.enabledIDs)
         let me = self
         await source.load(language) { part in await MainActor.run { me.data.apply(part) } }
         guard !Task.isCancelled else { return }

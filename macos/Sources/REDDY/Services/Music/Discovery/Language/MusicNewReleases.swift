@@ -51,6 +51,13 @@ enum MusicReleaseDate {
 
     /// Whether a release belongs in a window. A day is judged exactly (a release dated tomorrow still counts: time zones). A month counts only when all of it lies after the window began, so a release dated
     /// "2026-11" is never shown under "This week" (its first day is older than a week) but is under "This month" once the month began less than 30 days ago. A year counts under "This year" only, and only for the current calendar year.
+    /// Whether a date a feed gives should replace the one a release already has: it must read as a date and be at least as exact (a day is not replaced by a year).
+    static func isAsExact(_ new: String?, as old: String?) -> Bool {
+        guard let n = parse(new) else { return false }
+        guard let o = parse(old) else { return true }
+        return n.precision >= o.precision
+    }
+
     static func isWithin(_ raw: String?, _ w: MusicNewWindow, now: Date = Date()) -> Bool {
         guard let p = parse(raw) else { return false }
         let from = now.addingTimeInterval(-Double(w.days) * 86_400), until = now.addingTimeInterval(86_400)
@@ -108,7 +115,8 @@ enum MusicFreshPool {
 struct MusicFreshReleases: Sendable {
     var http: MusicHTTP = MusicHTTP()
 
-    struct Release: Sendable, Equatable { var title: String; var artist: String; var date: String }
+    /// A dated release a source names. `cover` is the source's own picture of it, used when the music source has none; `source` names where it came from (for the scoreboard and for conflicts).
+    struct Release: Sendable, Equatable { var title: String; var artist: String; var date: String; var cover: String? = nil; var source: String = "" }
 
     /// JioSaavn's newest albums in one language: dated to the day, and already that language's.
     func jioSaavn(_ l: MusicLanguage) async throws -> [MusicAlbum] {
@@ -156,19 +164,24 @@ struct MusicFreshReleases: Sendable {
         return all
     }
 
-    /// Spotify's own "Latest <language>" playlists, found on open.spotify.com (public pages, no key; checked live in November 2026). Only the languages with such a list are here: no list is guessed.
-    static let spotifyLatestPlaylists: [String: String] = [
-        "telugu": "37i9dQZF1DWWwrjLPC16W7", "tamil": "37i9dQZF1DWVo4cdnikh7Z", "kannada": "37i9dQZF1DWZqTcNLmb3sH", "marathi": "37i9dQZF1DWZBIyOatufxH"]
-
     /// The newest songs of the language on Spotify's own list, each dated to the day by its own page, joined into the albums (the films) they come from: "Radhe Radhe (From "Aakasamlo Oka Tara")" is
     /// the album "Aakasamlo Oka Tara"; a song with no film is its own single. The album's day is its earliest song's. Dates are asked 6 at a time and kept.
     func spotifyLatest(language l: MusicLanguage, songs: Int = 40) async throws -> [Release] {
-        guard let id = Self.spotifyLatestPlaylists[l.rawValue] else { return [] }
+        let ids = MusicSpotifyEditorial.playlistIDs(for: l)
+        guard !ids.isEmpty else { return [] }
         let client = SpotifyEmbedClient(http: http)
-        let list = try await ListenBrainzFeedCache.shared.rows(key: "spotify|list|\(id)") { () -> [SpotifySongRow] in
-            try await client.entity(SpotifyLink(kind: .playlist, id: id)).rows.prefix(songs).map { SpotifySongRow(id: $0.id, title: $0.title, artist: $0.artists.first ?? "") }
+        var list: [SpotifySongRow] = []
+        for id in ids {
+            // Only a list Spotify itself publishes counts: the page's owner line must read "Spotify" (a list a person made, or one that changed hands, is left out), whatever the table or file said.
+            let rows = try? await ListenBrainzFeedCache.shared.rows(key: "spotify|list|\(id)") { () -> [SpotifySongRow] in
+                let e = try await client.entity(SpotifyLink(kind: .playlist, id: id))
+                guard MusicSpotifyEditorial.isEditorial(owner: e.subtitle) else { return [] }
+                return e.rows.prefix(songs).map { SpotifySongRow(id: $0.id, title: $0.title, artist: $0.artists.first ?? "") }
+            }
+            list += rows ?? []
         }
-        var dated: [(row: SpotifySongRow, date: String)] = []
+        guard !list.isEmpty else { return [] }
+        var dated: [(row: SpotifySongRow, date: String)] = []          // each row carries the cover its own page gave
         var index = 0
         while index < list.count {
             let batch = Array(list[index..<min(index + 6, list.count)])
@@ -177,23 +190,29 @@ struct MusicFreshReleases: Sendable {
                     g.addTask {
                         let rows = try? await ListenBrainzFeedCache.shared.rows(key: "spotify|date|\(r.id)") { () -> [SpotifySongRow] in
                             let e = try await client.entity(SpotifyLink(kind: .track, id: r.id))
-                            return [SpotifySongRow(id: r.id, title: e.releaseDate ?? "", artist: "")]
+                            return [SpotifySongRow(id: r.id, title: e.releaseDate ?? "", artist: "", cover: e.covers.max { $0.width < $1.width }?.url)]
                         }
-                        return (i, rows?.first.flatMap { $0.title.isEmpty ? nil : $0.title })
+                        return (i, rows?.first.flatMap { $0.title.isEmpty ? nil : ($0.title + "|" + ($0.cover ?? "")) })
                     }
                 }
                 var out: [(Int, String?)] = []
                 for await x in g { out.append(x) }
                 return out
             }
-            for (i, d) in got { if let d { dated.append((batch[i], d)) } }
+            for (i, d) in got {
+                guard let d else { continue }
+                var row = batch[i]
+                let bits = d.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                if bits.count == 2, !bits[1].isEmpty { row.cover = bits[1] }
+                dated.append((row, bits[0]))
+            }
             index += 6
             if Task.isCancelled { break }
         }
         return Self.joinIntoAlbums(dated)
     }
 
-    struct SpotifySongRow: Sendable, Equatable { var id: String; var title: String; var artist: String }
+    struct SpotifySongRow: Sendable, Equatable { var id: String; var title: String; var artist: String; var cover: String? = nil }
 
     /// The film a song's title names. Spotify writes it as `(From "X")` and also as `- From "X"` (a dash, no brackets), which the film parser does not read, so that form is read here first.
     static func filmName(inTitle t: String) -> String? {
@@ -207,6 +226,13 @@ struct MusicFreshReleases: Sendable {
         return MusicFilmResolver.fromFilm(inSongTitle: t)
     }
 
+    /// For one album built from several dated songs: a more exact date beats a less exact one, and of two equally exact dates the earlier is the album's.
+    static func isBetterAlbumDate(_ new: String, than old: String) -> Bool {
+        guard let n = MusicReleaseDate.parse(new) else { return false }
+        guard let o = MusicReleaseDate.parse(old) else { return true }
+        return n.precision != o.precision ? n.precision > o.precision : n.start < o.start
+    }
+
     /// Songs dated one by one, joined into albums by the film named in the title (else each song alone), newest first.
     static func joinIntoAlbums(_ songs: [(row: SpotifySongRow, date: String)]) -> [Release] {
         var byAlbum: [String: Release] = [:], order: [String] = []
@@ -215,8 +241,8 @@ struct MusicFreshReleases: Sendable {
             let title = (film ?? MusicCandidateRules.cleanTitle(row.title)).trimmingCharacters(in: .whitespaces)
             guard !title.isEmpty, MusicReleaseDate.parse(date) != nil else { continue }
             let key = MusicText.normalize(title)
-            if let have = byAlbum[key] { if date < have.date { byAlbum[key]?.date = date } }
-            else { byAlbum[key] = Release(title: title, artist: row.artist, date: date); order.append(key) }
+            if let have = byAlbum[key] { if Self.isBetterAlbumDate(date, than: have.date) { byAlbum[key]?.date = date }; if have.cover == nil { byAlbum[key]?.cover = row.cover } }
+            else { byAlbum[key] = Release(title: title, artist: row.artist, date: date, cover: row.cover, source: "spotify latest"); order.append(key) }
         }
         return order.compactMap { byAlbum[$0] }.sorted { $0.date != $1.date ? $0.date > $1.date : $0.title < $1.title }
     }
@@ -236,16 +262,20 @@ struct MusicFreshReleases: Sendable {
                   let a = (r["artistName"] as? String)?.trimmingCharacters(in: .whitespaces), !a.isEmpty, a.count <= 200,
                   let d = r["releaseDate"] as? String, MusicReleaseDate.parse(d) != nil,
                   let genre = r["primaryGenreName"] as? String, itunesGenre(genre, is: l) else { return nil }
-            return Release(title: t, artist: a, date: String(d.prefix(10)))
+            return Release(title: t, artist: a, date: String(d.prefix(10)), cover: Self.bigCover(r["artworkUrl100"] as? String), source: "itunes")
         }
     }
 
-    /// The countries whose own main language is this one (France for French, Brazil for Portuguese): only there is a country's chart taken as the language's. At most three.
-    static func chartCountries(for l: MusicLanguage) -> [String] {
-        // The biggest music markets first (not alphabetical: Argentina must not come before Spain and Mexico).
-        let big = ["es", "mx", "fr", "de", "br", "pt", "tr", "id", "it", "nl", "pl", "ru", "jp", "kr", "gb", "us", "ar", "co", "cl", "pe"]
-        let own = l.countries.filter { MusicLanguageCatalog.languages(ofCountry: $0).first == l }
-        return Array(own.sorted { (big.firstIndex(of: $0) ?? 999, $0) < (big.firstIndex(of: $1) ?? 999, $1) }.prefix(3))
+    /// The countries whose own main language is this one (France for French, Brazil for Portuguese), by the country table, in a fixed order, at most `limit`. Every one is asked: a country the chart feed
+    /// does not serve answers nothing and is skipped, and the rows of the others are mixed so no country is favoured by its name or its place in the list.
+    static func chartCountries(for l: MusicLanguage, limit: Int = 6) -> [String] {
+        Array(l.countries.filter { MusicLanguageCatalog.languages(ofCountry: $0).first == l }.sorted().prefix(limit))
+    }
+
+    /// Apple's artwork address with the size asked for 600 points (the feed gives 100); only an Apple picture address is changed, anything else is kept as it is.
+    static func bigCover(_ url: String?) -> String? {
+        guard let url, url.hasPrefix("https://"), !url.isEmpty, url.count <= 600 else { return nil }
+        return url.replacingOccurrences(of: "/100x100bb", with: "/600x600bb").replacingOccurrences(of: "100x100bb.", with: "600x600bb.")
     }
 
     static func parseAppleCharts(_ data: Data) -> [Release] {
@@ -255,7 +285,7 @@ struct MusicFreshReleases: Sendable {
             guard let t = (r["name"] as? String)?.trimmingCharacters(in: .whitespaces), !t.isEmpty, t.count <= 200,
                   let a = (r["artistName"] as? String)?.trimmingCharacters(in: .whitespaces), !a.isEmpty, a.count <= 200,
                   let d = r["releaseDate"] as? String, MusicReleaseDate.parse(d) != nil else { return nil }
-            return Release(title: t, artist: a, date: String(d.prefix(10)))
+            return Release(title: t, artist: a, date: String(d.prefix(10)), cover: Self.bigCover(r["artworkUrl100"] as? String), source: "apple charts")
         }
     }
 
@@ -266,7 +296,7 @@ struct MusicFreshReleases: Sendable {
             guard let t = (r["release_name"] as? String)?.trimmingCharacters(in: .whitespaces), !t.isEmpty, t.count <= 200,
                   let a = (r["artist_credit_name"] as? String)?.trimmingCharacters(in: .whitespaces), !a.isEmpty, a.count <= 200,
                   let d = r["release_date"] as? String, MusicReleaseDate.parse(d) != nil else { return nil }
-            return Release(title: t, artist: a, date: String(d.prefix(10)))
+            return Release(title: t, artist: a, date: String(d.prefix(10)), source: "listenbrainz")
         }
     }
 }

@@ -38,6 +38,8 @@ struct MusicFilmInfo: Codable, Hashable, Sendable {
     var source: Source
     /// Source, time and match confidence of this film's facts (set by the service).
     var provenance: MusicFilmProvenance?
+    /// The film's poster as an address: TMDB's best poster in the film's own language when there is one, else another source's. Optional, so a film saved before this field decodes with none.
+    var poster: String? = nil
     /// Only TMDB's wording requires the attribution line; the others show their own small credit.
     var attributionName: String { source == .tmdb ? "TMDB" : source == .wikidata ? "Wikidata" : "JioSaavn" }
     var isUseful: Bool { !cast.isEmpty || !directors.isEmpty }
@@ -110,9 +112,27 @@ enum MusicFilmTMDBParser {
             return out
         }
         let languageCode = j.str("original_language")
-        return MusicFilmInfo(title: title, year: MusicFilmResolver.year(of: j.str("release_date")), language: languageCode, tmdbID: id, wikidataID: nil, imdbID: j.str("imdb_id"),
-                             cast: Array(cast.prefix(castLimit)), directors: crewNamed(["director"]),
-                             composers: crewNamed(["original music composer", "music", "composer", "music director"]), source: .tmdb)
+        // The same answer carries the film's ids on IMDb and Wikidata (`append_to_response=external_ids`) and its pictures (`images`).
+        let external = j.dict("external_ids") ?? [:]
+        let poster = bestPoster(images: j.dict("images"), original: languageCode) ?? j.str("poster_path")
+        var info = MusicFilmInfo(title: title, year: MusicFilmResolver.year(of: j.str("release_date")), language: languageCode, tmdbID: id, wikidataID: external.str("wikidata_id").flatMap { $0.isEmpty ? nil : $0 },
+                                 imdbID: (j.str("imdb_id") ?? external.str("imdb_id")).flatMap { $0.isEmpty ? nil : $0 },
+                                 cast: Array(cast.prefix(castLimit)), directors: crewNamed(["director"]),
+                                 composers: crewNamed(["original music composer", "music", "composer", "music director"]), source: .tmdb)
+        info.poster = poster.map { imageBase + "w500" + $0 }
+        return info
+    }
+
+    /// The poster to show from `images.posters`: one in the film's own language first (a Tamil film's Tamil poster, not the English-titled default), else one with no language (no title text on it), else the
+    /// first of any; within a group the best voted, then the widest. Nil when there are none.
+    static func bestPoster(images: [String: Any]?, original: String?) -> String? {
+        let posters = (images?.array("posters") ?? []).filter { ($0.str("file_path") ?? "").hasPrefix("/") }
+        guard !posters.isEmpty else { return nil }
+        func rank(_ p: [String: Any]) -> (Double, Int) { ((p["vote_average"] as? Double) ?? Double(p.int("vote_average") ?? 0), p.int("width") ?? 0) }
+        func best(_ list: [[String: Any]]) -> String? { list.max { rank($0) < rank($1) }?.str("file_path") }
+        if let original, let own = best(posters.filter { $0.str("iso_639_1") == original }) { return own }
+        if let blank = best(posters.filter { ($0.str("iso_639_1") ?? "").isEmpty }) { return blank }
+        return best(posters)
     }
 
     static func personID(from data: Data, matching name: String) -> Int? {
