@@ -30,7 +30,7 @@ struct MusicNewReleasesSection: View {
             } else {
                 Text(Localized.plural(items.count, one: "%@ release", other: "%@ releases")).musicText(.caption).foregroundStyle(ColorTokens.textTertiary)
                 if shelf {
-                    MusicShelf(title: "") { ForEach(items, id: \.uid) { MusicCard(album: $0, hub: hub, width: nil) } }
+                    MusicShelf(title: "") { ForEach(items, id: \.uid) { MusicCard(album: $0, hub: hub) } }
                 } else {
                     MusicCardGrid { ForEach(items, id: \.uid) { MusicCard(album: $0, hub: hub, width: nil) } }
                 }

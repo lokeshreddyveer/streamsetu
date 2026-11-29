@@ -94,10 +94,10 @@ struct MusicCountryLanguageShelves: View {
                 MusicShelf(title: Localized.string("%@ top songs", language.displayName)) { ForEach(songs, id: \.uid) { MusicCard(result: .track($0), queue: songs, hub: hub) } }.onSeeAll(openPage)
             }
             if !data.albums.isEmpty {
-                MusicShelf(title: Localized.string("%@ albums", language.displayName)) { ForEach(data.albums.prefix(20), id: \.uid) { MusicCard(album: $0, hub: hub, width: nil) } }.onSeeAll(openPage)
+                MusicShelf(title: Localized.string("%@ albums", language.displayName)) { ForEach(data.albums.prefix(20), id: \.uid) { MusicCard(album: $0, hub: hub) } }.onSeeAll(openPage)
             }
             if !data.singers.isEmpty {
-                MusicShelf(title: Localized.string("%@ singers", language.displayName)) { ForEach(data.singers.prefix(20), id: \.uid) { MusicCard(artist: $0, hub: hub, width: nil) } }.onSeeAll(openPage)
+                MusicShelf(title: Localized.string("%@ singers", language.displayName)) { ForEach(data.singers.prefix(20), id: \.uid) { MusicCard(artist: $0, hub: hub) } }.onSeeAll(openPage)
             }
             if model.loading { MusicShelfSkeleton(count: 5).accessibilityHidden(true) }
         }

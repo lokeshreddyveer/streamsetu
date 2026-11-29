@@ -171,6 +171,25 @@ struct MusicNewReleasesLiveTests {
         for a in MusicFreshPool.releases(r.albums, in: .year, now: now) { #expect(NewLive.belongs(a, in: .year, now: now)) }
     }
 
+    @Test(arguments: ["telugu", "tamil", "kannada", "marathi"])
+    func spotifysLatestListGivesDatedAlbumsWithoutAKey(_ raw: String) async throws {
+        let l = try #require(MusicLanguage(rawValue: raw))
+        let id = try #require(MusicFreshReleases.spotifyLatestPlaylists[raw])
+        let list = try await SpotifyEmbedClient().entity(SpotifyLink(kind: .playlist, id: id))
+        #expect(list.name.hasPrefix("Latest"), "\(raw): the page is called \(list.name)")
+        let started = Date()
+        let rows = try await MusicFreshReleases().spotifyLatest(language: l)
+        let since = Date().addingTimeInterval(-90 * NewLive.day)
+        let recent = rows.filter { MusicReleaseDate.parse($0.date).map { $0.start >= since } ?? false }
+        print("LIVE spotify latest \(raw): list '\(list.name)' with \(list.rows.count) songs -> \(rows.count) albums, \(recent.count) in 90 days, newest \(rows.first?.date ?? "-") in \(Int(Date().timeIntervalSince(started))) s")
+        #expect(rows.count >= 5, "\(raw): only \(rows.count) albums")
+        #expect(rows.allSatisfy { MusicReleaseDate.parse($0.date)?.precision == .day && !$0.title.isEmpty })
+        #expect(rows.map(\.date) == rows.map(\.date).sorted(by: >))
+        let r = await NewLive.fresh(NewLive.hub(), l)
+        print("LIVE spotify latest in the hub \(raw): \(r.albums.count) releases, to the day \(r.albums.filter { NewLive.precision($0) == .day }.count), month \(MusicFreshPool.releases(r.albums, in: .month).count)")
+        #expect(r.albums.filter { NewLive.precision($0) == .day }.count >= 5)
+    }
+
     @Test(arguments: ["fr", "tr", "pt", "id", "de", "spanish"])
     func aLatinLanguageWithACountryChartGetsReleasesDatedToTheDay(_ raw: String) async throws {
         let l = try #require(MusicLanguage(rawValue: raw))

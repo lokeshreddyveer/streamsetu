@@ -26,7 +26,7 @@ struct MusicPersonHeaderView: View {
         let source = MusicPersonPlaySource.choose(model.viewData)
         VStack(alignment: .leading, spacing: MusicSpace.xs) {
             MusicPageHeader(title: header.names.display, kind: MusicPersonWording.kindLabel(isGroup: header.isGroup, groupKind: header.groupKind, summary: model.roles),
-                            subtitle: subtitle, thumbs: [], round: true, coverSize: 190, titleFont: Typography.display, customCover: AnyView(portrait), detail: AnyView(detail)) {
+                            subtitle: subtitle, thumbs: [], round: true, coverSize: 190, titleFont: Typography.display, customCover: AnyView(portrait), detail: AnyView(detail), coverAlignment: .top) {
                 actions(source)
             }
         }
@@ -140,35 +140,21 @@ struct MusicPersonHeaderView: View {
             Button { MusicEntityActions.toggleFollow(artist, hub: hub) } label: { Text(verbatim: following ? MusicPersonWording.following : MusicPersonWording.follow) }
                 .musicButton(.secondary, size: .large).accessibilityLabel(following ? Localized.string("Unfollow %1$@", name) : Localized.string("Follow %1$@", name)).atlas("control.music.personFollow")
         }
-        // The Library's Favorite artists shelf is for artists you listen to: an actor or director view does not offer it, like Follow.
-        if MusicPersonFollowRules.offersFollow(view: model.activeView) {
-            let favorite = favorites.isFavorite(header.id)
-            Button {
-                favorites.toggle(header.id)
-                MusicToasts.shared.show(favorite ? Localized.string("Removed from your favorite artists.") : Localized.string("Added to your favorite artists."))
-            } label: { Label(favorite ? Localized.string("Favorited") : Localized.string("Favorite"), systemImage: favorite ? "heart.fill" : "heart") }
-                .musicButton(.secondary, size: .large).accessibilityLabel(favorite ? Localized.string("Remove %1$@ from favorite artists", name) : Localized.string("Add %1$@ to favorite artists", name))
-                .atlas("control.music.artistFavorite")
-        }
-        Button { Task { await playback.radio(source) } } label: { Label(MusicPersonWording.startRadio, systemImage: "dot.radiowaves.left.and.right") }
-            .musicButton(.secondary, size: .large).disabled(playback.busy).accessibilityLabel(MusicPersonWording.startRadioFrom(name)).atlas("control.music.personRadio")
-        radioModesMenu
-        moreMenu(name)
+        moreMenu(name, source)
     }
 
     // MARK: radio modes and More
 
-    /// Artist essentials, deep cuts, the complete catalog, one language, one decade: each a bounded set of recordings (at most `MusicArtistPlayCap.songs`) that the player shuffles.
+    /// Artist essentials, deep cuts, the complete catalog, one language, one decade: each a bounded set of recordings (at most `MusicArtistPlayCap.songs`) that the player shuffles. Inside the More menu.
     @ViewBuilder private var radioModesMenu: some View {
         if let c = catalog {
             let options = MusicArtistRadioMode.options(c, personal: personal)
             if options.count > 1 {
-                Menu {
+                Menu(Localized.string("Radio modes")) {
                     ForEach(options, id: \.mode) { o in
                         Button(MusicArtistWording.radioTitle(o.mode) + " · \(o.count)") { startMode(o.mode, c) }.atlas("control.music.artistRadioMode")
                     }
-                } label: { Label(Localized.string("Radio modes"), systemImage: "dot.radiowaves.left.and.right") }
-                    .menuStyle(.button).menuIndicator(.hidden).musicButton(.secondary, size: .large).fixedSize().disabled(playback.busy).atlas("control.music.artistRadioModes")
+                }.disabled(playback.busy).atlas("control.music.artistRadioModes")
             }
         }
     }
@@ -179,15 +165,28 @@ struct MusicPersonHeaderView: View {
         Task { await playback.playSet(ids, shuffle: true) }
     }
 
-    @ViewBuilder private func moreMenu(_ name: String) -> some View {
+    /// Everything beyond Play, Shuffle and Follow: radio, the favourite heart, the queue, sharing. One button, so the header is not a row of seven.
+    @ViewBuilder private func moreMenu(_ name: String, _ source: MusicPersonPlaySource) -> some View {
         let top = catalog?.primarySongs ?? []
         let artist = MusicPersonFollowRules.offersFollow(view: model.activeView) ? playback.providerArtist.map { MusicArtistRef(id: $0.id, name: name) } : nil
         // An actor or director page is not the singer page of a namesake: only a view that offers Follow shares the provider artist's link.
         let providerLink = MusicPersonFollowRules.offersFollow(view: model.activeView) ? playback.followTarget(name: name, imageRef: model.snapshot?.imageRef).flatMap { MusicShare.link(for: $0) } : nil
         let link = MusicArtistShareLink.url(appLink: providerLink,
                                             sitelinks: header.sitelinks, wikidataID: header.wikidataID ?? wiki?.qid)
-        if !top.isEmpty || artist != nil || link != nil {
-            Menu {
+        Menu {
+                Button { Task { await playback.radio(source) } } label: { Label(MusicPersonWording.startRadio, systemImage: "dot.radiowaves.left.and.right") }
+                    .disabled(playback.busy).atlas("control.music.personRadio")
+                radioModesMenu
+                // The Library's Favorite artists shelf is for artists you listen to: an actor or director view does not offer it, like Follow.
+                if MusicPersonFollowRules.offersFollow(view: model.activeView) {
+                    let favorite = favorites.isFavorite(header.id)
+                    Button {
+                        favorites.toggle(header.id)
+                        MusicToasts.shared.show(favorite ? Localized.string("Removed from your favorite artists.") : Localized.string("Added to your favorite artists."))
+                    } label: { Label(favorite ? Localized.string("Remove from favorites") : Localized.string("Add to favorites"), systemImage: favorite ? "heart.slash" : "heart") }
+                        .atlas("control.music.artistFavorite")
+                }
+                Divider()
                 if !top.isEmpty {
                     Button(Localized.string("Play next")) { Task { await playback.queueSet(MusicArtistPlayCap.play(top, cap: MusicArtistPlayCap.queue), next: true) } }.atlas("control.music.artistPlayNext")
                     Button(Localized.string("Add to queue")) { Task { await playback.queueSet(MusicArtistPlayCap.play(top, cap: MusicArtistPlayCap.queue), next: false) } }.atlas("control.music.artistAddToQueue")
@@ -212,7 +211,6 @@ struct MusicPersonHeaderView: View {
                 }
             } label: { Image(systemName: "ellipsis").font(MusicTokens.iconLarge).accessibilityLabel(Localized.string("More")) }
                 .menuStyle(.button).menuIndicator(.hidden).musicButton(.glassIcon, size: .large).fixedSize().accessibilityLabel(Localized.string("More")).atlas("control.music.artistMore")
-        }
     }
 }
 

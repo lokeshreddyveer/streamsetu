@@ -61,6 +61,8 @@ struct MusicLanguageHub: Sendable {
     var jioSaavn: (@Sendable (MusicLanguage) async throws -> [MusicAlbum])?
     var listenBrainz: (@Sendable () async throws -> [MusicFreshReleases.Release])?
     var appleCharts: (@Sendable (String) async throws -> [MusicFreshReleases.Release])?
+    var itunes: (@Sendable (MusicLanguage) async throws -> [MusicFreshReleases.Release])?
+    var spotifyLatest: (@Sendable (MusicLanguage) async throws -> [MusicFreshReleases.Release])?
     /// Where a language's finished release pool is kept and looked for first. Nil for a test's hub; the app's own hubs use `MusicFreshPoolStore.shared`.
     var pools: MusicFreshPoolStore?
 
@@ -217,6 +219,8 @@ struct MusicLanguageHub: Sendable {
         let jioFeed = jioSaavn ?? { try await self.fresh.jioSaavn($0) }
         let lbFeed = listenBrainz ?? { try await self.fresh.listenBrainz() }
         let chartFeed = appleCharts ?? { try await self.fresh.appleCharts(country: $0) }
+        let storeFeed = itunes ?? { try await self.fresh.itunes(language: $0) }
+        let spotifyLatestFeed = spotifyLatest ?? { try await self.fresh.spotifyLatest(language: $0) }
         let year = Calendar.current.component(.year, from: now())
         let slice = min(10, timeout * 0.75)          // the dated sources run together, so the page waits for one slice, not the sum
         async let fromJio: [MusicAlbum] = bounded(slice) { sink in
@@ -230,7 +234,9 @@ struct MusicLanguageHub: Sendable {
         }
         async let fromSearch: [MusicAlbum] = bounded(slice) { _ in
             let all = (try? await self.each(plan.newSongs + plan.albums) { try await p.searchAlbums($0, page: nil).items }) ?? []
-            return MusicLanguageFilter.albums(all, language: l).filter { a in MusicReleaseDate.parse(a.releaseDate).map { MusicReleaseDate.calendar.component(.year, from: $0.start) >= year - 1 } ?? false }
+            // For a language with a script of its own, a search result must show the language (its tag, its script in the title or the artist's name): an unrelated album that the search happened to return is not "new in Telugu".
+            let fitting = l.script == .latin ? MusicLanguageFilter.albums(all, language: l) : MusicLanguageFilter.albumsWithEvidence(all, language: l)
+            return fitting.filter { a in MusicReleaseDate.parse(a.releaseDate).map { MusicReleaseDate.calendar.component(.year, from: $0.start) >= year - 1 } ?? false }
         }
         async let fromListenBrainz: [MusicAlbum] = bounded(slice) { sink in
             // ListenBrainz does not know a release's language, so only the languages written in a script of their own can be told from the rest.
@@ -263,9 +269,32 @@ struct MusicLanguageHub: Sendable {
                 return hit
             }
         }
+        // Apple's store: recent albums of the language's own genre, dated to the day. Not for the languages written in Latin letters (no genre names them).
+        async let fromStore: [MusicAlbum] = bounded(slice) { sink in
+            guard l.script != .latin, let rows = try? await storeFeed(l) else { return [] }
+            let since = MusicReleaseDate.calendar.startOfDay(for: Date().addingTimeInterval(-90 * 86_400))
+            var seen = Set<String>()
+            let mine = rows.filter { r in MusicReleaseDate.parse(r.date).map { $0.start >= since } ?? false && seen.insert(MusicText.normalize(r.title) + "|" + MusicText.normalize(r.artist)).inserted }
+            return await self.resolve(Array(mine.prefix(20)).enumerated().map { MusicLastFMTags.Named(name: $1.title, artist: $1.artist, rank: $0) }, into: sink) { n in
+                guard var hit = await self.findAlbum(p, title: n.name, artist: n.artist) else { return nil }
+                if let d = mine.first(where: { Self.same($0.title, n.name) })?.date { hit.releaseDate = d }
+                return hit
+            }
+        }
+        // Spotify's own "Latest <language>" playlists (public pages, no key): the newest songs, each dated to the day by its own page, put together as the albums (the film) they belong to and found on the music source.
+        async let fromSpotifyLatest: [MusicAlbum] = bounded(slice) { sink in
+            guard let rows = try? await spotifyLatestFeed(l) else { return [] }
+            let since = MusicReleaseDate.calendar.startOfDay(for: Date().addingTimeInterval(-90 * 86_400))
+            let mine = rows.filter { r in MusicReleaseDate.parse(r.date).map { $0.start >= since } ?? false }
+            return await self.resolve(Array(mine.prefix(self.resolveLimit)).enumerated().map { MusicLastFMTags.Named(name: $1.title, artist: $1.artist, rank: $0) }, into: sink) { n in
+                guard var hit = await self.findAlbum(p, title: n.name, artist: n.artist) else { return nil }
+                if let d = mine.first(where: { Self.same($0.title, n.name) })?.date { hit.releaseDate = d }
+                return hit
+            }
+        }
         // An album listed ahead of its release is not new yet: a date after tomorrow keeps it out of the pool altogether.
         let latest = now().addingTimeInterval(86_400)
-        let merged = MusicFreshPool.merge([await fromJio, await fromListenBrainz, await fromCharts, await fromSearch]).filter { a in MusicReleaseDate.parse(a.releaseDate).map { $0.start <= latest } ?? true }
+        let merged = MusicFreshPool.merge([await fromJio, await fromStore, await fromSpotifyLatest, await fromListenBrainz, await fromCharts, await fromSearch]).filter { a in MusicReleaseDate.parse(a.releaseDate).map { $0.start <= latest } ?? true }
         if merged.isEmpty { throw MusicError.network("no dated releases found") }
         let out = Array(merged.prefix(60))
         if let pools { await pools.set(out, key: poolKey) }

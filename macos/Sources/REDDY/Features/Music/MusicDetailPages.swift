@@ -129,12 +129,14 @@ struct MusicPageHeader<Actions: View>: View {
     var subject: MusicArtworkSubject?
     /// A line of views under the title, for links (the album's artist).
     var detail: AnyView?
+    /// Where the cover sits against the text beside it: the bottom for an album (short text), the top for a page whose text is tall (an artist's biography and counts).
+    var coverAlignment: VerticalAlignment = .bottom
     @ViewBuilder var actions: () -> Actions
     @Environment(\.musicLayoutClass) private var layoutClass
 
     var body: some View {
         // On a narrow page the cover sits above the text (as the album header does), so the title and the action row get the full width.
-        let layout = layoutClass == .compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 22))
+        let layout = layoutClass == .compact ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: coverAlignment, spacing: 22))
         layout {
             Group {
                 if let customCover { customCover } else { MusicArtwork(thumbs, size: coverSize, corner: round ? coverSize / 2 : 16, subject: subject) }

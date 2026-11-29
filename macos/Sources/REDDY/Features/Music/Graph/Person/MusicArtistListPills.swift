@@ -113,8 +113,9 @@ struct MusicArtistAlbumsView: View {
                     MusicMenuChip(label: Localized.string("Decade"), anyTitle: Localized.string("Any decade"),
                                   options: decades.map { (value: $0.decade, title: MusicPersonWording.filterDecade($0.decade) + " · \($0.count)") }, selection: $state.albumDecade, atlas: "control.music.artistAlbumDecade")
                 }
-                MusicChip(title: Localized.string("Grid"), selected: state.albumGrid, systemImage: "square.grid.2x2") { state.albumGrid = true }.atlas("control.music.artistAlbumLayout")
-                MusicChip(title: Localized.string("List"), selected: !state.albumGrid, systemImage: "list.bullet") { state.albumGrid = false }.atlas("control.music.artistAlbumLayout")
+                // One button that switches to the other layout, named for it (two chips that were always side by side took twice the room).
+                MusicChip(title: state.albumGrid ? Localized.string("List") : Localized.string("Grid"), selected: false, systemImage: state.albumGrid ? "list.bullet" : "square.grid.2x2") { state.albumGrid.toggle() }
+                    .accessibilityLabel(state.albumGrid ? Localized.string("Show as a list") : Localized.string("Show as a grid")).atlas("control.music.artistAlbumLayout")
                 MusicArtistYearChip(state: state)
             }
             if kept.isEmpty {

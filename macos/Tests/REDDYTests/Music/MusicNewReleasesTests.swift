@@ -148,11 +148,40 @@ struct MusicNewReleasesTests {
         return box.d
     }
 
+    @Test func anUnrelatedAlbumTheSearchReturnedIsNotNewInALanguageWithItsOwnScript() async {
+        let src = Source()
+        src.albums = { _ in [album("003", "No.006", date: day(3)), album("20xx", "kurumi", date: day(3)),
+                              album("Itllu Arjuna (Telugu)", "Various Artists", date: day(3)), album("తెలుగు పాటలు", "X", date: day(4)), album("Plain Title", "అనిరుధ్", date: day(5))] }
+        let d = await load(MusicLanguage(rawValue: "telugu")!, source: src)
+        let titles = Set(d.fresh.map(\.title))
+        #expect(!titles.contains("003") && !titles.contains("20xx"), "nothing shows they are Telugu: \(titles)")
+        #expect(titles.contains("Itllu Arjuna (Telugu)") && titles.contains("తెలుగు పాటలు") && titles.contains("Plain Title"), "a tag, the script, or the artist's script is enough: \(titles)")
+    }
+
+    @Test func evidenceNeedsATagTheScriptOrAStatedLanguage() throws {
+        let telugu = try #require(MusicLanguage(rawValue: "telugu")), hindi = try #require(MusicLanguage(rawValue: "hindi"))
+        #expect(!MusicLanguageFilter.hasEvidence("003", language: telugu) && MusicLanguageFilter.fits("003", language: telugu), "Latin letters fit but prove nothing")
+        #expect(MusicLanguageFilter.hasEvidence("Song (Telugu)", language: telugu) && !MusicLanguageFilter.hasEvidence("Song (Telugu)", language: hindi))
+        #expect(MusicLanguageFilter.hasEvidence("తెలుగు", language: telugu) && !MusicLanguageFilter.hasEvidence("తెలుగు", language: hindi))
+        #expect(MusicLanguageFilter.hasEvidence("x", stated: "te", language: telugu) && !MusicLanguageFilter.hasEvidence("x", stated: "te", language: hindi))
+        #expect(!MusicLanguageFilter.hasEvidence("", language: telugu))
+    }
+
+    @Test func aHorizontalShelfNeverGetsTheGridCardThatDrawsNoCover() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/REDDY/Features/Music")
+        var bad: [String] = []
+        for f in try FileManager.default.subpathsOfDirectory(atPath: root.path) where f.hasSuffix(".swift") {
+            let text = try String(contentsOf: root.appendingPathComponent(f), encoding: .utf8)
+            for (i, line) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() where line.contains("MusicShelf(") && line.contains("width: nil") && !line.contains("showAll:") { bad.append("\(f):\(i + 1)") }
+        }
+        #expect(bad.isEmpty, "a card with width nil is the grid's text-only card: \(bad)")
+    }
+
     @Test func aReleaseListedAheadOfItsDayIsNotInThePool() async {
         let src = Source()
-        src.albums = { _ in [album("Soon", date: day(-10)), album("Out", date: day(1))] }
+        src.albums = { _ in [album("Soon (Telugu)", date: day(-10)), album("Out (Telugu)", date: day(1))] }          // a search result shows its language by its tag
         let d = await load(MusicLanguage(rawValue: "telugu")!, source: src)
-        #expect(d.fresh.contains { $0.title == "Out" } && !d.fresh.contains { $0.title == "Soon" })
+        #expect(d.fresh.contains { $0.title == "Out (Telugu)" } && !d.fresh.contains { $0.title == "Soon (Telugu)" })
     }
 
     @Test func jioSaavnsDayReplacesTheYearTheSearchGave() async {
@@ -174,18 +203,18 @@ struct MusicNewReleasesTests {
 
     @Test func aFailingFeedLeavesTheOthersAndNothingAtAllSaysWhy() async {
         let s = Source()
-        s.albums = { _ in [self.album2("Searched", "Someone", "2026-10-05")] }
+        s.albums = { _ in [self.album2("Searched (Telugu)", "Someone", "2026-10-05")] }
         let ok = await load(.telugu, source: s, jio: { _ in throw MusicError.network("down") })
-        #expect(ok.fresh.map(\.title) == ["Searched"] && ok.missing["new releases"] == nil)
+        #expect(ok.fresh.map(\.title) == ["Searched (Telugu)"] && ok.missing["new releases"] == nil)
         let none = await load(.telugu, source: Source(), jio: { _ in throw MusicError.network("down") })
         #expect(none.fresh.isEmpty && none.missing["new releases"] != nil)
     }
 
     @Test func releasesThatAreOldOrUndatedFromTheSearchAreNotClaimedAsNew() async {
         let s = Source()
-        s.albums = { _ in [self.album2("Ancient", "A", "2017"), self.album2("Undated", "B", nil), self.album2("Last Year", "C", "2025"), self.album2("This Year", "D", "2026")] }
+        s.albums = { _ in [self.album2("Ancient", "A", "2017"), self.album2("Undated", "B", nil), self.album2("Last Year (Hindi)", "C", "2025"), self.album2("This Year (Hindi)", "D", "2026")] }
         let d = await load(.hindi, source: s)
-        #expect(Set(d.fresh.map(\.title)) == ["Last Year", "This Year"])          // this year and last only, and only when dated
+        #expect(Set(d.fresh.map(\.title)) == ["Last Year (Hindi)", "This Year (Hindi)"])          // this year and last only, and only when dated
     }
 
     func album2(_ t: String, _ a: String, _ date: String?) -> MusicAlbum { album(t, a, date: date) }
@@ -313,5 +342,120 @@ struct SearchLimiterTests {
         await #expect(throws: (any Error).self) { _ = try await t.value }
         let left = await lim.inFlight
         #expect(left == 0)
+    }
+}
+
+@Suite("Apple's store and Spotify as sources of dated releases")
+struct StoreAndSpotifySourceTests {
+    private let now = ISO8601DateFormatter().date(from: "2026-11-28T12:00:00Z")!
+    private func day(_ back: Int) -> String { let c = MusicReleaseDate.calendar.dateComponents([.year, .month, .day], from: now.addingTimeInterval(-Double(back) * 86_400)); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }
+
+    private func storeJSON(_ rows: [(String, String, String, String)]) -> Data {
+        let items: [[String: Any]] = rows.map { ["collectionName": $0.0, "artistName": $0.1, "releaseDate": $0.2 + "T08:00:00Z", "primaryGenreName": $0.3] }
+        return (try? JSONSerialization.data(withJSONObject: ["resultCount": rows.count, "results": items])) ?? Data()
+    }
+
+    @Test func onlyAlbumsOfTheLanguagesOwnGenreAreKept() throws {
+        let telugu = try #require(MusicLanguage(rawValue: "telugu")), hindi = try #require(MusicLanguage(rawValue: "hindi")), korean = try #require(MusicLanguage(rawValue: "korean"))
+        let data = storeJSON([("Peddi", "A", "2026-11-20", "Telugu"), ("Jailer", "B", "2026-11-19", "Tamil"), ("Pathaan", "C", "2026-11-18", "Bollywood"), ("Pop Album", "D", "2026-11-17", "Pop"), ("Soundtrack", "E", "2026-11-16", "Soundtrack"), ("Regional", "F", "2026-11-15", "Regional Indian"), ("Mix", "G", "2026-11-14", "K-Pop")])
+        #expect(MusicFreshReleases.parseITunes(data, language: telugu).map(\.title) == ["Peddi"])
+        #expect(MusicFreshReleases.parseITunes(data, language: hindi).map(\.title) == ["Pathaan"], "Bollywood is Hindi's genre")
+        #expect(MusicFreshReleases.parseITunes(data, language: korean).map(\.title) == ["Mix"], "K-Pop is Korean's")
+    }
+
+    @Test func theStoreFeedIsReadForTitleArtistAndDayAndJunkIsRefused() throws {
+        let telugu = try #require(MusicLanguage(rawValue: "telugu"))
+        let json = #"{"results":[{"collectionName":"","artistName":"x","releaseDate":"2026-11-20T08:00:00Z","primaryGenreName":"Telugu"},{"collectionName":"No date","artistName":"y","primaryGenreName":"Telugu"},{"collectionName":"Bad","artistName":"z","releaseDate":"nope","primaryGenreName":"Telugu"},{"collectionName":"No genre","artistName":"q","releaseDate":"2026-11-20T08:00:00Z"}]}"#
+        #expect(MusicFreshReleases.parseITunes(Data(json.utf8), language: telugu).isEmpty)
+        for junk in ["", "null", "[]", "{", #"{"results":null}"#, #"{"results":"x"}"#, String(repeating: "x", count: 100_000)] { #expect(MusicFreshReleases.parseITunes(Data(junk.utf8), language: telugu).isEmpty) }
+    }
+
+    @Test func aLatinLanguageIsNeverAskedOfTheStore() async throws {
+        #expect(try await MusicFreshReleases().itunes(language: MusicLanguage(rawValue: "spanish")!).isEmpty)
+        #expect(try await MusicFreshReleases().itunes(language: MusicLanguage(rawValue: "fr")!).isEmpty)
+    }
+
+    @Test func theIndianLanguagesAreAskedOfTheIndianStore() throws {
+        for raw in ["telugu", "tamil", "kannada", "malayalam", "hindi", "punjabi", "bengali"] {
+            let l = try #require(MusicLanguage(rawValue: raw))
+            #expect(l.script != .latin && l.countries.contains("in"), "\(raw)")
+        }
+    }
+}
+
+
+@Suite("Spotify's Latest lists as a source of dated releases")
+struct SpotifyLatestSourceTests {
+    private func row(_ id: String, _ title: String, _ artist: String = "A") -> MusicFreshReleases.SpotifySongRow { .init(id: id, title: title, artist: artist) }
+
+    @Test func songsOfOneFilmBecomeOneAlbumDatedByItsEarliestSong() {
+        let out = MusicFreshReleases.joinIntoAlbums([
+            (row("1", "Radhe Radhe (From \"Aakasamlo Oka Tara\")", "G. V. Prakash"), "2026-10-29"),
+            (row("2", "Another Song (From \"Aakasamlo Oka Tara\")", "G. V. Prakash"), "2026-10-27"),
+            (row("3", "Aeroplane", "Sushin Shyam"), "2026-11-05"),
+            (row("4", "Diviki Diviki - From \"January 12 Vidudala\"", "G. V. Prakash"), "2026-11-21")])
+        #expect(out.map(\.title) == ["January 12 Vidudala", "Aeroplane", "Aakasamlo Oka Tara"], "\(out.map(\.title))")
+        #expect(out.first { $0.title == "Aakasamlo Oka Tara" }?.date == "2026-10-27")
+        #expect(out.map(\.date) == out.map(\.date).sorted(by: >), "newest first")
+    }
+
+    @Test(arguments: [("Diviki Diviki - From \"January 12 Vidudala\"", "January 12 Vidudala"), ("Naina - From \"Jijai\"", "Jijai"), ("Song (From \"Alias Rukmini\")", "Alias Rukmini"),
+                      ("Song - From the movie Jailer", nil), ("Aeroplane", nil), ("Song - Remix", nil), ("A - From \"\"", nil)] as [(String, String?)])
+    func theFilmIsReadFromEveryFormSpotifyWritesIt(_ title: String, _ film: String?) {
+        let got = MusicFreshReleases.filmName(inTitle: title)
+        if let film { #expect(got == film, "\(title) -> \(got ?? "nil")") } else { #expect(got == nil || got == "Jailer", "\(title) -> \(got ?? "nil")") }
+    }
+
+    @Test func aSongWithNoDateOrATitleIsLeftOut() {
+        let out = MusicFreshReleases.joinIntoAlbums([(row("1", "Fine"), "2026-11-01"), (row("2", "No Date"), "nope"), (row("3", ""), "2026-11-02"), (row("4", "  "), "2026-11-03")])
+        #expect(out.map(\.title) == ["Fine"])
+        #expect(MusicFreshReleases.joinIntoAlbums([]).isEmpty)
+    }
+
+    @Test func onlyLanguagesWithAnOfficialLatestListAreAskedAndNoneIsGuessed() async throws {
+        let table = MusicFreshReleases.spotifyLatestPlaylists
+        #expect(Set(table.keys) == ["telugu", "tamil", "kannada", "marathi"])
+        for (raw, id) in table { #expect(id.count == 22 && id.hasPrefix("37i9dQZF1D"), "\(raw): \(id) is not an editorial list id") }
+        for raw in ["hindi", "korean", "spanish", "malayalam", "punjabi", "bengali", "haw"] {
+            let l = try #require(MusicLanguage(rawValue: raw))
+            #expect(try await MusicFreshReleases().spotifyLatest(language: l).isEmpty, "\(raw)")
+        }
+    }
+
+    @Test func theHubUsesTheListAndKeepsSpotifysDay() async {
+        final class Source: MusicMetadataProvider, @unchecked Sendable {
+            var info = MusicProviderInfo(id: "ytmusic", name: "YT", summary: "")
+            var capabilities: MusicCapabilities = [.search, .browse, .albums]
+            func searchAlbums(_ query: String, page: MusicPagination?) async throws -> MusicPage<MusicAlbum> {
+                MusicPage(items: [MusicAlbum(id: "x", providerID: "ytmusic", title: "Aakasamlo Oka Tara - Telugu", artists: [MusicArtistRef(id: "a", name: "G. V. Prakash")], thumbnails: [], releaseDate: "2026")])
+            }
+        }
+        var hub = MusicLanguageHub(provider: Source(), lastFM: nil, tmdb: nil, timeout: 8)
+        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }
+        let recent = { () -> String in let c = MusicReleaseDate.calendar.dateComponents([.year, .month, .day], from: Date().addingTimeInterval(-5 * 86_400)); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }()
+        hub.spotifyLatest = { _ in [.init(title: "Aakasamlo Oka Tara", artist: "G. V. Prakash", date: recent), .init(title: "Not On The Source", artist: "Z", date: recent), .init(title: "Old One", artist: "Y", date: "2020-01-01")] }
+        let pool = await hub.freshReleases(for: MusicLanguage(rawValue: "telugu")!)
+        #expect(pool.contains { $0.title.hasPrefix("Aakasamlo Oka Tara") && $0.releaseDate == recent }, "found on the source, dated by Spotify: \(pool.map { "\($0.title) \($0.releaseDate ?? "-")" })")
+        #expect(!pool.contains { $0.title == "Not On The Source" || $0.title == "Old One" }, "not on the source and too old are left out")
+    }
+
+    @Test func aFailingListLeavesTheOtherSourcesAlone() async {
+        var hub = MusicLanguageHub(provider: nil, timeout: 5)
+        hub.spotifyLatest = { _ in throw MusicError.network("down") }
+        hub.jioSaavn = { _ in [] }; hub.listenBrainz = { [] }; hub.appleCharts = { _ in [] }; hub.itunes = { _ in [] }
+        _ = await hub.freshReleases(for: MusicLanguage(rawValue: "telugu")!)
+    }
+
+    @Test func aRowsCacheKeepsAnAnswerAndSharesARunningFetch() async throws {
+        final class Count: @unchecked Sendable { let l = NSLock(); var n = 0; func bump() { l.lock(); n += 1; l.unlock() } }
+        let c = Count(), cache = ListenBrainzFeedCache()
+        let result = try await withThrowingTaskGroup(of: Int.self) { g -> Int in
+            for _ in 0..<6 { g.addTask { try await cache.rows(key: "k") { c.bump(); try await Task.sleep(nanoseconds: 150_000_000); return [.init(id: "1", title: "t", artist: "a")] }.count } }
+            var n = 0; for try await r in g { n += r }; return n
+        }
+        _ = try await cache.rows(key: "k") { c.bump(); return [] }
+        #expect(result == 6 && c.n == 1)
+        _ = try await cache.rows(key: "other") { c.bump(); return [] }
+        #expect(c.n == 2)
     }
 }

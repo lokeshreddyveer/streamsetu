@@ -37,6 +37,25 @@ enum MusicLanguageFilter {
         return seen == language.script || seen == language
     }
 
+    /// True only when the text really shows the language: the source states it, a "(Telugu)" style tag names it, or the writing is its script. Unlike `fits`, Latin letters with no tag prove nothing
+    /// and are not enough. Used where a wrong guess is worse than a gap (a release listed as new in a language).
+    static func hasEvidence(_ text: String, album: String? = nil, stated: String? = nil, language: MusicLanguage) -> Bool {
+        if let stated, let s = MusicLanguage(stated: stated), s != .latin { return s == language }
+        let tags = MusicCandidateRules.versionTags(title: text, album: album).filter { $0.hasPrefix("lang:") }
+        if !tags.isEmpty { return tags.contains("lang:" + language.englishName.lowercased()) }
+        guard let seen = MusicLanguageDetector.language(of: [text, album ?? ""].joined(separator: " ")), seen != .latin else { return false }
+        return seen == language.script || seen == language
+    }
+
+    /// Albums that show the language in their title, their artists' names or their stated language (see `hasEvidence`), and fit it.
+    static func albumsWithEvidence(_ list: [MusicAlbum], language: MusicLanguage) -> [MusicAlbum] {
+        list.filter { a in
+            let names = a.artists.map(\.name).joined(separator: " ")
+            return fits(a.title, stated: a.creditBundle?.hints?.language, language: language)
+                && (hasEvidence(a.title, stated: a.creditBundle?.hints?.language, language: language) || hasEvidence(names, language: language))
+        }
+    }
+
     static func tracks(_ list: [MusicTrack], language: MusicLanguage) -> [MusicTrack] {
         list.filter { fits($0.title, album: $0.album?.title, stated: $0.hints?.language, language: language) }
     }

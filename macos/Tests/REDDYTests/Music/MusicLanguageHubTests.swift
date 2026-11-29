@@ -165,7 +165,7 @@ struct MusicLanguageHubTests {
     @Test func everySourceFillsItsOwnPart() async {
         let s = FakeLanguageSource()
         s.tracks = { q in [track("t1", "బుట్ట బొమ్మ"), track("t2", "Hindi Cover (Hindi)"), track("t3", "Plain Title")] }
-        s.albums = { _ in [{ var a = MusicAlbum(id: "a1", providerID: "fake", title: "Ala Vaikunthapurramuloo"); a.releaseDate = "2026-03-01"; return a }()] }
+        s.albums = { _ in [{ var a = MusicAlbum(id: "a1", providerID: "fake", title: "Ala Vaikunthapurramuloo (Telugu)"); a.releaseDate = "2026-03-01"; return a }()] }
         s.artists = { _ in [MusicArtist(id: "r1", providerID: "fake", name: "Sid Sriram")] }
         s.playlists = { _ in [MusicPlaylist(id: "p1", providerID: "fake", name: "Telugu Hits")] }
         let tmdb: MusicFilmTMDBGate.Fetch = { path, _ in

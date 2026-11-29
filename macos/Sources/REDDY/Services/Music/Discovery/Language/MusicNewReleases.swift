@@ -139,6 +139,107 @@ struct MusicFreshReleases: Sendable {
         }
     }
 
+    /// Apple's store search for a language's recent albums: dated to the day, each with the store's own genre ("Telugu", "Tamil", "Bollywood", "K-Pop"), which is what shows an album is in the language.
+    /// Three searches (new songs, new album, the year), each kept 15 minutes and shared.
+    func itunes(language l: MusicLanguage, now: Date = Date()) async throws -> [Release] {
+        guard l.script != .latin, let country = l.countries.first(where: { MusicLanguageCatalog.languages(ofCountry: $0).first == l }) ?? l.countries.first else { return [] }
+        let year = MusicReleaseDate.calendar.component(.year, from: now)
+        var all: [Release] = []
+        for term in ["\(l.englishName) new songs", "\(l.englishName) new album", "\(l.englishName) \(year)"] {
+            let rows = try? await ListenBrainzFeedCache.shared.chart(country: "itunes|\(l.rawValue)|\(term)") {
+                var c = URLComponents(string: "https://itunes.apple.com/search")!
+                c.queryItems = [URLQueryItem(name: "term", value: term), URLQueryItem(name: "country", value: country), URLQueryItem(name: "media", value: "music"), URLQueryItem(name: "entity", value: "album"), URLQueryItem(name: "limit", value: "200")]
+                return Self.parseITunes(try await self.http.get(c.url!), language: l)
+            }
+            all += rows ?? []
+        }
+        return all
+    }
+
+    /// Spotify's own "Latest <language>" playlists, found on open.spotify.com (public pages, no key; checked live in November 2026). Only the languages with such a list are here: no list is guessed.
+    static let spotifyLatestPlaylists: [String: String] = [
+        "telugu": "37i9dQZF1DWWwrjLPC16W7", "tamil": "37i9dQZF1DWVo4cdnikh7Z", "kannada": "37i9dQZF1DWZqTcNLmb3sH", "marathi": "37i9dQZF1DWZBIyOatufxH"]
+
+    /// The newest songs of the language on Spotify's own list, each dated to the day by its own page, joined into the albums (the films) they come from: "Radhe Radhe (From "Aakasamlo Oka Tara")" is
+    /// the album "Aakasamlo Oka Tara"; a song with no film is its own single. The album's day is its earliest song's. Dates are asked 6 at a time and kept.
+    func spotifyLatest(language l: MusicLanguage, songs: Int = 40) async throws -> [Release] {
+        guard let id = Self.spotifyLatestPlaylists[l.rawValue] else { return [] }
+        let client = SpotifyEmbedClient(http: http)
+        let list = try await ListenBrainzFeedCache.shared.rows(key: "spotify|list|\(id)") { () -> [SpotifySongRow] in
+            try await client.entity(SpotifyLink(kind: .playlist, id: id)).rows.prefix(songs).map { SpotifySongRow(id: $0.id, title: $0.title, artist: $0.artists.first ?? "") }
+        }
+        var dated: [(row: SpotifySongRow, date: String)] = []
+        var index = 0
+        while index < list.count {
+            let batch = Array(list[index..<min(index + 6, list.count)])
+            let got = await withTaskGroup(of: (Int, String?).self) { g -> [(Int, String?)] in
+                for (i, r) in batch.enumerated() {
+                    g.addTask {
+                        let rows = try? await ListenBrainzFeedCache.shared.rows(key: "spotify|date|\(r.id)") { () -> [SpotifySongRow] in
+                            let e = try await client.entity(SpotifyLink(kind: .track, id: r.id))
+                            return [SpotifySongRow(id: r.id, title: e.releaseDate ?? "", artist: "")]
+                        }
+                        return (i, rows?.first.flatMap { $0.title.isEmpty ? nil : $0.title })
+                    }
+                }
+                var out: [(Int, String?)] = []
+                for await x in g { out.append(x) }
+                return out
+            }
+            for (i, d) in got { if let d { dated.append((batch[i], d)) } }
+            index += 6
+            if Task.isCancelled { break }
+        }
+        return Self.joinIntoAlbums(dated)
+    }
+
+    struct SpotifySongRow: Sendable, Equatable { var id: String; var title: String; var artist: String }
+
+    /// The film a song's title names. Spotify writes it as `(From "X")` and also as `- From "X"` (a dash, no brackets), which the film parser does not read, so that form is read here first.
+    static func filmName(inTitle t: String) -> String? {
+        if let r = t.range(of: #"[-–—]\s*[Ff]rom\s+(?:the\s+(?:movie|film)\s+)?["“”']([^"“”']{2,80})["“”']"#, options: .regularExpression) {
+            let inner = String(t[r])
+            if let q = inner.firstIndex(where: { "\"“”'".contains($0) }), let e = inner.lastIndex(where: { "\"“”'".contains($0) }), q < e {
+                let name = String(inner[inner.index(after: q)..<e]).trimmingCharacters(in: .whitespaces)
+                if !name.isEmpty { return name }
+            }
+        }
+        return MusicFilmResolver.fromFilm(inSongTitle: t)
+    }
+
+    /// Songs dated one by one, joined into albums by the film named in the title (else each song alone), newest first.
+    static func joinIntoAlbums(_ songs: [(row: SpotifySongRow, date: String)]) -> [Release] {
+        var byAlbum: [String: Release] = [:], order: [String] = []
+        for (row, date) in songs {
+            let film = Self.filmName(inTitle: row.title)
+            let title = (film ?? MusicCandidateRules.cleanTitle(row.title)).trimmingCharacters(in: .whitespaces)
+            guard !title.isEmpty, MusicReleaseDate.parse(date) != nil else { continue }
+            let key = MusicText.normalize(title)
+            if let have = byAlbum[key] { if date < have.date { byAlbum[key]?.date = date } }
+            else { byAlbum[key] = Release(title: title, artist: row.artist, date: date); order.append(key) }
+        }
+        return order.compactMap { byAlbum[$0] }.sorted { $0.date != $1.date ? $0.date > $1.date : $0.title < $1.title }
+    }
+
+    /// The store's genres that name a language where the language's own name is not the genre (Bollywood is Hindi's, K-Pop Korean's, J-Pop Japanese's).
+    static func itunesGenre(_ genre: String, is l: MusicLanguage) -> Bool {
+        let g = genre.lowercased().trimmingCharacters(in: .whitespaces)
+        if g.isEmpty { return false }
+        if g == l.englishName.lowercased() { return true }
+        return l.lastFMTags.contains { $0.lowercased() == g && g.count >= 5 && g != "indian" }
+    }
+
+    static func parseITunes(_ data: Data, language l: MusicLanguage) -> [Release] {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let rows = root["results"] as? [[String: Any]] else { return [] }
+        return rows.compactMap { r in
+            guard let t = (r["collectionName"] as? String)?.trimmingCharacters(in: .whitespaces), !t.isEmpty, t.count <= 200,
+                  let a = (r["artistName"] as? String)?.trimmingCharacters(in: .whitespaces), !a.isEmpty, a.count <= 200,
+                  let d = r["releaseDate"] as? String, MusicReleaseDate.parse(d) != nil,
+                  let genre = r["primaryGenreName"] as? String, itunesGenre(genre, is: l) else { return nil }
+            return Release(title: t, artist: a, date: String(d.prefix(10)))
+        }
+    }
+
     /// The countries whose own main language is this one (France for French, Brazil for Portuguese): only there is a country's chart taken as the language's. At most three.
     static func chartCountries(for l: MusicLanguage) -> [String] {
         // The biggest music markets first (not alphabetical: Argentina must not come before Spain and Mexico).
@@ -204,5 +305,23 @@ actor ListenBrainzFeedCache {
         return rows
     }
 
-    func forget() { kept = [:]; keptCharts = [:] }
+    private var keptRows: [String: (at: Date, rows: [MusicFreshReleases.SpotifySongRow])] = [:]
+    private var runningRows: [String: Task<[MusicFreshReleases.SpotifySongRow], Error>] = [:]
+
+    /// The same for lists of Spotify songs (a playlist's rows, or one song's date), under a key of their own.
+    func rows(key: String, now: Date = Date(), fetch: @escaping @Sendable () async throws -> [MusicFreshReleases.SpotifySongRow]) async throws -> [MusicFreshReleases.SpotifySongRow] {
+        if let k = keptRows[key], now.timeIntervalSince(k.at) < Self.lifetime { return k.rows }
+        if let t = runningRows[key] { return try await t.value }
+        let t = Task { try await fetch() }
+        runningRows[key] = t
+        defer { runningRows[key] = nil }
+        let rows = try await t.value
+        if !rows.isEmpty {
+            keptRows[key] = (now, rows)
+            if keptRows.count > 1_500, let oldest = keptRows.min(by: { $0.value.at < $1.value.at })?.key { keptRows[oldest] = nil }
+        }
+        return rows
+    }
+
+    func forget() { kept = [:]; keptCharts = [:]; keptRows = [:] }
 }
