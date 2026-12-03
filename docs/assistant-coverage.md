@@ -1,5 +1,5 @@
-<!-- atlas-inputs-sha256: 68edfa1b7709058243f7ca16627a016d75e2b68cda88bc2457b6db053aa1eca2 -->
-<!-- coverage-body-sha256: 3cd1d707950e2702fc9f60a5ef11b77077167594bc4a45ecef42dd3c765b3c50 -->
+<!-- atlas-inputs-sha256: 187aff0300da3b34593a6320e8963bc589e893bbd54f84841c6af2363f9508a4 -->
+<!-- coverage-body-sha256: 972dbfe8b78b84d53c3cb17fe1f87f813f69c2f9e5feede7387d0d23b1db0ca2 -->
 # Assistant coverage
 
 Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to rewrite it). Everything Setu can answer about the app is one entry in `macos/Sources/REDDY/Atlas`; this page lists them all. *Reviewed* means the wording was checked against the code by a person or in a test; the rest was written from the code and has not had a second look. Setu answers from these entries with no language model.
@@ -8,10 +8,10 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 
 | Kind | Entries | Reviewed | Mac | iPhone | iPad |
 |---|---|---|---|---|---|
-| Screens | 165 | 144 | 122 | 46 | 45 |
+| Screens | 164 | 144 | 121 | 46 | 45 |
 | Settings pages | 24 | 24 | 6 | 18 | 18 |
-| Controls and settings groups | 1782 | 630 | 1578 | 235 | 235 |
-| Settings | 151 | 151 | 143 | 89 | 90 |
+| Controls and settings groups | 1904 | 630 | 1700 | 235 | 235 |
+| Settings | 154 | 154 | 146 | 89 | 90 |
 | Menu commands | 47 | 47 | 47 | 1 | 1 |
 | Keyboard shortcuts | 54 | 54 | 51 | 0 | 3 |
 | Context menus | 44 | 44 | 39 | 27 | 27 |
@@ -20,7 +20,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 | How-tos | 78 | 78 | 77 | 60 | 62 |
 | Troubleshooting | 39 | 39 | 39 | 25 | 25 |
 | About Setu and what is new | 23 | 23 | 20 | 18 | 18 |
-| **All** | **2450** | **1277** | 2133 | 551 | 552 |
+| **All** | **2574** | **1280** | 2257 | 551 | 552 |
 
 Entries Setu explains but never changes (app lock, proxy, parental controls and similar): 57.
 
@@ -45,7 +45,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | screen.destination.movies | Go to Movies | Movies > All Movies | destination movies | Mac | yes |
 | screen.destination.music | Music | Music | destination music | Mac | yes |
 | screen.destination.playlists | Go to Playlists | Playlists | destination playlists | Mac | yes |
-| screen.destination.podcasts | Podcasts | Podcasts | destination podcasts | Mac | no |
+| screen.destination.podcasts | Podcasts | Music > Podcasts | destination podcasts | Mac | no |
 | screen.destination.series | Go to Series | Series > Library | destination series | Mac | yes |
 | screen.downloads | Downloads | Settings > Library > Downloads | search downloads | Mac | yes |
 | screen.feedback | Send Feedback | Help > Send Feedback | window feedback | Mac | yes |
@@ -124,7 +124,6 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | screen.music.person | Music person page | Music > Person | destination music | Mac | yes |
 | screen.music.player | Music Now Playing | Music > Player | destination music | Mac | yes |
 | screen.music.radio | Music Radio | Music > Radio | destination music | Mac | yes |
-| screen.music.recentlyAdded | Music Recently Added | Music > Recently Added | destination music | Mac | no |
 | screen.music.room | Listen Together | Music > Listen Together | destination music | Mac | yes |
 | screen.music.search | Music Search | Music > Search | destination music | Mac | yes |
 | screen.music.settings | Music Settings | Music > Settings | destination music | Mac | yes |
@@ -571,6 +570,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.albumPersonalSave | Save your rating and notes | Music > Album | explained only | Mac | no |
 | control.music.albumPlayMode | Choose how to play the album | Music > Album | explained only | Mac | no |
 | control.music.albumPlayModesMenu | Album play options | Music > Album | explained only | Mac | no |
+| control.music.albumPlaySaved | Play saved tracks | Music > Album | explained only | Mac | no |
 | control.music.albumPlayUnplayed | Play the songs you have not played | Music > Album | explained only | Mac | no |
 | control.music.albumRadioButton | Start a radio from the album | Music > Album | explained only | Mac | no |
 | control.music.albumRatingStar | Rate the album | Music > Album | explained only | Mac | no |
@@ -614,6 +614,8 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.artistFilmIndustry | Filter films by industry | Music > Artist > Films | explained only | Mac | no |
 | control.music.artistFilmSoundtrack | Films with a soundtrack | Music > Artist > Films | explained only | Mac | no |
 | control.music.artistFilmsMore | Show more films | Music > Artist > Films | explained only | Mac | no |
+| control.music.artistLibraryPlay | Play saved songs by this artist | Music > Artist | explained only | Mac | no |
+| control.music.artistLibraryShuffle | Shuffle saved songs by this artist | Music > Artist | explained only | Mac | no |
 | control.music.artistListeningMore | Show more unplayed songs | Music > Artist > Your listening | explained only | Mac | no |
 | control.music.artistMilestone | Open a career milestone | Music > Artist > Timeline | explained only | Mac | no |
 | control.music.artistMore | More actions for an artist | Music > Artist > More | explained only | Mac | no |
@@ -699,7 +701,6 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.chartChooseVersion | Play this version | Music > Charts > Rows | explained only | Mac | no |
 | control.music.chartChooseVersionMenu | Choose version (row menu) | Music > Charts > Rows | explained only | Mac | no |
 | control.music.chartPlay | Play a chart | Music > Explore | explained only | Mac | no |
-| control.music.chartShowUnavailable | Show or hide unavailable chart songs | Music > Explore | explained only | Mac | no |
 | control.music.chartShuffle | Shuffle a chart | Music > Explore | explained only | Mac | no |
 | control.music.chartVersionChip | Choose a version of a chart song | Music > Charts > Rows | explained only | Mac | no |
 | control.music.chooseAnotherSourceCancel | Cancel | Music > Choose another source | explained only | Mac | no |
@@ -863,36 +864,114 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.expandedPlayerPrevious | Previous | Music > Expanded player | explained only | Mac | no |
 | control.music.expandedPlayerRetry | Retry in the full-window player | Music > Expanded player | explained only | Mac | no |
 | control.music.exploreAlternative | Show another list | Music > Explore | explained only | Mac | no |
+| control.music.exploreArtistRow | Open an artist of a collection | Music > Explore | explained only | Mac | no |
+| control.music.exploreBack | Back from an Explore page | Music > Explore | explained only | Mac | no |
+| control.music.exploreBrowseSearch | Search Explore categories | Music > Explore | explained only | Mac | no |
+| control.music.exploreCatalogueFilter | Filter the catalogue | Music > Explore | explained only | Mac | no |
+| control.music.exploreCategoryCard | Open a category card | Music > Explore | explained only | Mac | no |
+| control.music.exploreCategoryChart | Open the genre's chart | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartAddToPlaylist | Add the chart to a playlist | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartCard | Open a chart card | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartEnqueue | Add the chart to the queue | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartLayout | Chart layout | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartMode | Choose the kind of chart | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartMore | More chart actions | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartOrder | Choose the chart's order | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartPlay | Play the whole chart | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartPlayNext | Play the chart next | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartRow | Open a chart entry | Music > Explore | explained only | Mac | no |
+| control.music.exploreChartSave | Save a chart as a playlist | Music > Explore | explained only | Mac | no |
 | control.music.exploreChartShowAll | Show all chart songs | Music > Menus | explained only | Mac | no |
 | control.music.exploreChartType | Choose a chart type | Music > Explore | explained only | Mac | no |
-| control.music.exploreCommunity | Community picks | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionFilter | Filter collections | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionPlay | Play a collection | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionPlayNext | Play a collection next | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionProvider | Choose a collection source | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionQueue | Add a collection to the queue | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionSave | Save a collection's songs | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionShare | Share a collection | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionShuffle | Shuffle a collection | Music > Explore | explained only | Mac | no |
+| control.music.exploreCollectionSort | Sort collections | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountriesSection | Countries page | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountryContinent | Filter countries by continent | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountryOrder | Order countries | Music > Explore | explained only | Mac | no |
 | control.music.exploreCountrySearch | Search countries | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountrySection | Country chart page | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountryType | Filter countries by chart kind | Music > Explore | explained only | Mac | no |
+| control.music.exploreCountryViewCharts | View a country's charts | Music > Explore | explained only | Mac | no |
+| control.music.exploreCustomize | Customize Discover | Music > Explore | explained only | Mac | no |
+| control.music.exploreCustomizeDone | Finish customizing Discover | Music > Explore | explained only | Mac | no |
+| control.music.exploreCustomizeMove | Move a Discover shelf | Music > Explore | explained only | Mac | no |
+| control.music.exploreCustomizeRestore | Restore Discover defaults | Music > Explore | explained only | Mac | no |
+| control.music.exploreCustomizeShelf | Show or hide a Discover shelf | Music > Explore | explained only | Mac | no |
 | control.music.exploreFeatureCards | Explore feature cards | Music > Explore | destination music | Mac | yes |
+| control.music.exploreFilterChip | Remove a filter | Music > Explore | explained only | Mac | no |
+| control.music.exploreFilterClearAll | Clear all filters | Music > Explore | explained only | Mac | no |
+| control.music.exploreFilterPill | Open an Explore filter | Music > Explore | explained only | Mac | no |
 | control.music.exploreFiltersPill | Explore filters | Music > Explore | explained only | Mac | no |
 | control.music.exploreGenre | Open a genre | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreBack | Back to all genres | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreChartKind | Filter genres by chart kind | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreChip | Show a genre's chart | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreClear | All genres | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreLevel | Genre level | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreOpen | Open the subgenres of a genre | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenrePill | Choose an Explore genre | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreSearch | Search Explore genres | Music > Explore | explained only | Mac | no |
+| control.music.exploreGenreToggle | Pick an Explore genre | Music > Explore | explained only | Mac | no |
 | control.music.exploreHeroOpen | Open the featured item | Music > Explore | explained only | Mac | no |
 | control.music.exploreHeroPlay | Play the featured item | Music > Explore | explained only | Mac | yes |
 | control.music.exploreHideExplicit | Hide explicit songs in Explore | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageApply | Apply Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageCancel | Cancel the language choice | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageChartKind | Filter languages by chart kind | Music > Explore | explained only | Mac | no |
 | control.music.exploreLanguageClear | Clear Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageOrder | Order languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguagePart | Choose a part of a language page | Music > Explore | explained only | Mac | no |
 | control.music.exploreLanguagePill | Choose Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguagePlay | Play a language | Music > Explore | explained only | Mac | no |
 | control.music.exploreLanguageSearch | Search Explore languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreLanguageShuffle | Shuffle a language | Music > Explore | explained only | Mac | no |
 | control.music.exploreLanguageTile | Language tile on Explore | Music > Explore > Languages | destination music | Mac | yes |
 | control.music.exploreLanguageToggle | Pick an Explore language | Music > Explore | explained only | Mac | no |
+| control.music.exploreMoodKind | Moods or activities | Music > Explore | explained only | Mac | no |
+| control.music.exploreMoodSearch | Search moods and activities | Music > Explore | explained only | Mac | no |
+| control.music.exploreMore | More Explore actions | Music > Explore | explained only | Mac | no |
+| control.music.exploreMoreClearPins | Clear pinned regions and languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreMorePreferredLanguages | Show preferred languages | Music > Explore | explained only | Mac | no |
+| control.music.exploreMorePreferredRegions | Show preferred regions | Music > Explore | explained only | Mac | no |
+| control.music.exploreMoreReset | Reset Explore filters | Music > Explore | explained only | Mac | no |
+| control.music.exploreMoreSources | About the sources | Music > Explore | explained only | Mac | no |
+| control.music.exploreMovement | Choose a movement filter | Music > Explore | explained only | Mac | no |
 | control.music.explorePinLanguage | Pin an Explore language | Music > Explore | explained only | Mac | no |
 | control.music.explorePinRegion | Pin a country | Music > Explore | explained only | Mac | no |
 | control.music.explorePlayableOnly | Only playable songs in Explore | Music > Explore | explained only | Mac | no |
 | control.music.exploreRagas | Ragas | Music > Menus | explained only | Mac | no |
+| control.music.exploreRefresh | Refresh Explore | Music > Explore | explained only | Mac | no |
+| control.music.exploreRegionContinent | Open a continent in the region list | Music > Explore | explained only | Mac | no |
+| control.music.exploreRegionPill | Choose an Explore region | Music > Explore | explained only | Mac | no |
+| control.music.exploreRegionRow | Pick a region | Music > Explore | explained only | Mac | no |
+| control.music.exploreRegionSearch | Search Explore regions | Music > Explore | explained only | Mac | no |
+| control.music.exploreReleaseLayout | Choose grid or list for new releases | Music > Explore | explained only | Mac | no |
+| control.music.exploreReleaseRow | Open a new release | Music > Explore | explained only | Mac | no |
+| control.music.exploreReleaseType | Choose a release type | Music > Explore | explained only | Mac | no |
 | control.music.exploreReset | Reset Explore | Music > Explore | explained only | Mac | no |
 | control.music.exploreRetry | Try Explore again | Music > Explore | explained only | Mac | no |
+| control.music.exploreSearchClear | Clear a search | Music > Explore | explained only | Mac | no |
 | control.music.exploreSeeAllBack | Back to Explore | Music > Menus | explained only | Mac | no |
 | control.music.exploreSeeAllPage | Explore shelf, full page | Music > Menus | explained only | Mac | no |
 | control.music.exploreSeeAllPlay | Play the whole Explore list | Music > Menus | explained only | Mac | no |
+| control.music.exploreSegment | Choose within a group | Music > Explore | explained only | Mac | no |
+| control.music.exploreShelfRetry | Try a shelf again | Music > Explore | explained only | Mac | no |
 | control.music.exploreShowAll | Show the whole chart | Music > Explore | explained only | Mac | no |
 | control.music.exploreShuffleChart | Shuffle the chart | Music > Explore > Chart | destination music | Mac | yes |
 | control.music.exploreSoundtracks | Soundtracks | Music > Explore | explained only | Mac | no |
+| control.music.exploreSourceOption | Choose a chart source | Music > Explore | explained only | Mac | no |
+| control.music.exploreSourcePicker | Choose the chart source | Music > Explore | explained only | Mac | no |
 | control.music.exploreTab | Choose an Explore tab | Music > Explore | explained only | Mac | no |
 | control.music.exploreWindow | Choose a chart period | Music > Explore | explained only | Mac | no |
 | control.music.exploreWorldwideCountry | Open a country's chart | Music > Explore | explained only | Mac | no |
+| control.music.exploreWorldwideSection | Worldwide section | Music > Explore | explained only | Mac | no |
 | control.music.facetSearch | Search for the language or era | Music > Explore > Languages and eras | explained only | Mac | no |
 | control.music.filmActor | Open an actor | Music > Film info | explained only | Mac | no |
 | control.music.filmAddToPlaylist | Add the film's songs to a playlist | Music > Film > Add to playlist | explained only | Mac | no |
@@ -939,6 +1018,14 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.healthTemplate | Rename template | Music > Menus | explained only | Mac | no |
 | control.music.healthUndo | Undo this change | Music > Menus | explained only | Mac | no |
 | control.music.healthUnlock | Unlock file | Music > Menus | explained only | Mac | no |
+| control.music.historyClear | Clear History | Music > Recently Played | explained only | Mac | no |
+| control.music.historyClearConfirm | Confirm clear history | Music > Recently Played | explained only | Mac | no |
+| control.music.historyKind | Recently Played type | Music > Recently Played | explained only | Mac | no |
+| control.music.historyMode | Timeline or unique items | Music > Recently Played | explained only | Mac | no |
+| control.music.historyMore | More history actions | Music > Recently Played | explained only | Mac | no |
+| control.music.historyPeriod | Recently Played period | Music > Recently Played | explained only | Mac | no |
+| control.music.historyRangeApply | Apply date range | Music > Recently Played | explained only | Mac | no |
+| control.music.historyRemove | Remove from History | Music > Recently Played | explained only | Mac | no |
 | control.music.homeChartCountry | Country picker | Music > Explore > Country | explained only | Mac | yes |
 | control.music.homeContinueCard | Continue listening card | Music > Listen Now > Continue listening | explained only | Mac | yes |
 | control.music.homeHeroOpen | Open the featured item | Music > Home | explained only | Mac | no |
@@ -1017,6 +1104,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.languageShowAllSongs | Show all songs of a language | Music > Menus | explained only | Mac | no |
 | control.music.languageShuffle | Shuffle language | Music > Menus | explained only | Mac | no |
 | control.music.libraryAddQueue | Add these songs to the queue | Music > Your Library | explained only | Mac | no |
+| control.music.libraryArrange | Arrange pinned items | Music > Your Library | explained only | Mac | no |
 | control.music.libraryChip | Remove an active filter | Music > Your Library | explained only | Mac | no |
 | control.music.libraryClearFilters | Clear all filters | Music > Your Library | explained only | Mac | no |
 | control.music.libraryCombine | Combine | Music > Menus | explained only | Mac | no |
@@ -1047,12 +1135,17 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.libraryLocalShuffleFolder | Shuffle folder | Music > Your Library > Local files | explained only | Mac | no |
 | control.music.libraryMore | More library actions | Music > Your Library | explained only | Mac | no |
 | control.music.libraryNewPlaylist | New playlist | Music > Your Library | explained only | Mac | no |
+| control.music.libraryOverview | Your Library overview | Music > Your Library | explained only | Mac | no |
 | control.music.libraryPageBack | Your library | Music > Menus | explained only | Mac | no |
+| control.music.libraryPin | Pin to Your Library | Music > Your Library | explained only | Mac | no |
+| control.music.libraryPinEarlier | Move pinned item earlier | Music > Your Library | explained only | Mac | no |
+| control.music.libraryPinLater | Move pinned item later | Music > Your Library | explained only | Mac | no |
 | control.music.libraryPlay | Play these songs | Music > Your Library | explained only | Mac | no |
 | control.music.libraryPlayNext | Play these songs next | Music > Your Library | explained only | Mac | no |
 | control.music.libraryQuickLink | Library quick links | Music > Your Library | explained only | Mac | no |
 | control.music.libraryRecentlyAdded | Recently Added | Music > Sidebar > Library | destination music | Mac | yes |
 | control.music.libraryRow | Library row | Music > Your Library | explained only | Mac | no |
+| control.music.libraryScope | Library view | Music > Your Library | explained only | Mac | no |
 | control.music.librarySelect | Select songs | Music > Your Library | explained only | Mac | no |
 | control.music.libraryShowMore | Show more history | Music > Your Library | explained only | Mac | no |
 | control.music.libraryShuffle | Shuffle these songs | Music > Your Library | explained only | Mac | no |
@@ -1062,6 +1155,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.librarySource | Filter the library by source | Music > Your Library | explained only | Mac | no |
 | control.music.libraryTab | Library section | Music > Menus | explained only | Mac | no |
 | control.music.libraryTabMenu | Choose a library section | Music > Your Library | explained only | Mac | no |
+| control.music.libraryUnpin | Unpin | Music > Your Library | explained only | Mac | no |
 | control.music.libraryViewMode | Choose how the library is shown | Music > Your Library | explained only | Mac | no |
 | control.music.listColumns | Choose song list columns | Music > Song lists | explained only | Mac | no |
 | control.music.listFilter | Filter a song list | Music > Song lists | explained only | Mac | no |
@@ -1375,6 +1469,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.playlistsClose | Close | Music > Playlists | explained only | Mac | no |
 | control.music.playlistsRemoveTheCoverPicture | Remove the cover picture | Music > Playlists | explained only | Mac | no |
 | control.music.playlistsSave | Save | Music > Playlists | explained only | Mac | no |
+| control.music.podcastsSection | Podcasts sections | Music > Podcasts | explained only | Mac | no |
 | control.music.queueBackPrevious | Back to the previous queue | Music > Queue | explained only | Mac | no |
 | control.music.queueJumpCurrent | Jump to the playing song in the queue | Music > Queue | explained only | Mac | no |
 | control.music.queueKeepAuto | Keep an autoplay song | Music > Player and queue | explained only | Mac | yes |
@@ -1451,14 +1546,32 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.searchArtistRow | Artist | Music > Search | explained only | Mac | no |
 | control.music.searchBestMatchRadio | Start radio from the best match | Music > Search > Best match | explained only | Mac | no |
 | control.music.searchClearRecentSearches | Clear recent searches | Music > Search | explained only | Mac | no |
+| control.music.searchClearRecentlyViewed | Clear recently viewed | Music > Search | explained only | Mac | no |
 | control.music.searchClearSearch | Clear search | Music > Search | explained only | Mac | no |
 | control.music.searchDidYouMean | Did you mean | Music > Search | explained only | Mac | no |
 | control.music.searchEntityFilter | Search type filter | Music > Search > Filters | explained only | Mac | no |
 | control.music.searchField | Music search field | Music > Search | explained only | Mac | no |
+| control.music.searchFilterChip | Remove one search filter | Music > Search | explained only | Mac | no |
+| control.music.searchFilterDownloaded | Only downloaded | Music > Search | explained only | Mac | no |
+| control.music.searchFilterExplicit | Only explicit | Music > Search | explained only | Mac | no |
+| control.music.searchFilterFavorites | Only favorites | Music > Search | explained only | Mac | no |
+| control.music.searchFilterGenre | Filter by genre | Music > Search | explained only | Mac | no |
+| control.music.searchFilterGenreChoice | Choose a genre | Music > Search | explained only | Mac | no |
+| control.music.searchFilterInLibrary | Only in your library | Music > Search | explained only | Mac | no |
+| control.music.searchFilterLanguage | Filter by language | Music > Search | explained only | Mac | no |
+| control.music.searchFilterLanguageChoice | Choose a language | Music > Search | explained only | Mac | no |
+| control.music.searchFilterType | Filter by release type | Music > Search | explained only | Mac | no |
+| control.music.searchFilterTypeChoice | Choose a release type | Music > Search | explained only | Mac | no |
+| control.music.searchFilterYear | Filter by decade | Music > Search | explained only | Mac | no |
+| control.music.searchFilterYearChoice | Choose a decade | Music > Search | explained only | Mac | no |
+| control.music.searchFilters | Filter search results | Music > Search | explained only | Mac | no |
+| control.music.searchFiltersClear | Clear all search filters | Music > Search | explained only | Mac | no |
 | control.music.searchLoadMoreResults | Load more results | Music > Search | explained only | Mac | no |
 | control.music.searchPlay | Play | Music > Search | explained only | Mac | no |
+| control.music.searchPodcastEpisode | Open a podcast episode's show | Music > Search | explained only | Mac | no |
 | control.music.searchRecent | Recent searches | Music > Search | destination music | Mac | yes |
 | control.music.searchRemoveFromRecentSearches | Remove from recent searches | Music > Search | explained only | Mac | no |
+| control.music.searchRemoveViewed | Remove from recently viewed | Music > Search | explained only | Mac | no |
 | control.music.searchScope | Where to search | Music > Search | destination music | Mac | yes |
 | control.music.searchScopeChoice | Where to search | Music > Menus | explained only | Mac | no |
 | control.music.searchSearchFor | Search for | Music > Search | explained only | Mac | no |
@@ -1724,6 +1837,14 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.songPageSample | Sampled song | Music > Menus | explained only | Mac | no |
 | control.music.songPageStartRadio | Start radio from this song | Music > Song | explained only | Mac | no |
 | control.music.songPageVersion | Open another version of the song | Music > Song page | explained only | Mac | no |
+| control.music.songsTable | Songs table | Music > Your Library | explained only | Mac | no |
+| control.music.songsTableAddToPlaylist | Add selected songs to a playlist | Music > Your Library | explained only | Mac | no |
+| control.music.songsTableFavorite | Favorite selected songs | Music > Your Library | explained only | Mac | no |
+| control.music.songsTablePlay | Play selected songs | Music > Your Library | explained only | Mac | no |
+| control.music.songsTablePlayNext | Play selected songs next | Music > Your Library | explained only | Mac | no |
+| control.music.songsTableQueue | Add selected songs to the queue | Music > Your Library | explained only | Mac | no |
+| control.music.songsTableRemove | Remove selected songs from favorites | Music > Your Library | explained only | Mac | no |
+| control.music.songsTableRemoveConfirm | Confirm removing from favorites | Music > Your Library | explained only | Mac | no |
 | control.music.sonicClose | Close | Music > Menus | explained only | Mac | no |
 | control.music.sonicEnergy | Energy direction | Music > Menus | explained only | Mac | no |
 | control.music.sonicJourneyChange | Choose another destination | Music > Menus | explained only | Mac | no |
@@ -2142,6 +2263,9 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | setting.storage.liveChannelListCollapsed | Hide the channel list | Live TV > Toolbar > Hide channel list | explained only | Mac | yes |
 | setting.storage.liveChannelListWidth | Width of the channel list | Live TV > Divider | explained only | Mac | yes |
 | setting.storage.liveTVTiles | Channels as tiles or a list | Live TV > Show as list or tiles | explained only | iPhone, iPad | yes |
+| setting.storage.musicRecentKind | Recently Played type (music.recent.kind) | Music > Your Library > Recently Played | explained only | Mac | yes |
+| setting.storage.musicRecentMode | Recently Played view (music.recent.mode) | Music > Your Library > Recently Played > View | explained only | Mac | yes |
+| setting.storage.musicRecentPeriod | Recently Played period (music.recent.period) | Music > Your Library > Recently Played > Period | explained only | Mac | yes |
 | setting.storage.playerControlSeconds | Hide controls after | Player > Options > Controls | explained only | iPhone, iPad | yes |
 | setting.storage.playerFillScreen | Fit or fill the screen | Player > Options > Picture > Size | explained only | iPhone, iPad | yes |
 | setting.storage.playerLeftHanded | Left-handed layout | Player > Options > Controls | explained only | iPhone, iPad | yes |
@@ -2542,7 +2666,7 @@ Generated from the code by the coverage tests. **Reported, pending independent v
 
 Columns: *UI* = the app has its own control · *Read* = how the assistant looks at it · *Act* = what it can offer (always tap-to-confirm, rechecked by the authorizer) · *Restrictions tested* · *Error path tested* · *Platforms verified*.
 
-**214 rows: 154 covered, 60 unsupported with a reason.**
+**217 rows: 154 covered, 63 unsupported with a reason.**
 
 
 ### agent action
@@ -2627,6 +2751,7 @@ Columns: *UI* = the app has its own control · *Read* = how the assistant looks 
 | Features/Home/Views/HomeScreen.swift | yes | — | — | — | — | **Unsupported:** Title card menu (favourite, watch later, hide): reachable as the favourite and watch_later tools, not as its own entry. |
 | Features/LiveTV/Views/LiveTVScreen.swift | yes | — | — | — | — | **Unsupported:** Channel menu (favourite, reminders, versions): partly reachable as favourite and play_title. |
 | Features/Music/Autoplay/MusicShuffleAutoplayViews.swift | yes | — | — | — | — | **Unsupported:** Shuffle style menu (Smart, True random, Smart Shuffle, Reshuffle, Autoplay): explained as control.music.shuffleMode and its neighbours, not run by Setu. |
+| Features/Music/Explore/ExploreChartViews.swift | yes | — | — | — | — | **Unsupported:** Right-click on a list-style chart entry (an album, artist or playlist): the entity's card menu (play, queue, add to a playlist and so on), explained as control.music.exploreChartRow, not run by Setu. |
 | Features/Music/Graph/Album/MusicSoundtrackSongsSection.swift | yes | — | — | — | — | **Unsupported:** Album song row menu (play, the song menu, song details): explained as control.music.soundtrackSongRow, not run by Setu. |
 | Features/Music/Home/MusicHomeContinue.swift | yes | — | — | — | — | **Unsupported:** Listen Now Continue listening tile: the song menu, explained as control.music.homeContinueCard. |
 | Features/Music/Home/MusicHomeRows.swift | yes | — | — | — | — | **Unsupported:** Listen Now top-tracks row: the song menu, explained as control.music.homeTopTrackRow. |
@@ -2639,6 +2764,8 @@ Columns: *UI* = the app has its own control · *Read* = how the assistant looks 
 | Features/Music/MusicPlayerBar.swift | yes | — | — | — | — | **Unsupported:** Player bar menus (the shuffle button's menu and the more menu): explained as control.music.* entries, not run by Setu. |
 | Features/Music/MusicPlayerViews.swift | yes | — | — | — | — | **Unsupported:** Queue and now-playing row menu (Go to album, artist, film): explained as control.music.* entries, not run by Setu. |
 | Features/Music/MusicRadioStationCards.swift | yes | — | — | — | — | **Unsupported:** Radio station card menu (Start, Edit, Make a copy, Delete): explained under the Radio station controls, not run by Setu. |
+| Features/Music/MusicRecentlyPlayedView.swift | yes | — | — | — | — | **Unsupported:** The Compact Recently Played row menu (Remove from History): explained as control.music.historyRemove, not run by Setu. |
+| Features/Music/MusicSearchExtras.swift | yes | — | — | — | — | **Unsupported:** The Recently viewed card menu in Search: remove one viewed result (explained as control.music.searchRemoveViewed, not run by Setu). |
 | Features/Music/MusicSearchPage.swift | yes | — | — | — | — | **Unsupported:** Music search result menu (the same card menu): explained as control.music.* entries, not run by Setu. |
 | Features/Music/MusicSearchSuggest.swift | yes | — | — | — | — | **Unsupported:** Music search suggestion menu (play and the song menu): explained as control.music.* entries, not run by Setu. |
 | Features/Music/MusicSidebar.swift | yes | — | — | — | — | **Unsupported:** Sidebar playlist menu (Play, Shuffle, Rename, Delete): explained as the playlist page's own controls (control.music.albumArtistAndPlaylistPages*), not run by Setu. |
