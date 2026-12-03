@@ -372,7 +372,7 @@ struct MusicExploreView: View {
     private static let decades: [MusicCategory] = ["1960s", "1970s", "1980s", "1990s", "2000s", "2010s", "2020s"].map {
         MusicCategory(name: $0, kind: .genre, target: .search($0 + " hits"))
     }
-    private static let activities: [MusicCategory] = ["Workout", "Running", "Commute", "Study", "Sleep", "Party", "Cooking", "Road trip", "Focus", "Romance"].map {
+    static let activities: [MusicCategory] = ["Workout", "Running", "Commute", "Study", "Sleep", "Party", "Cooking", "Road trip", "Focus", "Romance"].map {
         MusicCategory(name: $0, kind: .mood, target: .search($0.lowercased() + " music"))
     }
 

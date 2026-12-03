@@ -94,7 +94,7 @@ actor SoundCloudClientID {
     private var inflight: Task<String, Error>?
     private(set) var scrapes = 0
 
-    init(http: MusicHTTP = MusicHTTP(), health: SoundCloudHealth = SoundCloudHealth(), defaults: UserDefaults = .standard,
+    init(http: MusicHTTP = MusicHTTP(), health: SoundCloudHealth = SoundCloudHealth(), defaults: UserDefaults = .app,
          clock: @escaping @Sendable () -> Date = { Date() }) {
         self.http = http; self.health = health; self.defaults = defaults; self.clock = clock
     }

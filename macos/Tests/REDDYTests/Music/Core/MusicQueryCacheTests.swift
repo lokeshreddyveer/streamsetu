@@ -22,7 +22,8 @@ final class QueryCacheClock: @unchecked Sendable { private let l = NSLock(); pri
         clock.advance(120)                                            // past fresh (60 s), inside ttl (300 s)
         let r = try await c.value(for: "k") { _ = n.bump(); return "new" }
         #expect(r == "old")
-        try await Task.sleep(for: .milliseconds(200))
+        // the refresh behind runs on its own task: wait until it has run (a condition, not a guessed delay), then the next read is served the refreshed value
+        for _ in 0..<600 where n.value < 2 { try await Task.sleep(for: .milliseconds(25)) }
         let again = try await c.value(for: "k") { _ = n.bump(); return "newer" }
         #expect(again == "new" && n.value == 2)
     }

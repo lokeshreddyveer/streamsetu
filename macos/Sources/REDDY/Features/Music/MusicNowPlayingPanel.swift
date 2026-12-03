@@ -174,7 +174,7 @@ struct MusicNowPlayingDetails: View {
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(ColorTokens.textSecondary)
         .popover(isPresented: $audioSettings, arrowEdge: .bottom) { MusicAudioSettingsPopover(hub: hub) }
-        .accessibilityLabel(Localized.string("More actions for %@", t.title)).musicTooltip(verbatim: MusicA11yLabels.more).atlas("control.music.playerAndQueueMoreActionsFor")
+        .accessibilityLabel(Localized.string("More actions for %@", t.shownTitle)).musicTooltip(verbatim: MusicA11yLabels.more).atlas("control.music.playerAndQueueMoreActionsFor")
     }
 
     /// Compact, Balanced or Immersive: how much of the panel the cover takes.

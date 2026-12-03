@@ -199,7 +199,7 @@ final class MusicKaraokeCenter: MusicKaraokeProviding {
     @ObservationIgnored private let clock: MusicKaraokeClock
     @ObservationIgnored private static let key = "music.karaoke.settings"
 
-    init(models: MusicKaraokeModelManager? = nil, cache: MusicKaraokeCache? = nil, defaults: UserDefaults = .standard,
+    init(models: MusicKaraokeModelManager? = nil, cache: MusicKaraokeCache? = nil, defaults: UserDefaults = .app,
          clock: MusicKaraokeClock = MusicKaraokeSystemClock()) {
         self.defaults = defaults; self.clock = clock
         let s = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode(MusicKaraokeSettings.self, from: $0) } ?? MusicKaraokeSettings()

@@ -25,7 +25,7 @@ enum BrandMotion {
     }
 
     /// Reduce Motion: the system setting, or the app's own "Reduce animation".
-    static func reduced(_ system: Bool) -> Bool { system || UserDefaults.standard.bool(forKey: DefaultsKey.reduceMotion) }
+    static func reduced(_ system: Bool) -> Bool { system || UserDefaults.app.bool(forKey: DefaultsKey.reduceMotion) }
 }
 
 /// The accent the person sees elsewhere: on the Mac the app's own accent, on the iPhone the tint set from the same setting.

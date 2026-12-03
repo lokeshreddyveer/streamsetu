@@ -76,21 +76,16 @@ import Testing
     // MARK: Recently Added
 
     @Test func whatAVisitShowsIsWrittenForTheNextVisitAndNeverRegroupsThisOne() throws {
-        let suite = "recently-added-\(UUID().uuidString)"
+        let suite = "first-seen-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let track = MusicTrack(id: "1", providerID: "p", title: "Song", durationMs: 1000, artists: [])
         let item = MusicBrowseItem.track(track)
         let now = Date()
-        let snapshot = MusicRecentlyAddedVisit.snapshot(returning: false, defaults: defaults)   // the log this visit groups by
+        let snapshot = MusicFirstSeenLog.load(defaults)   // the log this visit groups by
         MusicFirstSeenLog.recordShown([item], now: now, defaults: defaults)
         #expect(snapshot.bucket(item, now: now) == nil, "an item shown this visit is not 'found today' in this visit")
         #expect(MusicFirstSeenLog.load(defaults).bucket(item, now: now) == .today, "the next visit sees it")
-        // Back from a page opened on top: the same snapshot, not a fresh read that now holds this visit's items
-        let back = MusicRecentlyAddedVisit.snapshot(returning: true, defaults: defaults)
-        #expect(back.bucket(item, now: now) == nil)
-        // a new visit reads the disk again
-        #expect(MusicRecentlyAddedVisit.snapshot(returning: false, defaults: defaults).bucket(item, now: now) == .today)
     }
 
     @Test func importedItemsGetAnAdditionDate() throws {
@@ -110,9 +105,5 @@ import Testing
         let out = MusicTasteOptions.artists(chosen: [], followed: [], top: top, usable: { $0 == "youtube" })
         #expect(out.map(\.uid) == ["youtube:yt-1"])
         #expect(MusicTasteOptions.artists(chosen: [], followed: [], top: top, usable: { _ in false }).isEmpty, "a source switched off offers nothing")
-    }
-
-    @Test func recentLocalRowsKeepTheirEntryId() {
-        #expect(MusicRecentlyAddedView.localEntryID("local:abc:def") == "abc:def")
     }
 }

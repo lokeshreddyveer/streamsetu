@@ -347,8 +347,8 @@ struct MusicConvertSheet: View {
 enum MusicConvertPresets {
     static let key = "music.convert.presets"
     static var defaultFolder: URL { FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first?.appendingPathComponent("StreamSetu Converted") ?? FileManager.default.temporaryDirectory }
-    static func load(_ d: UserDefaults = .standard) -> [MusicConversionPreset] { d.data(forKey: key).flatMap { try? JSONDecoder().decode([MusicConversionPreset].self, from: $0) } ?? [] }
-    static func save(_ p: [MusicConversionPreset], _ d: UserDefaults = .standard) { if let data = try? JSONEncoder().encode(p) { d.set(data, forKey: key) } }
+    static func load(_ d: UserDefaults = .app) -> [MusicConversionPreset] { d.data(forKey: key).flatMap { try? JSONDecoder().decode([MusicConversionPreset].self, from: $0) } ?? [] }
+    static func save(_ p: [MusicConversionPreset], _ d: UserDefaults = .app) { if let data = try? JSONEncoder().encode(p) { d.set(data, forKey: key) } }
 }
 
 #if os(macOS)

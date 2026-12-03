@@ -10,12 +10,12 @@ enum MusicCollectionSafety {
     static let locksKey = "music.collection.locks"
 
     /// Read-only unless the person said otherwise.
-    static func isReadOnly(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: readOnlyKey) == nil ? true : d.bool(forKey: readOnlyKey) }
-    static func keepsBackups(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: backupKey) == nil ? true : d.bool(forKey: backupKey) }
+    static func isReadOnly(_ d: UserDefaults = .app) -> Bool { d.object(forKey: readOnlyKey) == nil ? true : d.bool(forKey: readOnlyKey) }
+    static func keepsBackups(_ d: UserDefaults = .app) -> Bool { d.object(forKey: backupKey) == nil ? true : d.bool(forKey: backupKey) }
 
-    static func locks(_ d: UserDefaults = .standard) -> Set<String> { Set(d.stringArray(forKey: locksKey) ?? []) }
-    static func isLocked(_ path: String, _ d: UserDefaults = .standard) -> Bool { locks(d).contains(path) }
-    static func setLocked(_ paths: [String], _ on: Bool, _ d: UserDefaults = .standard) {
+    static func locks(_ d: UserDefaults = .app) -> Set<String> { Set(d.stringArray(forKey: locksKey) ?? []) }
+    static func isLocked(_ path: String, _ d: UserDefaults = .app) -> Bool { locks(d).contains(path) }
+    static func setLocked(_ paths: [String], _ on: Bool, _ d: UserDefaults = .app) {
         var l = locks(d)
         for p in paths { if on { l.insert(p) } else { l.remove(p) } }
         d.set(Array(l).sorted(), forKey: locksKey)
@@ -23,7 +23,7 @@ enum MusicCollectionSafety {
 
     enum Verdict: Equatable, Sendable { case allowed, readOnly, locked }
     /// Whether a file may be written right now.
-    static func verdict(for path: String, _ d: UserDefaults = .standard) -> Verdict {
+    static func verdict(for path: String, _ d: UserDefaults = .app) -> Verdict {
         if isReadOnly(d) { return .readOnly }
         if isLocked(path, d) { return .locked }
         return .allowed

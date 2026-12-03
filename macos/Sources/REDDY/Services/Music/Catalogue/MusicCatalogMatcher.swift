@@ -27,6 +27,8 @@ actor MusicCatalogMatcher {
     private let rules: MusicTwinRules
     private let now: @Sendable () -> Date
     private var inflight: [String: Task<MusicCanonicalTrack?, Never>] = [:]
+    /// Per song key: whether the last time `twin` answered nil it was because a search really ran and found no copy (true), or because none could run (false).
+    private var missRan: [String: Bool] = [:]
 
     init(store: MusicCanonicalStore, environment: Environment, rules: MusicTwinRules = .standard, now: @escaping @Sendable () -> Date = { Date() }) {
         self.store = store; self.env = environment; self.rules = rules; self.now = now
@@ -53,7 +55,7 @@ actor MusicCatalogMatcher {
         if let known = store.canonical(for: track) {
             // A hit is written again only when this row is new to the entry: a write on every hit would renew its life and rewrite the file for each row of a page.
             if known.isMatched { if !known.seenOn.contains(track.uid) { _ = store.put(withSeen(known, track.uid)) }; return known }
-            if now().timeIntervalSince(known.checkedAt) < MusicCanonicalStore.unmatchedTTL, known.checkedAt.timeIntervalSince1970 > 0 { return nil }
+            if now().timeIntervalSince(known.checkedAt) < MusicCanonicalStore.unmatchedTTL, known.checkedAt.timeIntervalSince1970 > 0 { missRan[MusicCatalogCanon.make(from: track).key] = true; return nil }
         }
         let key = fresh.key
         if let running = inflight[key] { return await running.value }
@@ -64,6 +66,10 @@ actor MusicCatalogMatcher {
         return result
     }
 
+    /// After `twin(for:)` answered nil: true when a search really ran and found no copy, false when none ran (no audio source on, or no source answered). Read from what that search did, never from the
+    /// stored entry (a stored miss that has expired still carries its old date).
+    func missIsDefinite(for track: MusicTrack) -> Bool { missRan[MusicCatalogCanon.make(from: track).key] ?? false }
+
     private func withSeen(_ c: MusicCanonicalTrack, _ uid: String) -> MusicCanonicalTrack {
         var x = c
         if !x.seenOn.contains(uid) { x.seenOn.append(uid) }
@@ -73,10 +79,11 @@ actor MusicCatalogMatcher {
     private func probe(_ canonical: MusicCanonicalTrack) async -> MusicCanonicalTrack? {
         let found = await dryRun(canonical)
         var c = canonical
-        if !found.reached { _ = store.put(c); return nil }
+        if !found.reached { _ = store.put(c); missRan[canonical.key] = false; return nil }
         c.twins = found.twins
         c.checkedAt = now()
         let saved = store.put(c)
+        missRan[canonical.key] = true
         return saved.isMatched ? saved : nil
     }
 

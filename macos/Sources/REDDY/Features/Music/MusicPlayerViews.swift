@@ -522,17 +522,17 @@ struct MusicQueuePanel: View {
                     Text(verbatim: MusicTime.clock(t.duration)).font(Typography.timestamp).foregroundStyle(ColorTokens.textTertiary)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
-            .accessibilityLabel(selecting ? Localized.string("Select %@", t.title) : (hub.room.controlsLocked ? Localized.string("Following the host") : Localized.string("Play %@", t.title)))
+            .accessibilityLabel(selecting ? Localized.string("Select %@", t.shownTitle) : (hub.room.controlsLocked ? Localized.string("Following the host") : Localized.string("Play %@", t.title)))
             .accessibilityAddTraits(picked ? .isSelected : [])
             .atlas("control.music.playerAndQueuePlay")
             .contextMenu { rowMenu(e, at: i, playing: playing, count: count) }
             if !selecting, !playing, editing, MusicQueueLogic.offersKeep(e, past: past) {
                 Button { player.keepRow(id: e.id) } label: { Image(systemName: "plus.circle").font(.system(size: 11)).foregroundStyle(accent) }
-                    .buttonStyle(.plain).help("Keep this song in the queue").accessibilityLabel(Localized.string("Keep %@ in the queue", t.title)).atlas("control.music.queueKeepAuto")
+                    .buttonStyle(.plain).help("Keep this song in the queue").accessibilityLabel(Localized.string("Keep %@ in the queue", t.shownTitle)).atlas("control.music.queueKeepAuto")
             }
             if !selecting, !playing, editing {
                 Button { player.removeRows(ids: [e.id]) } label: { Image(systemName: "xmark").font(.system(size: 10)).foregroundStyle(ColorTokens.textTertiary) }
-                    .buttonStyle(.plain).accessibilityLabel(Localized.string("Remove %@ from queue", t.title)).atlas("control.music.playerAndQueueRemoveFromQueue")
+                    .buttonStyle(.plain).accessibilityLabel(Localized.string("Remove %@ from queue", t.shownTitle)).atlas("control.music.playerAndQueueRemoveFromQueue")
             }
         }
         .frame(height: MusicQueueDrag.rowHeight)

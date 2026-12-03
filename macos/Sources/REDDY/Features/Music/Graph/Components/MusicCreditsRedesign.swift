@@ -119,7 +119,7 @@ struct MusicCreditsCastRow: View {
         if !cast.isEmpty {
             VStack(alignment: .leading, spacing: MusicSpace.sm) {
                 Text(verbatim: Localized.string("Cast").uppercased()).font(Typography.eyebrow).tracking(1.2).foregroundStyle(ColorTokens.textTertiary).accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal) {
+                MusicHorizontalScroll {
                     LazyHStack(alignment: .top, spacing: MusicSpace.md) {
                         ForEach(cast) { m in
                             Button { onOpen(m) } label: {

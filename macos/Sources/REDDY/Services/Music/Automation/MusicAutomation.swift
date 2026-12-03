@@ -89,7 +89,7 @@ enum MusicCommandName: String, CaseIterable, Sendable, Hashable {
         case .openLibrary: Localized.string("Open Your Library")
         case .openRadio: Localized.string("Open Radio")
         case .openDownloads: Localized.string("Open Downloads")
-        case .openRecentlyAdded: Localized.string("Open Recently Added")
+        case .openRecentlyAdded: Localized.string("Open New Releases")
         case .nowPlaying: Localized.string("What is playing")
         }
     }
@@ -112,16 +112,16 @@ struct MusicAutomationResult: Sendable, Equatable {
 enum MusicAutomationPermissions {
     static let key = "music.automation.permissions"
 
-    static func scopes(_ s: MusicAutomationSource, _ d: UserDefaults = .standard) -> Set<MusicAutomationScope> {
+    static func scopes(_ s: MusicAutomationSource, _ d: UserDefaults = .app) -> Set<MusicAutomationScope> {
         guard let all = d.dictionary(forKey: key) as? [String: [String]], let list = all[s.rawValue] else { return s.defaultScopes }
         return Set(list.compactMap(MusicAutomationScope.init(rawValue:)))
     }
-    static func set(_ scopes: Set<MusicAutomationScope>, for s: MusicAutomationSource, _ d: UserDefaults = .standard) {
+    static func set(_ scopes: Set<MusicAutomationScope>, for s: MusicAutomationSource, _ d: UserDefaults = .app) {
         var all = (d.dictionary(forKey: key) as? [String: [String]]) ?? [:]
         all[s.rawValue] = scopes.map(\.rawValue).sorted()
         d.set(all, forKey: key)
     }
-    static func allows(_ s: MusicAutomationSource, _ scope: MusicAutomationScope, _ d: UserDefaults = .standard) -> Bool { scopes(s, d).contains(scope) }
+    static func allows(_ s: MusicAutomationSource, _ scope: MusicAutomationScope, _ d: UserDefaults = .app) -> Bool { scopes(s, d).contains(scope) }
 }
 
 @MainActor
@@ -178,7 +178,7 @@ enum MusicAutomation {
         case .openLibrary: hub.openLibrary(); return ok()
         case .openRadio: hub.nav.select(.radio); return ok()
         case .openDownloads: hub.nav.select(.downloads); return ok()
-        case .openRecentlyAdded: hub.nav.select(.recentlyAdded); return ok()
+        case .openRecentlyAdded: hub.nav.select(.explore); return ok()      // kept so a saved rule still runs: the page it opened is gone, new releases are in Explore
         case .nowPlaying:
             var d: [String: String] = ["playing": p.isPlaying ? "true" : "false", "volume": String(Int((p.volume * 100).rounded()))]
             if let t = p.current { d["title"] = t.title; d["artist"] = t.artistLine; d["album"] = t.album?.title ?? ""; d["position"] = String(Int(p.position)); d["duration"] = String(Int(p.duration)) }

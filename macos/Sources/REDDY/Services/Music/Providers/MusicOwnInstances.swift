@@ -89,29 +89,29 @@ struct MusicOwnInstances: Equatable, Sendable {
 
     // MARK: storage
 
-    static func load(_ d: UserDefaults = .standard) -> MusicOwnInstances {
+    static func load(_ d: UserDefaults = .app) -> MusicOwnInstances {
         MusicOwnInstances(piped: (d.stringArray(forKey: pipedKey) ?? []).prefix(maxPerKind).map { $0 },
                           invidious: (d.stringArray(forKey: invidiousKey) ?? []).prefix(maxPerKind).map { $0 },
                           ownNetwork: d.bool(forKey: ownNetworkKey))
     }
 
-    func save(_ d: UserDefaults = .standard) {
+    func save(_ d: UserDefaults = .app) {
         for (key, list) in [(Self.pipedKey, piped), (Self.invidiousKey, invidious)] {
             let clean = Array(list.prefix(Self.maxPerKind))
             if clean.isEmpty { d.removeObject(forKey: key) } else { d.set(clean, forKey: key) }
         }
         if ownNetwork { d.set(true, forKey: Self.ownNetworkKey) } else { d.removeObject(forKey: Self.ownNetworkKey) }
-        if d === UserDefaults.standard { MusicOwnHosts.set(allowedPrivateHosts.union(SubsonicServers.privateHosts(d))) }
+        if d === UserDefaults.app { MusicOwnHosts.set(allowedPrivateHosts.union(SubsonicServers.privateHosts(d))) }
     }
 
-    static func removeAll(_ d: UserDefaults = .standard) {
+    static func removeAll(_ d: UserDefaults = .app) {
         MusicOwnInstances().save(d)
     }
 
     /// The saved setting, with the private-host allow-list brought in line with it.
-    static func current(_ d: UserDefaults = .standard) -> MusicOwnInstances {
+    static func current(_ d: UserDefaults = .app) -> MusicOwnInstances {
         let v = load(d)
-        if d === UserDefaults.standard { MusicOwnHosts.set(v.allowedPrivateHosts.union(SubsonicServers.privateHosts(d))) }
+        if d === UserDefaults.app { MusicOwnHosts.set(v.allowedPrivateHosts.union(SubsonicServers.privateHosts(d))) }
         return v
     }
 }

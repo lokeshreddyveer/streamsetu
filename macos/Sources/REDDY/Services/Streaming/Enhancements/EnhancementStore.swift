@@ -11,7 +11,7 @@ final class EnhancementStore {
     /// Bumped on every change, so views and web models that read it update.
     private(set) var revision = 0
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     func isEnabled(_ e: PageEnhancement) -> Bool { _ = revision; return defaults.bool(forKey: e.enabledKey) }
 
@@ -71,7 +71,7 @@ final class EnhancementRuntime {
 
     /// Owner kill switch for the Spotify options: when this returns true they never install, whatever the choices say. Default: a hidden preference
     /// (`defaults write <bundle id> enhancement.spotify.killSwitch -bool YES`).
-    var spotifyKillSwitch: () -> Bool = { UserDefaults.standard.bool(forKey: "enhancement.spotify.killSwitch") }
+    var spotifyKillSwitch: () -> Bool = { UserDefaults.app.bool(forKey: "enhancement.spotify.killSwitch") }
 
     init(store: EnhancementStore = .shared, client: SponsorSegmentsFetching = SponsorBlockClient()) { self.store = store; self.client = client }
 

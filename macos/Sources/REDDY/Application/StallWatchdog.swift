@@ -13,7 +13,7 @@ enum StallWatchdog {
         guard !started else { return }
         started = true
         let pid = ProcessInfo.processInfo.processIdentifier
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("REDDY/Logs/Stalls", isDirectory: true)
+        let dir = StorageService.logs.appendingPathComponent("Stalls", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let t = Thread {
             var lastSample = Date.distantPast

@@ -53,10 +53,10 @@ struct MusicPanelResizeHandle: View {
     }
 
     static func save(_ w: CGFloat?) {
-        if let w { UserDefaults.standard.set(Double(w), forKey: MusicShellKeys.panelWidth) }
-        else { UserDefaults.standard.removeObject(forKey: MusicShellKeys.panelWidth) }
+        if let w { UserDefaults.app.set(Double(w), forKey: MusicShellKeys.panelWidth) }
+        else { UserDefaults.app.removeObject(forKey: MusicShellKeys.panelWidth) }
     }
 
     /// The saved width, if any.
-    static func saved() -> CGFloat? { MusicPanelWidth.decode(UserDefaults.standard.object(forKey: MusicShellKeys.panelWidth) as? Double) }
+    static func saved() -> CGFloat? { MusicPanelWidth.decode(UserDefaults.app.object(forKey: MusicShellKeys.panelWidth) as? Double) }
 }

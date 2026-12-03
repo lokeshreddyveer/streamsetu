@@ -100,7 +100,7 @@ struct TitleManagerView: View {
                     Button { scope = s; selection = []; visibleCount = Self.page } label: {
                         Text(s.rawValue).font(Typography.captionMedium).padding(.horizontal, 11).frame(height: 26)
                             .background(scope == s ? ColorTokens.accent.opacity(0.9) : Color.white.opacity(0.06), in: Capsule())
-                            .foregroundStyle(scope == s ? Color.white : ColorTokens.textSecondary)
+                            .foregroundStyle(scope == s ? ColorTokens.onAccent(ColorTokens.accent) : ColorTokens.textSecondary)
                     }.buttonStyle(.plain).atlas("control.commandCenter.filterChip")
                 }
             }

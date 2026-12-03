@@ -11,7 +11,7 @@ enum PremiumFeedback {
 
     static func tick() {
         #if os(macOS)
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !UserDefaults.standard.bool(forKey: DefaultsKey.reduceMotion) else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !UserDefaults.app.bool(forKey: DefaultsKey.reduceMotion) else { return }
         let now = Date()
         guard now.timeIntervalSince(last) > 0.07 else { return }
         last = now

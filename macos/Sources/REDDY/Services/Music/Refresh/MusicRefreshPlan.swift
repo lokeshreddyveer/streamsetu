@@ -62,10 +62,10 @@ enum MusicRefreshPlan {
 enum MusicRefreshSettings {
     static let hoursKey = "music.refresh.hours", lastKey = "music.refresh.lastRun"
 
-    static func hours(_ d: UserDefaults = .standard) -> Int { MusicRefreshPlan.hours(d.object(forKey: hoursKey) as? Int) }
-    static func setHours(_ h: Int, _ d: UserDefaults = .standard) { d.set(MusicRefreshPlan.hours(h), forKey: hoursKey) }
-    static func lastRun(_ d: UserDefaults = .standard) -> Date? { (d.object(forKey: lastKey) as? Double).map { Date(timeIntervalSince1970: $0) } }
-    static func setLastRun(_ at: Date?, _ d: UserDefaults = .standard) { if let at { d.set(at.timeIntervalSince1970, forKey: lastKey) } else { d.removeObject(forKey: lastKey) } }
+    static func hours(_ d: UserDefaults = .app) -> Int { MusicRefreshPlan.hours(d.object(forKey: hoursKey) as? Int) }
+    static func setHours(_ h: Int, _ d: UserDefaults = .app) { d.set(MusicRefreshPlan.hours(h), forKey: hoursKey) }
+    static func lastRun(_ d: UserDefaults = .app) -> Date? { (d.object(forKey: lastKey) as? Double).map { Date(timeIntervalSince1970: $0) } }
+    static func setLastRun(_ at: Date?, _ d: UserDefaults = .app) { if let at { d.set(at.timeIntervalSince1970, forKey: lastKey) } else { d.removeObject(forKey: lastKey) } }
 }
 
 /// The release pools of languages, kept for a few hours and shared by every page that shows them (a language page, Recently Added, Listen Now), so a page opens at once and a background

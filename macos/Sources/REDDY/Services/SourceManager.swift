@@ -388,7 +388,7 @@ final class SourceManager: @unchecked Sendable {
     // MARK: legacy import (earlier builds kept playlists, passwords included, in preferences)
 
     @discardableResult
-    func importLegacyPreferences(_ defaults: UserDefaults = .standard) async -> [PlaylistSource] {
+    func importLegacyPreferences(_ defaults: UserDefaults = .app) async -> [PlaylistSource] {
         guard let data = defaults.data(forKey: "playlists"),
               let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return [] }
         var imported: [PlaylistSource] = []

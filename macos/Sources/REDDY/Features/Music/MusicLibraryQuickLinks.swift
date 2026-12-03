@@ -1,7 +1,7 @@
 import SwiftUI
 
 // One click from the top of Your library to each way into the music: Favorites, Recently added, Recently played, Most played and Never played.
-// Favorites is the Songs tab and Recently added is the Recently Added section of Music; the other three open their smart collection (built from the plays on this Mac). Downloads has its own button in the tab bar.
+// Favorites is the Songs tab and Recently added is the Songs tab sorted newest first; the other three open their smart collection (built from the plays on this Mac). Downloads has its own button in the tab bar.
 
 enum MusicLibraryQuickLink: String, CaseIterable, Identifiable, Sendable {
     case favorites, recentlyAdded, recentlyPlayed, mostPlayed, neverPlayed
@@ -29,8 +29,6 @@ enum MusicLibraryQuickLink: String, CaseIterable, Identifiable, Sendable {
 
     enum Destination: Equatable, Sendable {
         case songs(sort: MusicLibrarySort)
-        /// The dated "Recently added" view: songs, albums, artists, playlists and local files together.
-        case recentlyAdded
         case collection(MusicCollectionKey)
     }
 
@@ -38,7 +36,7 @@ enum MusicLibraryQuickLink: String, CaseIterable, Identifiable, Sendable {
     var destination: Destination {
         switch self {
         case .favorites: .songs(sort: MusicLibraryTab.songs.defaultSort)
-        case .recentlyAdded: .recentlyAdded
+        case .recentlyAdded: .songs(sort: .recentlyAdded)
         case .recentlyPlayed: .collection(.recentlyPlayed)
         case .mostPlayed: .collection(.mostPlayed)
         case .neverPlayed: .collection(.neverPlayed)
@@ -55,7 +53,7 @@ struct MusicLibraryQuickLinks: View {
     @State private var hovered: MusicLibraryQuickLink?
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        MusicHorizontalScroll {
             HStack(spacing: MusicSpace.xs) {
                 ForEach(Array(MusicLibraryQuickLink.allCases.enumerated()), id: \.element.id) { i, l in
                     if i > 0 { Text(verbatim: "·").foregroundStyle(ColorTokens.textTertiary).accessibilityHidden(true) }

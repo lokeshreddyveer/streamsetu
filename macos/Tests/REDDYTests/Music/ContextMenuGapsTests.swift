@@ -1581,12 +1581,22 @@ struct LibraryDerivedTests {
         #expect(MusicLibraryDerived.artists(followed: [], songs: songs).artists.map(\.name) == ["Zed"])
     }
 
-    @Test func artistsAreFollowedOnesThenTheArtistsOfSongsAndAFollowedArtistIsNeverRepeated() {
+    @Test func artistsAreFollowedOnesThenTheArtistsOfSongsAndAVerifiedEquivalentIsNeverRepeated() {
+        MusicLibraryIdentity.shared.reset(); defer { MusicLibraryIdentity.shared.reset() }
+        // The graph has verified that the followed artist and the imported one are the same person.
+        MusicLibraryIdentity.shared.set(["p:f1": "person:KK", "local:kk-local": "person:KK"])
         let followed = [MusicArtist(id: "f1", providerID: "p", name: "K.K.")]
         let songs = [track("1", album: nil, artists: [("kk-local", "K.K.")], provider: "local"), track("2", album: nil, artists: [("m", "Mani")]), track("3", album: nil, artists: [("m", "Mani"), ("n", "Nia")])]
         let r = MusicLibraryDerived.artists(followed: followed, songs: songs)
         #expect(r.artists.map(\.name) == ["K.K.", "Mani", "Nia"])
         #expect(r.fromSongs.count == 2)
+    }
+
+    @Test func aSharedNameAloneNeverJoinsTwoArtists() {
+        MusicLibraryIdentity.shared.reset(); defer { MusicLibraryIdentity.shared.reset() }
+        let followed = [MusicArtist(id: "f1", providerID: "p", name: "K.K.")]
+        let songs = [track("1", album: nil, artists: [("kk-local", "K.K.")], provider: "local")]
+        #expect(MusicLibraryDerived.artists(followed: followed, songs: songs).artists.count == 2)
     }
 
     @Test func recentlyAddedPutsDatedItemsNewestFirstThenUndatedInTheirStoredOrder() {

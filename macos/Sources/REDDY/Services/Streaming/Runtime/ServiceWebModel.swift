@@ -92,7 +92,7 @@ final class ServiceWebModel: NSObject, ExternalServiceHost, ServiceWebEvents {
     static var isRunningUnderTests: Bool { TestProcess.isRunning }
 
     init(definition: ProviderDefinition, dataStoreProvider: DataStoreProvider = ProductionDataStoreProvider(), dataStore: (() -> WKWebsiteDataStore)? = nil,
-         defaults: UserDefaults = .standard, releaseAfter: Duration = MemoryBudget.standard.hiddenTTL, slowAfter: Duration = .seconds(20),
+         defaults: UserDefaults = .app, releaseAfter: Duration = MemoryBudget.standard.hiddenTTL, slowAfter: Duration = .seconds(20),
          recovery: RecoveryPolicy = .standard, openExternal: ((URL) -> Void)? = nil) {
         self.definition = definition; self.defaults = defaults; self.releaseAfter = releaseAfter; self.slowAfter = slowAfter; self.recovery = recovery
         zoom = PageZoom(defaults: defaults, baseline: definition.zoomDefault, storageKey: definition.zoomDefaultsKey)
@@ -116,7 +116,7 @@ final class ServiceWebModel: NSObject, ExternalServiceHost, ServiceWebEvents {
 
     /// With the first service's definition, adjusted by an address policy and start page (the original initialiser the fixtures use).
     convenience init(policy: ProviderURLPolicy? = nil, homeURL: URL? = nil, dataStore: (() -> WKWebsiteDataStore)? = nil,
-                     releaseAfter: Duration = MemoryBudget.standard.hiddenTTL, slowAfter: Duration = .seconds(20), defaults: UserDefaults = .standard) {
+                     releaseAfter: Duration = MemoryBudget.standard.hiddenTTL, slowAfter: Duration = .seconds(20), defaults: UserDefaults = .app) {
         let base = ProviderCatalog.netflix
         self.init(definition: base.replacing(urlPolicy: policy ?? base.urlPolicy, homeURL: homeURL ?? base.homeURL), dataStore: dataStore,
                   defaults: defaults, releaseAfter: releaseAfter, slowAfter: slowAfter)
@@ -132,7 +132,7 @@ final class ServiceWebModel: NSObject, ExternalServiceHost, ServiceWebEvents {
             return ServiceWebModel(definition: local, dataStore: { .nonPersistent() })
         }
         // A test run never touches a real session: with no test address the service still gets an in-memory store.
-        if environment["STREAMSETU_TESTING"] != nil { return ServiceWebModel(definition: definition, dataStore: { .nonPersistent() }) }
+        if TestIsolation.isIsolated { return ServiceWebModel(definition: definition, dataStore: { .nonPersistent() }) }
         #endif
         return ServiceWebModel(definition: definition)
     }

@@ -7,7 +7,7 @@ enum LegacyDefaults {
     static func migrate(from oldDomain: String, into target: UserDefaults, flag: String = "legacyDefaultsMigrated") -> Int {
         guard !target.bool(forKey: flag) else { return 0 }
         defer { target.set(true, forKey: flag) }
-        guard let old = UserDefaults.standard.persistentDomain(forName: oldDomain) ?? UserDefaults(suiteName: oldDomain)?.persistentDomain(forName: oldDomain) else { return 0 }
+        guard let old = UserDefaults.app.persistentDomain(forName: oldDomain) ?? UserDefaults(suiteName: oldDomain)?.persistentDomain(forName: oldDomain) else { return 0 }
         var copied = 0
         for (k, v) in old where target.object(forKey: k) == nil && !k.hasPrefix("NS") && !k.hasPrefix("Apple") { target.set(v, forKey: k); copied += 1 }
         return copied

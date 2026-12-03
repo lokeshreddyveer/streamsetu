@@ -56,7 +56,7 @@ final class LibraryMaintenanceService: @unchecked Sendable {
     private static let lastOptimizedKey = "maintenance.lastOptimize"
     private static let lastIndexVerifiedKey = "maintenance.lastIndexVerify"
 
-    init(db: DatabaseManager, health: IndexHealthMonitor, defaults: UserDefaults = .standard) {
+    init(db: DatabaseManager, health: IndexHealthMonitor, defaults: UserDefaults = .app) {
         self.db = db; self.health = health; self.defaults = defaults
     }
 

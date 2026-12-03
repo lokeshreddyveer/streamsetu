@@ -92,6 +92,34 @@ enum MusicSnapshotCase: String, CaseIterable, Sendable {
     // Charts, regional titles, autoplay and shuffle.
     case chartVersions = "chart-versions"
     case exploreIndia = "explore-india"
+    // The new Explore screen, one scenario per tab.
+    case exploreDiscover = "explore-discover"
+    case exploreCharts = "explore-charts"
+    case exploreBrowse = "explore-browse"
+    case exploreCompare = "explore-compare"
+    case exploreGenresDir = "explore-genres-dir"
+    case exploreGenreDetail = "explore-genre-detail"
+    case exploreMoodsDir = "explore-moods-dir"
+    case exploreErasDir = "explore-eras-dir"
+    case exploreNewReleases = "explore-new-releases"
+    case exploreCommunity = "explore-community"
+    case exploreIndependent = "explore-independent"
+    case exploreCustomize = "explore-customize"
+    case exploreLanguageDetail = "explore-language-detail"
+    case exploreLanguageDetailOwn = "explore-language-detail-own"
+    case exploreWorldwide = "explore-worldwide"
+    /// The pickers' popovers drawn side by side (a popover does not appear in a page render).
+    case explorePickers = "explore-pickers"
+    /// The tabs at heights that show the whole page (the lower shelves run below an ordinary window).
+    case exploreDiscoverTall = "explore-discover-tall"
+    case exploreBrowseTall = "explore-browse-tall"
+    case exploreWorldwideTall = "explore-worldwide-tall"
+    case exploreCountryPage = "explore-country-page"
+    // The Discover page under the conditions the spec names: right to left, the largest text, the light appearance and another accent.
+    case exploreStressRTL = "explore-stress-rtl"
+    case exploreStressText = "explore-stress-text"
+    case exploreStressLight = "explore-stress-light"
+    case exploreLanguagesPage = "explore-languages-page"
     case queueAutoplay = "queue-autoplay"
     case shuffleMenu = "shuffle-menu"
     case settingsShuffleAutoplay = "settings-shuffle-autoplay"
@@ -130,6 +158,8 @@ extension MusicSnapshotCase {
     static let graphWidths: Set<CGFloat> = [640, 900, 1100, 1400, 1700]
     var sizes: [CGSize] {
         if isGraphScenario && !isPanelOnly { return MusicSnapshotSizes.all.filter { Self.graphWidths.contains($0.width) } }
+        if self == .exploreDiscoverTall || self == .exploreBrowseTall || self == .exploreWorldwideTall || self == .exploreCountryPage || self == .exploreLanguagesPage { return [CGSize(width: 1400, height: 3000)] }
+        if self == .exploreStressRTL || self == .exploreStressText || self == .exploreStressLight { return [CGSize(width: 1100, height: 1500)] }
         if isSettingsOverlay { return MusicSnapshotSizes.settingsOverlay }
         if isStress { return [MusicSnapshotSizes.stress] }
         if isPanelOnly { return [CGSize(width: 300, height: 860), CGSize(width: 380, height: 860)] }
@@ -138,7 +168,7 @@ extension MusicSnapshotCase {
     /// Pages that load from the sample catalogue need longer to settle.
     var settle: TimeInterval {
         if isBarOnly { return 0.3 }
-        let slow: Set<MusicSnapshotCase> = [.lyricsFound, .lyricsMiss, .chartHiddenRows, .chartVersions, .entityScaffold, .nowPlayingPanel, .nowPlayingPanelLyrics, .relatedPanel, .exploreIndia]
+        let slow: Set<MusicSnapshotCase> = [.lyricsFound, .lyricsMiss, .chartHiddenRows, .chartVersions, .entityScaffold, .nowPlayingPanel, .nowPlayingPanelLyrics, .relatedPanel, .exploreIndia, .exploreDiscover, .exploreCharts, .exploreBrowse, .exploreWorldwide, .explorePickers, .exploreDiscoverTall, .exploreBrowseTall, .exploreWorldwideTall, .exploreCountryPage, .exploreLanguagesPage, .exploreStressRTL, .exploreStressText, .exploreStressLight]
         return slow.contains(self) || isGraphScenario ? 2.5 : 0.8
     }
 
@@ -151,7 +181,19 @@ extension MusicSnapshotCase {
         case .stressReduceTransparency: e.reduceTransparency = true; e.theme = .liquidGlass
         case .stressIncreaseContrast: e.increaseContrast = true
         case .stressLongTitles: e.textStep = .large
+        case .exploreStressRTL: e.rightToLeft = true
+        case .exploreStressText: e.textStep = .largest
+        case .exploreStressLight: e.dark = false; e.accentName = "teal"
         default: break
+        }
+        // Any screen can be rendered in another look: MUSIC_SNAPSHOT_STYLE=light,rtl,large,accent:teal
+        for f in (ProcessInfo.processInfo.environment["MUSIC_SNAPSHOT_STYLE"] ?? "").split(separator: ",") {
+            switch f {
+            case "light": e.dark = false
+            case "rtl": e.rightToLeft = true
+            case "large": e.textStep = .largest
+            default: if f.hasPrefix("accent:") { e.accentName = String(f.dropFirst(7)) }
+            }
         }
         return e
     }
@@ -161,7 +203,7 @@ extension MusicSnapshotCase {
         case .searchResults: .search
         case .libraryLiked, .libraryPlaylists, .libraryArtists, .libraryAlbums, .libraryHistory, .libraryEmpty, .localPlaylistPage, .stressLongTitles: .library
         case .settings: .settings
-        case .explore, .genrePage, .exploreIndia, .graphExplore: .explore
+        case .explore, .genrePage, .exploreIndia, .graphExplore, .exploreDiscover, .exploreCharts, .exploreCompare, .exploreGenresDir, .exploreGenreDetail, .exploreMoodsDir, .exploreErasDir, .exploreNewReleases, .exploreCommunity, .exploreIndependent, .exploreCustomize, .exploreLanguageDetail, .exploreLanguageDetailOwn, .exploreBrowse, .exploreWorldwide, .explorePickers, .exploreDiscoverTall, .exploreBrowseTall, .exploreWorldwideTall, .exploreCountryPage, .exploreLanguagesPage, .exploreStressRTL, .exploreStressText, .exploreStressLight: .explore
         case .graphSearch: .search
         case .radio: .radio
         case .roomIdle: .room
@@ -196,10 +238,32 @@ extension MusicSnapshotCase {
         case .lyricsMiss: world.hub.registry.register(MusicSnapshotLyricsSource(found: false)); world.hub.registry.setEnabled(true, id: MusicSnapshotLyricsSource.id, reason: .setup)
         case .lyricsFound, .nowPlayingPanel, .nowPlayingPanelLyrics: world.hub.registry.register(MusicSnapshotLyricsSource(found: true)); world.hub.registry.setEnabled(true, id: MusicSnapshotLyricsSource.id, reason: .setup)
         case .exploreIndia:
-            UserDefaults.standard.set("IN", forKey: MusicDiscoveryRegion.defaultsKey)
+            UserDefaults.app.set("IN", forKey: MusicDiscoveryRegion.defaultsKey)
             let regional = MusicSnapshotCatalogue(data: world.data, id: "discover-itunes-charts", name: "Apple charts", scope: .regional("in"))
             let global = MusicSnapshotCatalogue(data: world.data, id: "discover-audius-trending", name: "Worldwide chart", scope: .global)
             for p in [regional, global] { hub.registry.register(p); hub.registry.setEnabled(true, id: p.info.id, reason: .setup) }
+        case .exploreDiscover: world.exploreModel = MusicSnapshotExplore.model(world, tab: .discover)
+        case .exploreCharts: world.exploreModel = MusicSnapshotExplore.model(world, tab: .charts)
+        case .exploreLanguageDetail: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.language("telugu")); world.exploreModel = m
+        case .exploreLanguageDetailOwn: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.language("hindi")); world.exploreModel = m
+        case .exploreGenresDir: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.genres); world.exploreModel = m
+        case .exploreGenreDetail: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.genres); m.push(.genre("g:pop")); world.exploreModel = m
+        case .exploreMoodsDir: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.moods); world.exploreModel = m
+        case .exploreErasDir: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.eras); world.exploreModel = m
+        case .exploreNewReleases: let m = MusicSnapshotExplore.model(world, tab: .discover); m.push(.newReleases); world.exploreModel = m
+        case .exploreCommunity: let m = MusicSnapshotExplore.model(world, tab: .discover); m.push(.collectionDirectory(.community, "overview")); world.exploreModel = m
+        case .exploreIndependent: let m = MusicSnapshotExplore.model(world, tab: .discover); m.push(.collectionDirectory(.trending, "overview")); world.exploreModel = m
+        case .exploreCustomize: let m = MusicSnapshotExplore.model(world, tab: .discover); world.exploreModel = m
+        case .exploreCompare: let m = MusicSnapshotExplore.model(world, tab: .charts, region: "us"); world.exploreModel = m
+        case .exploreBrowse: world.exploreModel = MusicSnapshotExplore.model(world, tab: .browse)
+        case .exploreWorldwide: world.exploreModel = MusicSnapshotExplore.model(world, tab: .worldwide)
+        case .exploreDiscoverTall: world.exploreModel = MusicSnapshotExplore.model(world, tab: .discover)
+        case .exploreBrowseTall: world.exploreModel = MusicSnapshotExplore.model(world, tab: .browse)
+        case .exploreWorldwideTall: world.exploreModel = MusicSnapshotExplore.model(world, tab: .worldwide)
+        case .exploreStressRTL, .exploreStressText, .exploreStressLight: world.exploreModel = MusicSnapshotExplore.model(world, tab: .discover)
+        case .exploreCountryPage: let m = MusicSnapshotExplore.model(world, tab: .worldwide); m.push(.country("in")); world.exploreModel = m
+        case .exploreLanguagesPage: let m = MusicSnapshotExplore.model(world, tab: .browse); m.push(.languages); world.exploreModel = m
+        case .explorePickers: world.exploreModel = MusicSnapshotExplore.model(world, tab: .charts, languages: ["telugu"])
         case .queueAutoplay:
             #if DEBUG
             hub.player.installSnapshotState(queue: Array(world.data.tracks.prefix(8)), startAt: 2, playing: true, position: 83, duration: 215,
@@ -247,6 +311,14 @@ extension MusicSnapshotCase {
                     .padding(MusicSpace.lg).frame(maxWidth: 360, maxHeight: .infinity, alignment: .topLeading)
             case .settings: MusicSettingsPage(hub: hub)
             case .explore, .exploreIndia: MusicExploreView(hub: hub)
+            case .explorePickers:
+                if let m = world.exploreModel {
+                    ScrollView(.horizontal) { HStack(alignment: .top, spacing: 24) { ExploreRegionPicker(model: m) {}; ExploreLanguagePicker(model: m) {}; ExploreGenrePicker(model: m) {}; ExploreFiltersPopover(model: m) }.padding(24) }
+                }
+            case .exploreCompare: ExploreScreen(hub: hub, model: world.exploreModel ?? MusicSnapshotExplore.model(world, tab: .charts, region: "us"))
+            case .exploreGenresDir, .exploreGenreDetail, .exploreMoodsDir, .exploreErasDir, .exploreNewReleases, .exploreCommunity, .exploreIndependent, .exploreLanguageDetail, .exploreLanguageDetailOwn: ExploreScreen(hub: hub, model: world.exploreModel ?? MusicSnapshotExplore.model(world, tab: .browse))
+            case .exploreCustomize: if let m = world.exploreModel { ExploreCustomizePopover(model: m).padding(24) }
+            case .exploreDiscover, .exploreCharts, .exploreBrowse, .exploreWorldwide, .exploreDiscoverTall, .exploreBrowseTall, .exploreWorldwideTall, .exploreCountryPage, .exploreLanguagesPage, .exploreStressRTL, .exploreStressText, .exploreStressLight: ExploreScreen(hub: hub, model: world.exploreModel ?? MusicSnapshotExplore.model(world, tab: .discover))
             case .radio: MusicRadioView(hub: hub)
             case .devices: MusicDevicesPage(hub: hub)
             case .downloads: MusicDownloadsPage(hub: hub)

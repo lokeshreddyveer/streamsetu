@@ -29,12 +29,12 @@ struct FirstRunSetupHost: View {
     }
 
     private func offerIfDue() async {
-        guard !UserDefaults.standard.bool(forKey: Self.doneKey), state.loaded, !state.needsOnboarding else { return }
+        guard !UserDefaults.app.bool(forKey: Self.doneKey), state.loaded, !state.needsOnboarding else { return }
         // After the opening has gone (it takes the whole window) and What's New, if it follows an update, has been dismissed: one screen at a time, never a sheet over another.
         let opening = OpeningCoordinator.shared
         for _ in 0..<600 where opening.isVisible || opening.showsWhatsNew { try? await Task.sleep(nanoseconds: 100_000_000) }
         try? await Task.sleep(nanoseconds: 600_000_000)
-        guard !Task.isCancelled, !blocked(), !opening.showsWhatsNew, !UserDefaults.standard.bool(forKey: Self.doneKey) else { return }
+        guard !Task.isCancelled, !blocked(), !opening.showsWhatsNew, !UserDefaults.app.bool(forKey: Self.doneKey) else { return }
         show = true
     }
 }
@@ -311,7 +311,7 @@ struct FirstRunSetupSheet: View {
     }
 
     private func finish(save: Bool) {
-        UserDefaults.standard.set(true, forKey: FirstRunSetupHost.doneKey)
+        UserDefaults.app.set(true, forKey: FirstRunSetupHost.doneKey)
         if save {
             PodcastPreferences.setRegion(region)
             PodcastPreferences.setGenres(PodcastGenre.allCases.filter(genres.contains))

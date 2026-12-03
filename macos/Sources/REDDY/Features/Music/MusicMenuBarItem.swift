@@ -112,7 +112,7 @@ struct MusicMenuBarPopoverView: View {
                 HStack(spacing: MusicSpace.sm) {
                     MusicBarArtwork(thumbs: t.thumbnails, size: 72, artworkClass: .mini, corner: MusicCorner.card, track: t)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: t.title).font(Typography.bodyMedium).foregroundStyle(ColorTokens.textPrimary).lineLimit(2)
+                        Text(verbatim: t.shownTitle).font(Typography.bodyMedium).foregroundStyle(ColorTokens.textPrimary).lineLimit(2)
                         Text(verbatim: t.displayArtistLine).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
                         if let a = t.album?.title, !a.isEmpty { Text(verbatim: a).font(Typography.caption).foregroundStyle(ColorTokens.textTertiary).lineLimit(1) }
                     }

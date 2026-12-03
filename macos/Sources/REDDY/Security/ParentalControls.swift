@@ -58,7 +58,7 @@ final class ParentalControls {
     static let maxAttempts = 5
     static let lockoutSeconds: TimeInterval = 60
 
-    init(catalog: SQLiteCatalogRepository, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
+    init(catalog: SQLiteCatalogRepository, defaults: UserDefaults = .app, now: @escaping () -> Date = Date.init) {
         self.catalog = catalog; self.defaults = defaults; self.now = now
         lockedCategoryIDs = (try? catalog.lockedCategoryIDs()) ?? []
         applyRestriction()

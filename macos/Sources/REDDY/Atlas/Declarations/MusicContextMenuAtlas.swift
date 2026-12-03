@@ -275,7 +275,7 @@ enum AtlasMusicContextMenu {
         c("control.music.queueMoveNext", "Move to play next", "Moves this queued song to play right after the current one, without dragging."),
         c("control.music.setupGenreLike", "Like this genre", "Marks the genre as one you like."),
         c("control.music.setupGenreLove", "Love this genre", "Marks the genre as one you love; it leans stronger than like."),
-        c("control.music.setupGenreNo", "Not for me", "Marks the genre as not for you; its songs are left out of Recently Added, Radio and autoplay."),
+        c("control.music.setupGenreNo", "Not for me", "Marks the genre as not for you; its songs are left out of Latest Releases, Radio and autoplay."),
         c("control.music.setupSonic", "Sound analysis in setup", "Turns on sound analysis of your own files from the setup window."),
         c("control.music.setupFolder", "Choose a music folder in setup", "Adds a music folder from the setup window without leaving it."),
         c("control.music.settingsRedoSetup", "Redo setup", "Opens the first-run setup again to change your languages, genres and artists."),

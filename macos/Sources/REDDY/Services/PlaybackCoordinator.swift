@@ -96,6 +96,13 @@ final class PlaybackCoordinator {
     var loadCount: Int { generation }
     /// The expanded player dialog. Shares this session; it is only another view of it.
     var isExpanded = false
+    /// Whether a movie or an episode shows in its own native window instead of the pop-up dialog (macOS; the container turns it on). Live TV, files and everything else keep the dialog.
+    var presentsVideoInWindow = false
+    /// True while the session is a library movie or episode that should be showing in the native player window. Full screen, the bottom bar and a replaced session all make it false,
+    /// which is how the window knows to step aside without anything being stopped.
+    var wantsPlayerWindow: Bool {
+        presentsVideoInWindow && isExpanded && !isFullscreen && fullscreenPhase == .windowed && current != nil && (currentMovie != nil || currentEpisode != nil)
+    }
 
     var isActive: Bool { state.isActive || current != nil && state != .idle }
     var isLive: Bool { current?.isLive ?? false }
@@ -356,12 +363,15 @@ final class PlaybackCoordinator {
         currentMovie = movie
         let shouldResume = resume ?? settings.resumeAutomatically
         begin { try self.resolver.resolve(movie: movie, resume: shouldResume) }
+        presentInWindowIfAsked()
     }
 
     /// A video from Files, Photos, a folder or a WebDAV server. It plays like a movie that belongs to no playlist, and its position is remembered.
     /// With subtitle files beside it, the player that can show them (MPV) is used.
     func play(file url: URL, title: String, headers: [String: String] = [:], subtitles: [URL] = [], resume: Bool? = nil, privately: Bool = false) {
+        let hadWindow = wantsPlayerWindow
         reset(for: .movie)
+        if hadWindow { isExpanded = false }          // a file is not a library movie: it keeps its own presentation
         isPrivate = privately
         currentMovie = nil
         let id = LocalMedia.itemID(url.isFileURL ? url.lastPathComponent + "|" + url.path : url.absoluteString)
@@ -385,7 +395,10 @@ final class PlaybackCoordinator {
         }
     }
 
-    func play(episode: Episode, series: Series, resume: Bool? = nil, privately: Bool = false) {
+    func play(episode: Episode, series: Series, resume: Bool? = nil, privately: Bool = false) { play(episode: episode, series: series, resume: resume, privately: privately, opensWindow: true) }
+
+    /// `opensWindow` is false for the next episode that follows on by itself: it keeps whatever presentation the person has (window, bar) instead of pulling the window back up.
+    private func play(episode: Episode, series: Series, resume: Bool?, privately: Bool, opensWindow: Bool) {
         reset(for: .episode)
         isPrivate = privately
         currentEpisode = (episode, series)
@@ -393,6 +406,12 @@ final class PlaybackCoordinator {
         upNextSeries = series
         let shouldResume = resume ?? settings.resumeAutomatically
         begin { try self.resolver.resolve(episode: episode, series: series, resume: shouldResume) }
+        if opensWindow { presentInWindowIfAsked() }
+    }
+
+    /// Pressing Play on a movie or an episode opens the native player window (once: a second press while it is up just finds it already open).
+    private func presentInWindowIfAsked() {
+        if presentsVideoInWindow, current != nil, !isFullscreen { isExpanded = true }
     }
 
     func pause() { if state == .playing || state == .buffering { engine.pause() } }
@@ -600,7 +619,7 @@ final class PlaybackCoordinator {
 
     func playNextEpisode() {
         guard let e = upNext, let s = upNextSeries else { return }
-        play(episode: e, series: s, privately: isPrivate)
+        play(episode: e, series: s, resume: nil, privately: isPrivate, opensWindow: false)
     }
 
     private func applyVolume() { engine.setVolume(effectiveVolume * (volumeBoost && engine.capabilities.volumeBoost ? 1.3 : 1)) }
@@ -713,6 +732,7 @@ final class PlaybackCoordinator {
     // MARK: starting
 
     private func reset(for kind: ContentKind) {
+        if kind == .channel, wantsPlayerWindow { isExpanded = false }      // Live TV never shows in the movie window; it keeps the presentation it always had
         fallbackCopies = []
         startOverOffer = nil
         stopRecording()

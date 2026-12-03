@@ -19,7 +19,7 @@ final class MusicRefreshScheduler {
     private var running = false
     private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     /// Starts the loop (once). The first look is after a short wait, so the launch is not competing with it.
     func start(hub: MusicHub, firstLook: TimeInterval = 90) {

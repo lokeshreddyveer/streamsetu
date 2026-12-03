@@ -51,7 +51,7 @@ import QuartzCore
     }
 
     @Test func reduceMotionSettingKeepsTheSwiftUIWrapperStill() throws {
-        UserDefaults.standard.set(true, forKey: DefaultsKey.reduceMotion); defer { UserDefaults.standard.removeObject(forKey: DefaultsKey.reduceMotion) }
+        UserDefaults.app.set(true, forKey: DefaultsKey.reduceMotion); defer { UserDefaults.app.removeObject(forKey: DefaultsKey.reduceMotion) }
         let host = NSHostingView(rootView: KenBurnsArtwork(url: nil).frame(width: 320, height: 180))
         let win = Self.window(host, size: CGSize(width: 320, height: 180))
         Self.pump(0.3)
@@ -67,7 +67,7 @@ import QuartzCore
 
     @Test func noPerFrameSwiftUIWork() async throws {
         await HeavyTestSlot.shared.acquire(); defer { Task { await HeavyTestSlot.shared.release() } }      // one heavy test at a time (see HeavyTestSlot)
-        UserDefaults.standard.removeObject(forKey: DefaultsKey.reduceMotion)
+        UserDefaults.app.removeObject(forKey: DefaultsKey.reduceMotion)
         let host = CountingHost(rootView: KenBurnsArtwork(url: nil).frame(width: 640, height: 360))
         let win = Self.window(host)
         Self.pump(0.5)

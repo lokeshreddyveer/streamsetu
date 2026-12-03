@@ -39,7 +39,7 @@ final class MusicFillRuntime {
         await contexts.clear()
         mirror = [:]; contextRevision += 1
         asked = []; sessionCount = 0
-        UserDefaults.standard.removeObject(forKey: "music.fill.rosterVersion")      // the saved marker of the removed built-in list
+        UserDefaults.app.removeObject(forKey: "music.fill.rosterVersion")      // the saved marker of the removed built-in list
     }
 
     /// The completeness pass for what a screen shows: people and films first, a bounded few per screen and per session, through the same enrichment the pages use.

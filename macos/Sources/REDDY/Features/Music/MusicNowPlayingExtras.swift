@@ -29,7 +29,7 @@ struct MusicNowPlayingContext: View {
                 MusicArtwork(track: e.track, size: 32, corner: 6)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("Up next").font(Typography.micro).foregroundStyle(ColorTokens.textTertiary)
-                    Text(verbatim: e.track.title).font(Typography.captionMedium).foregroundStyle(ColorTokens.textPrimary).lineLimit(1)
+                    Text(verbatim: e.track.shownTitle).font(Typography.captionMedium).foregroundStyle(ColorTokens.textPrimary).lineLimit(1)
                     Text(verbatim: e.track.displayArtistLine).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -39,7 +39,7 @@ struct MusicNowPlayingContext: View {
             .background(ColorTokens.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: MusicCorner.control, style: .continuous))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Localized.string("Up next: %@. Open the queue", e.track.title))
+        .accessibilityLabel(Localized.string("Up next: %@. Open the queue", e.track.shownTitle))
         .musicTooltip("Open the queue").atlas("control.music.nowPlayingUpNext")
     }
 }

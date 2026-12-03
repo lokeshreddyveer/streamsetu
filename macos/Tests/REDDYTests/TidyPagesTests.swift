@@ -322,7 +322,7 @@ import AppKit
         #expect(s.hidden(.spotify) == ["div.install-banner"])
         #expect(await EnhancementRig.eval(web, "getComputedStyle(document.getElementById('a')).display") as? String == "none")
         #expect(await EnhancementRig.eval(web, "getComputedStyle(document.getElementById('b')).display") as? String == "block")
-        let stored = String(describing: UserDefaults.standard.dictionaryRepresentation().keys)
+        let stored = String(describing: UserDefaults.app.dictionaryRepresentation().keys)
         #expect(!stored.contains("Install"))
         await ElementPicker.undo("div.install-banner", in: web, definition: d, store: s)
         #expect(s.hidden(.spotify).isEmpty)

@@ -50,7 +50,7 @@ enum MusicDiscoveryRegion {
     }
 
     /// The saved country, or worldwide when none was ever chosen.
-    static func current(defaults: UserDefaults = .standard, locale: Locale = .current) -> String {
+    static func current(defaults: UserDefaults = .app, locale: Locale = .current) -> String {
         if let c = defaults.string(forKey: defaultsKey), c.isEmpty || supported.contains(where: { $0.code == c }) { return c }
         return worldwide
     }

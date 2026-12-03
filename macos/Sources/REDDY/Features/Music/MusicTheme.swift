@@ -17,7 +17,7 @@ extension EnvironmentValues {
 enum MusicAdaptiveSettings {
     /// The switch for "Adapt colours to artwork". Off until the person turns it on.
     static let defaultsKey = "music.adaptiveAccent"
-    static var isOn: Bool { UserDefaults.standard.bool(forKey: defaultsKey) }
+    static var isOn: Bool { UserDefaults.app.bool(forKey: defaultsKey) }
 }
 
 /// Cover colours cached by address: 500 entries, then cleared. Washes keep the last 8.

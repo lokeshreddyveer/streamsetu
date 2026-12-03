@@ -43,6 +43,7 @@ struct MusicPersonPage: View {
                 let _ = { playback.sourceName = header.names.display }()
                 MusicPersonHeaderView(hub: hub, model: model, header: header, playback: playback, catalog: catalog, personal: state.personal)
                 MusicPersonDidYouMean(hub: hub, candidates: model.candidates)
+                libraryLine(header.names.display)
                 pillsAndContent(header)
             } else {
                 MusicLoadingView().frame(height: 240).accessibilityLabel(MusicPersonWording.loadingPerson)
@@ -71,6 +72,13 @@ struct MusicPersonPage: View {
         }
         .task(id: listeningKey) { await refreshListening() }
         .atlasScreen("screen.music.person")
+    }
+
+    /// "In Your Library" for the provider artist this page resolved to; nothing for an actor or a director.
+    @ViewBuilder private func libraryLine(_ name: String) -> some View {
+        if musicalView, let p = playback.providerArtist {
+            MusicArtistLibrarySection(hub: hub, artist: MusicArtist(id: p.id, providerID: p.providerID, name: name), sourceName: name)
+        }
     }
 
     /// Ragas, concerts and more-from-the-artist belong to a musician; an actor or a director never gets a namesake singer's.

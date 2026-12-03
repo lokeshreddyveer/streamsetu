@@ -131,8 +131,7 @@ struct MusicStatsView: View {
     private func header(_ r: MusicStatsReport) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if r.firstAt != nil {
-                Picker("Range", selection: $range) { ForEach(MusicStatsRange.allCases) { Text($0.title.loc).tag($0) } }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize().atlas("control.music.statisticsRange")
+                ExploreSegmented(items: Array(MusicStatsRange.allCases), selection: range, title: { Localized.string($0.title) }, select: { range = $0 }).atlas("control.music.statisticsRange")
             }
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(MusicStatsFormat.duration(r.totalSecs)).font(.system(size: 40, weight: .bold, design: .rounded)).monospacedDigit()
@@ -265,7 +264,7 @@ struct MusicStatsView: View {
                         Text("\(i + 1)").font(Typography.caption).foregroundStyle(ColorTokens.textTertiary).frame(width: 18, alignment: .trailing)
                         MusicArtwork(track: s.track, size: 28, corner: 5)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(s.track.title).font(Typography.row).lineLimit(1)
+                            Text(s.track.shownTitle).font(Typography.row).lineLimit(1)
                             Text(s.track.displayArtistLine).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
                         }
                         Spacer(minLength: 6)
@@ -279,7 +278,7 @@ struct MusicStatsView: View {
 
     private func topAlbums(_ r: MusicStatsReport) -> some View {
         panel("Top albums") {
-            ScrollView(.horizontal, showsIndicators: false) {
+            MusicHorizontalScroll {
                 HStack(spacing: 12) {
                     ForEach(r.topAlbums) { a in
                         VStack(alignment: .leading, spacing: 4) {

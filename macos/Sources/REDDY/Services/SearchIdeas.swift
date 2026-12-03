@@ -26,7 +26,7 @@ enum SearchIdeas {
     /// or Korean library is never shown another region's example. `languages` (English names, most common first) may be passed by a caller that knows the library.
     static var examples: [SearchIdea] { examples(languages: LibraryLanguageHint.read()) }
 
-    static func examples(languages: [String], audioSetting: String? = UserDefaults.standard.string(forKey: "settings.alang"), locale: Locale = .current) -> [SearchIdea] {
+    static func examples(languages: [String], audioSetting: String? = UserDefaults.app.string(forKey: "settings.alang"), locale: Locale = .current) -> [SearchIdea] {
         let first = exampleLanguage(languages: languages, audioSetting: audioSetting, locale: locale)
         let second = languages.dropFirst().first(where: { $0.lowercased() != first.lowercased() }) ?? first
         let lang = first.lowercased(), lang2 = second.lowercased()

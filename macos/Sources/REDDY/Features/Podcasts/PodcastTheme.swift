@@ -70,27 +70,26 @@ struct PodcastSegmented<T: Hashable>: View {
     @Environment(\.reddyAccent) private var accent
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 18) {
             ForEach(options, id: \.self) { o in
                 let on = o == selection
                 Button { selection = o } label: {
-                    Text(title(o)).font(Typography.bodyMedium).padding(.horizontal, 14).padding(.vertical, 6)
-                        .foregroundStyle(on ? accent : ColorTokens.textSecondary)
-                        .background(on ? accent.opacity(0.14) : Color.clear, in: Capsule())
-                        .contentShape(Capsule())
+                    Text(title(o)).font(on ? Typography.bodyMedium.weight(.semibold) : Typography.bodyMedium).padding(.vertical, 6)
+                        .foregroundStyle(on ? ColorTokens.textPrimary : ColorTokens.textSecondary)
+                        .overlay(alignment: .bottom) { Rectangle().fill(on ? accent : Color.clear).frame(height: 2) }
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 .atlas("control.podcasts.nowPlaying")
             }
         }
-        .padding(3).background(ColorTokens.elevated, in: Capsule()).overlay(Capsule().strokeBorder(ColorTokens.line))
     }
 }
 
 extension View {
     /// The capsule field of the top bar's search box: a hairline, the accent ring while focused.
     func podcastFieldStyle(focused: Bool, accent: Color) -> some View {
-        self.background(ColorTokens.elevated.opacity(0.6), in: Capsule())
-            .overlay(Capsule().strokeBorder(focused ? AnyShapeStyle(accent.opacity(0.7)) : AnyShapeStyle(ColorTokens.lineStrong), lineWidth: focused ? 1.5 : 0.75))
+        self.background(ColorTokens.elevated.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay { if focused { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(accent.opacity(0.7), lineWidth: 1.5) } }
     }
 }

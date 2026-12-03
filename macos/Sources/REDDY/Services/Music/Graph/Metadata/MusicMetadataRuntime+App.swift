@@ -39,7 +39,7 @@ extension MusicEntityRuntime {
         let flags = MusicEnrichmentFlags.shared
         Self.keepFlagsCurrent(hub: hub)
         flags.setOffline(!MusicNetwork.watch.isOnline)
-        let governor = MusicRequestGovernor()
+        let governor = MusicRequestGovernor.shared
         // The page the person is on (album, film, song enrichment) queues ahead of person completeness on a shared lane such as MusicBrainz's.
         let transport = MusicGovernedTransport(governor: governor, background: true, priority: .foreground)
         let completenessTransport = MusicGovernedTransport(governor: governor, background: true, priority: .background)

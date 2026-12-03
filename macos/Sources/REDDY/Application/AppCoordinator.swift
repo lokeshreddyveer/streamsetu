@@ -60,7 +60,7 @@ final class AppCoordinator {
             let s = AppState(container: c)
             state = s
             afterOpening { c.artworkMatcher.start() }          // artwork is matched in the background, on Wi-Fi, with a TMDB key (own or built in)
-            c.parental.onChange = { [weak self, weak s, weak c] in s?.reloadFolders(); s?.catalogVersion += 1; self?.services.enforcePodcastsRule(); self?.services.enforceMusicRule(); if c?.parental.kidsMode == true { self?.hosts.safetyStop(.kidsProfile) } }
+            c.parental.onChange = { [weak self, weak s, weak c] in s?.reloadFolders(); s?.catalogVersion += 1; self?.services.enforceMusicRule(); if c?.parental.kidsMode == true { self?.hosts.safetyStop(.kidsProfile) } }
             cleanLegacyFiles()
             let migrated = await c.sources.importLegacyPreferences()
             await s.start()

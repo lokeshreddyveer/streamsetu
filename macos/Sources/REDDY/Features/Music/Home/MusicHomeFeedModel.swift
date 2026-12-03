@@ -58,7 +58,7 @@ final class MusicHomeFeedModel {
     @ObservationIgnored private var graphAvoid: (seed: UInt64, songs: Set<MusicEntityID>)?
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     // MARK: cache
 
@@ -446,8 +446,8 @@ final class MusicHomeFeedModel {
 
     private nonisolated static let becauseKey = "music.home.becauseRecent"
     /// The songs "Because you played" named in the last few visits.
-    nonisolated static func recentBecause(_ d: UserDefaults = .standard) -> Set<MusicEntityID> { Set((d.stringArray(forKey: becauseKey) ?? []).compactMap(MusicEntityID.init(rawValue:))) }
-    nonisolated static func noteBecause(_ id: MusicEntityID, _ d: UserDefaults = .standard) {
+    nonisolated static func recentBecause(_ d: UserDefaults = .app) -> Set<MusicEntityID> { Set((d.stringArray(forKey: becauseKey) ?? []).compactMap(MusicEntityID.init(rawValue:))) }
+    nonisolated static func noteBecause(_ id: MusicEntityID, _ d: UserDefaults = .app) {
         var list = (d.stringArray(forKey: becauseKey) ?? []).filter { $0 != id.rawValue }
         list.insert(id.rawValue, at: 0)
         d.set(Array(list.prefix(3)), forKey: becauseKey)

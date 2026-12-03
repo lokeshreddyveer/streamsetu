@@ -50,7 +50,7 @@ struct EpisodeCard: View {
         }
         .frame(width: Self.width, height: Self.stillHeight)
         .overlay(alignment: .topLeading) {
-            if isNext { Text("UP NEXT").font(.system(size: 10, weight: .bold)).tracking(0.5).foregroundStyle(.white).padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(accent)).padding(8) }
+            if isNext { Text("UP NEXT").font(.system(size: 10, weight: .bold)).tracking(0.5).foregroundStyle(ColorTokens.onAccent(accent)).padding(.horizontal, 7).padding(.vertical, 3).background(Capsule().fill(accent)).padding(8) }
         }
         .overlay(alignment: .topTrailing) {
             if progress?.completed == true { Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).foregroundStyle(.white, ColorTokens.success).shadow(radius: 3).padding(8) }

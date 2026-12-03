@@ -18,12 +18,6 @@ import Testing
         }
     }
 
-    @Test func recentlyAddedIsDrivenBySetupAndSourcesNotByRecommendationScores() throws {
-        let text = try read("Features/Music/MusicRecentlyAddedPage.swift")
-        for b in ["HomeTaste", "HomeEngine", "MusicHomeSignalLoader", "MusicAffinity", "MusicRecommender", "library.history"] { #expect(!text.contains(b), "Recently Added must not use \(b)") }
-        #expect(text.contains("MusicTastePreferences") && text.contains("MusicTasteBias"), "it is the setup choices that drive it")
-    }
-
     @Test func listenNowHasNoChartsAndNoSetupPicks() {
         let names = Mirror(reflecting: HomeSignals()).children.compactMap(\.label)
         #expect(!names.contains("charts") && !names.contains("languageCharts"), "Listen Now takes no chart data")

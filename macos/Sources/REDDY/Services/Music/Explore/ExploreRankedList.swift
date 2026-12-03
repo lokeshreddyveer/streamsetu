@@ -26,6 +26,8 @@ struct ExploreRankedList<Item: Hashable & Sendable>: Sendable {
     private(set) var hiddenByFilters: Int
     /// When the source's list was read: a list shown from a stored copy says so.
     var asOf: Date
+    /// How entries moved since a comparable earlier reading of this chart, by `ExploreItemKey`; empty when there is no such reading.
+    var movements: [String: ExploreChartMovement] = [:]
 
     init(providerID: String, title: String, scope: ExploreListScope, items: [Item], asOf: Date = Date()) {
         self.providerID = providerID; self.title = title; self.scope = scope; self.asOf = asOf
@@ -42,6 +44,17 @@ struct ExploreRankedList<Item: Hashable & Sendable>: Sendable {
         let kept = rows.filter { keep($0.item) }
         copy.hiddenByFilters += rows.count - kept.count
         copy.rows = kept
+        return copy
+    }
+
+    /// The same rows in another order (each keeps its own rank). The sort is stable: rows that compare equal stay in the source's order.
+    func sorted(by areInOrder: (Item, Item) -> Bool) -> ExploreRankedList {
+        var copy = self
+        copy.rows = rows.enumerated().sorted { a, b in
+            if areInOrder(a.element.item, b.element.item) { return true }
+            if areInOrder(b.element.item, a.element.item) { return false }
+            return a.offset < b.offset
+        }.map(\.element)
         return copy
     }
 

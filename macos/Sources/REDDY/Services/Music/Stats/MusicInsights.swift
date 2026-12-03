@@ -166,9 +166,9 @@ final class MusicPrivateListening {
 /// Reset recommendations: a date before which plays no longer shape what is suggested. History, stats and likes are not touched.
 enum MusicTasteReset {
     private static let key = "music.taste.resetAt"
-    static var cutoff: Date? { UserDefaults.standard.object(forKey: key) as? Date }
-    static func mark(_ date: Date = Date()) { UserDefaults.standard.set(date, forKey: key) }
-    static func undo() { UserDefaults.standard.removeObject(forKey: key) }
+    static var cutoff: Date? { UserDefaults.app.object(forKey: key) as? Date }
+    static func mark(_ date: Date = Date()) { UserDefaults.app.set(date, forKey: key) }
+    static func undo() { UserDefaults.app.removeObject(forKey: key) }
 
     static func visible(_ history: [PlayRecord], cutoff: Date? = MusicTasteReset.cutoff) -> [PlayRecord] {
         guard let cutoff else { return history }
@@ -176,7 +176,7 @@ enum MusicTasteReset {
     }
 }
 
-/// What the person said they like. Languages, genres and artists shape Recently Added, Radio and autoplay; songs in a genre marked "not for me" are left out of them.
+/// What the person said they like. Languages, genres and artists shape Radio and autoplay; songs in a genre marked "not for me" are left out of them.
 struct MusicTastePrefs: Codable, Equatable, Sendable {
     var languages: Set<String> = []
     var genres: Set<String> = []
@@ -224,7 +224,7 @@ final class MusicTastePreferences {
     private(set) var prefs: MusicTastePrefs
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         if let d = defaults.data(forKey: Self.key), let p = try? JSONDecoder().decode(MusicTastePrefs.self, from: d) { prefs = p } else { prefs = MusicTastePrefs() }
     }
@@ -233,4 +233,5 @@ final class MusicTastePreferences {
         change(&prefs)
         if prefs.isEmpty { defaults.removeObject(forKey: Self.key) } else if let d = try? JSONEncoder().encode(prefs) { defaults.set(d, forKey: Self.key) }
     }
+
 }

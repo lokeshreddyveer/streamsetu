@@ -37,6 +37,8 @@ struct MusicSearchEntitySection: View {
     let query: String
     /// The names the sources' results already hold, folded: a graph row with one of these names would be the same thing twice.
     var providerNames: Set<String> = []
+    /// When set, only these shelves are drawn (the Films tab) and there is no best-match card.
+    var only: Set<MusicSearchEntityFilter>? = nil
     @State private var model = MusicSearchEntityModel()
 
     var body: some View {
@@ -52,8 +54,8 @@ struct MusicSearchEntitySection: View {
     private func isNew(_ row: MusicSearchEntityRow) -> Bool { !providerNames.contains(MusicText.normalize(row.title)) }
 
     @ViewBuilder private func content(_ r: MusicSearchEntityResult) -> some View {
-        let best = r.best.flatMap { isNew($0) ? $0 : nil }
-        let groups = r.groups.filter { [.people, .films].contains($0.filter) }.map { (filter: $0.filter, rows: $0.rows.filter(isNew)) }.filter { !$0.rows.isEmpty }
+        let best = only == nil ? r.best.flatMap { isNew($0) ? $0 : nil } : nil
+        let groups = r.groups.filter { (only ?? [.people, .films]).contains($0.filter) }.map { (filter: $0.filter, rows: $0.rows.filter(isNew)) }.filter { !$0.rows.isEmpty }
         if best != nil || !groups.isEmpty {
             VStack(alignment: .leading, spacing: MusicSpace.lg) {
                 if let best { bestMatch(best, works: r.works) }

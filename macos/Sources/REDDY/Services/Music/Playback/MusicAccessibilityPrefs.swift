@@ -14,7 +14,7 @@ enum MusicAccessibilityPrefs {
     static let limitKey = "music.a11y.volumeLimit"
     static let noVisualizerKey = "music.visualizer.disabled"
 
-    static func bool(_ key: String, _ d: UserDefaults = .standard) -> Bool { d.bool(forKey: key) }
+    static func bool(_ key: String, _ d: UserDefaults = .app) -> Bool { d.bool(forKey: key) }
 
     static var simplifiedPlayer: Bool { bool(simplifiedKey) }
     /// Large controls: the person's switch, or a listening mode that wants them (Road trip).
@@ -24,7 +24,7 @@ enum MusicAccessibilityPrefs {
     static func strongOverlays(systemIncreasedContrast: Bool) -> Bool { bool(overlayKey) || systemIncreasedContrast }
 
     /// The loudest the volume slider may go, 0.3...1. 1 when no limit is set.
-    static func volumeCeiling(_ d: UserDefaults = .standard) -> Float {
+    static func volumeCeiling(_ d: UserDefaults = .app) -> Float {
         guard d.bool(forKey: limitOnKey) else { return 1 }
         let v = d.double(forKey: limitKey)
         return Float(min(1, max(0.3, v == 0 ? 0.8 : v)))

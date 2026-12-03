@@ -137,7 +137,7 @@ struct MusicTheatreView: View {
                 }
                 .buttonStyle(.plain).musicRoomLocked(hub.room.controlsLocked).accessibilityLabel(player.isPlaying ? "Pause" : "Play").atlas("control.music.theatreMusictheatreviewstageButton")
                 VStack(spacing: 3) {
-                    Text(verbatim: t.title).font(Typography.display).lineLimit(2).multilineTextAlignment(.center)
+                    Text(verbatim: t.shownTitle).font(Typography.display).lineLimit(2).multilineTextAlignment(.center)
                     MusicTrackArtistLine(track: t, hub: hub, font: Typography.heading, rest: .white.opacity(0.7), hover: .white)
                 }
             }
@@ -194,11 +194,11 @@ struct MusicTheatreView: View {
             MusicArtwork(track: t, size: 44, corner: 6)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Up next").font(Typography.micro).foregroundStyle(.white.opacity(0.6))
-                Text(verbatim: t.title).font(Typography.captionMedium).lineLimit(1)
+                Text(verbatim: t.shownTitle).font(Typography.captionMedium).lineLimit(1)
             }
         }
         .padding(10).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 10, style: .continuous)).frame(maxWidth: 260)
-        .accessibilityElement(children: .combine).accessibilityLabel("Up next: \(t.title)")
+        .accessibilityElement(children: .combine).accessibilityLabel("Up next: \(t.shownTitle)")
     }
 
     // MARK: behaviour

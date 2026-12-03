@@ -67,7 +67,7 @@ struct MusicLyricsToolbar: View {
     var body: some View {
         let control = MusicLyricsToolbarLogic.translationControl(hasSourceTranslation: lyrics.hasTranslation, deviceAvailable: translation.isAvailable,
                                                                 state: translation.translation, languageName: languageName)
-        ScrollView(.horizontal) {
+        MusicHorizontalScroll {
         HStack(spacing: 12) {
             if lyrics.isSynced { offsetControl }
             if lyrics.hasRomanization || lyrics.isSynced {

@@ -254,7 +254,7 @@ final class SpotifyImportJob {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let budgetKey = "music.import.budget"
 
-    init(registry: MusicRegistry, library: MusicLibrary, directory: URL, defaults: UserDefaults = .standard, http: MusicHTTP = MusicHTTP(),
+    init(registry: MusicRegistry, library: MusicLibrary, directory: URL, defaults: UserDefaults = .app, http: MusicHTTP = MusicHTTP(),
          searcher: Searcher? = nil, reader: Reader? = nil, sleeper: (@Sendable (TimeInterval) async -> Void)? = nil) {
         self.registry = registry; self.library = library
         self.cache = ImportMatchCache(directory: directory)

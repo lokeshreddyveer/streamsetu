@@ -92,6 +92,8 @@ final class AppContainer {
     private(set) var autoBackup: AutoBackupService!
     #if os(macOS)
     private(set) var fullscreen: FullscreenController!
+    /// The native window a movie or an episode plays in (macOS). It only shows and hides; the session stays here.
+    private(set) var playerWindow: PlayerWindowController!
     #endif
     private(set) var nowPlaying: NowPlayingService!
 
@@ -210,6 +212,10 @@ final class AppContainer {
         fullscreen = FullscreenController(playback: playback, makeWindow: { [unowned self] in
             PlayerFullscreenWindow(title: self.playback.title.isEmpty ? "StreamSetu" : self.playback.title, content: FullscreenPlayerRoot(container: self))
         })
+        playerWindow = PlayerWindowController(playback: playback, store: PlayerWindowFrameStore(defaults: .app), makeWindow: { [unowned self] in
+            MoviePlayerNSWindow(content: MoviePlayerWindowRoot(container: self))
+        })
+        playback.presentsVideoInWindow = true
         #endif
         nowPlaying = NowPlayingService(playback: playback, artwork: artwork)
         nowPlaying.isLocked = { [appLock] in appLock.isLocked }
@@ -311,7 +317,7 @@ final class AppContainer {
         _ = metadata.purgeExpired(); hub.purgeExpired()
         let restrictedNow = (try? purge.restrictedFolderIDs()) ?? []
         knownHidden = Set((try? db.read { try $0.query("SELECT item_id FROM hidden_items WHERE kind='category'") { $0.string(0) } }) ?? [])
-        if ProcessInfo.processInfo.environment["STREAMSETU_TESTING"] == nil {
+        if !TestIsolation.isIsolated {
             let identity = IdentityStore(db: db), database = db
             Task.detached(priority: .background) {
                 metadata.purgeStored(inFolders: restrictedNow); hub.purge(inFolders: restrictedNow)          // anything saved about a title that is locked or hidden now

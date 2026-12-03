@@ -169,7 +169,7 @@ struct MusicFilmInfoView: View {
             MusicInlineLink(title: Localized.string("View film"), label: Localized.string("Open the page of %1$@", info.title)) { openFilmPage(info) }
                 .atlas("control.music.filmViewFilm")
             if !info.cast.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
+                MusicHorizontalScroll {
                     HStack(alignment: .top, spacing: MusicSpace.sm) {
                         ForEach(info.cast.prefix(6)) { p in
                             Button { open(p, info) } label: {

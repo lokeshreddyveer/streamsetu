@@ -194,6 +194,41 @@ final class PodcastService: @unchecked Sendable {
     }
 }
 
+/// One episode found by a search: enough to show it and to open its show. It is not a playable episode of a feed (opening the show loads that).
+struct PodcastEpisodeHit: Identifiable, Equatable, Sendable {
+    var id: String
+    var title: String
+    var show: PodcastSubscription
+    var published: Date?
+    var durationMs: Int64?
+}
+
+extension PodcastService {
+    /// Episodes matching the words, from Apple's public podcast directory.
+    func searchEpisodes(_ term: String, limit: Int = 25) async throws -> [PodcastEpisodeHit] {
+        var c = URLComponents(string: "https://itunes.apple.com/search")!
+        c.queryItems = [URLQueryItem(name: "media", value: "podcast"), URLQueryItem(name: "entity", value: "podcastEpisode"), URLQueryItem(name: "limit", value: String(limit)), URLQueryItem(name: "term", value: term)]
+        return Self.parseEpisodeSearch(try await data(c.url!))
+    }
+
+    static func parseEpisodeSearch(_ data: Data) -> [PodcastEpisodeHit] {
+        struct Reply: Decodable {
+            struct R: Decodable {
+                let trackId: Int?; let trackName: String?; let collectionName: String?; let artistName: String?; let feedUrl: String?
+                let artworkUrl600: String?; let releaseDate: String?; let trackTimeMillis: Int64?; let wrapperType: String?; let kind: String?
+            }
+            let results: [R]
+        }
+        guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return [] }
+        let iso = ISO8601DateFormatter()
+        return reply.results.compactMap { r in
+            guard let name = r.trackName, let id = r.trackId, let show = r.collectionName, let f = r.feedUrl.flatMap(URL.init(string:)) else { return nil }
+            let sub = PodcastSubscription(feedURL: f, title: show, author: r.artistName ?? "", artwork: r.artworkUrl600.flatMap(URL.init(string:)))
+            return PodcastEpisodeHit(id: String(id), title: name, show: sub, published: r.releaseDate.flatMap { iso.date(from: $0) }, durationMs: r.trackTimeMillis)
+        }
+    }
+}
+
 enum PodcastError: Error, LocalizedError {
     case notAFeed
     var errorDescription: String? { "That address is not a podcast feed." }

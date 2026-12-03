@@ -5,10 +5,10 @@ import Observation
 enum FolderViewMode: String, Sendable {
     case folders, grid
     static func key(_ kind: ContentKind, profile: String) -> String { "folderView.\(kind.rawValue).\(profile)" }
-    static func load(_ kind: ContentKind, profile: String, defaults: UserDefaults = .standard) -> FolderViewMode {
+    static func load(_ kind: ContentKind, profile: String, defaults: UserDefaults = .app) -> FolderViewMode {
         defaults.string(forKey: key(kind, profile: profile)).flatMap(FolderViewMode.init(rawValue:)) ?? .folders
     }
-    static func save(_ mode: FolderViewMode, _ kind: ContentKind, profile: String, defaults: UserDefaults = .standard) { defaults.set(mode.rawValue, forKey: key(kind, profile: profile)) }
+    static func save(_ mode: FolderViewMode, _ kind: ContentKind, profile: String, defaults: UserDefaults = .app) { defaults.set(mode.rawValue, forKey: key(kind, profile: profile)) }
 }
 
 /// A clean display name for a provider folder: the provider's prefix codes and separators are noise on a row title. The original name is never changed or stored differently.

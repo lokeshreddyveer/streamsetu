@@ -56,7 +56,7 @@ final class DiagnosticsUploader: @unchecked Sendable {
     static let underTests: Bool = {
         let env = ProcessInfo.processInfo.environment
         return env["XCTestConfigurationFilePath"] != nil || env["XCTestBundlePath"] != nil || env["SWIFT_TESTING_ENABLED"] != nil
-            || env["STREAMSETU_TESTING"] != nil
+            || TestIsolation.isIsolated
             || Bundle.allBundles.contains { $0.bundlePath.hasSuffix(".xctest") }
             || ["test-runner", "xctest", "swiftpm-testing-helper"].contains { (CommandLine.arguments.first ?? "").contains($0) }
     }()
@@ -76,7 +76,7 @@ final class DiagnosticsUploader: @unchecked Sendable {
     private let usesRealServer: Bool
     private let available: Bool
 
-    init(defaults: UserDefaults = .standard, session: URLSession? = nil, available: Bool = DiagnosticsUploader.availableInThisBuild) {
+    init(defaults: UserDefaults = .app, session: URLSession? = nil, available: Bool = DiagnosticsUploader.availableInThisBuild) {
         self.defaults = defaults
         self.available = available
         self.usesRealServer = session == nil

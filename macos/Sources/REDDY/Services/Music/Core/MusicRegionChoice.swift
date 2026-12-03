@@ -10,7 +10,7 @@ import Observation
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let locale: Locale
 
-    init(defaults: UserDefaults = .standard, locale: Locale = .current) {
+    init(defaults: UserDefaults = .app, locale: Locale = .current) {
         self.defaults = defaults; self.locale = locale
         region = MusicDiscoveryRegion.current(defaults: defaults, locale: locale)
     }

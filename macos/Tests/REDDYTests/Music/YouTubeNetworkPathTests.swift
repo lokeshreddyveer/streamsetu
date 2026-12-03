@@ -19,6 +19,7 @@ struct YouTubeNetworkPathTests {
         var modes: [IPFamily: Mode]
         private(set) var asked: [IPFamily] = []
         private(set) var cancelledWhileHanging = 0
+        var cancelled: Int { lock.withLock { cancelledWhileHanging } }
         init(v4: Mode, v6: Mode) { modes = [.v4: v4, .v6: v6] }
         func set(_ f: IPFamily, _ m: Mode) { lock.withLock { modes[f] = m } }
         var count: Int { lock.withLock { asked.count } }
@@ -69,7 +70,11 @@ struct YouTubeNetworkPathTests {
         let a = await p.run { try await rig.call() }
         #expect(a.family == .v6 && p.preferred == .v6)
         #expect(Date().timeIntervalSince(started) < 40)          // the hang is 60 s; a lookup that waited for it would be over that. The margin is wide because the full suite runs thousands of tests at once
-        #expect(rig.cancelledWhileHanging == 1)          // and the hanging request was let go, not left running
+        // and the hanging request was let go, not left running. The cancelled request notices that on its own task, a moment after the lookup has returned, so the count is waited for
+        // (until it is seen, bounded by the 60 s the hang itself would last) instead of read at the instant the lookup returns: under a loaded test run that instant can come first.
+        let deadline = Date().addingTimeInterval(30)
+        while rig.cancelled == 0, Date() < deadline { try? await Task.sleep(nanoseconds: 5_000_000) }
+        #expect(rig.cancelled == 1)
     }
 
     @Test func aFamilyThatFailsAtOnceHandsOver() async {

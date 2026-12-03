@@ -55,7 +55,7 @@ struct MusicLyricsEditorView: View {
     private var header: some View {
         HStack(spacing: 14) {
             Text(verbatim: model.draft.improving ? "Improve lyrics" : "Sync lyrics").font(Typography.heading)
-            Text(verbatim: "\(model.track.title) - \(model.track.displayArtistLine)").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
+            Text(verbatim: "\(model.track.shownTitle) - \(model.track.displayArtistLine)").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
             Spacer()
             Picker("Step", selection: $model.step) {
                 ForEach(MusicLyricsEditorModel.Step.allCases, id: \.self) { s in Text(verbatim: "\(s.rawValue) \(s.title)").tag(s) }

@@ -35,11 +35,11 @@ final class MusicRecommenderRuntime: @unchecked Sendable {
             guard let id = try? await graph.index.lookup(providerUID: uid, kind: .recording) else { return nil }
             return id
         })
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         let historyMirror = MusicHistoryMirrorBox()
         let floor = defaults.object(forKey: Self.floorKey) as? Date
         let store = MusicAffinityStore(floor: floor, saveFloor: { date in
-            if let date { UserDefaults.standard.set(date, forKey: MusicRecommenderRuntime.floorKey) } else { UserDefaults.standard.removeObject(forKey: MusicRecommenderRuntime.floorKey) }
+            if let date { UserDefaults.app.set(date, forKey: MusicRecommenderRuntime.floorKey) } else { UserDefaults.app.removeObject(forKey: MusicRecommenderRuntime.floorKey) }
         }, source: {
             // Held back while the app is locked or a Kids profile is on: no history is read then.
             // The main actor only hands over the array (shared, not copied); the rows are converted off the main thread and only the new ones each time.

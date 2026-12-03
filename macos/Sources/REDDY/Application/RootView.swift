@@ -131,7 +131,6 @@ struct MainShell: View {
                     HStack(spacing: 0) {
                         // The native sidebar and screens belong to StreamSetu; while a service shows, the destination state (not a flag of its own) removes them.
                         if services.showsTabs { sidebar }
-                        else if services.active == .podcasts, services.podcastsAllowed { PodcastsSidebar(hub: podcasts) }
                         ZStack {
                             mainContent
                             // Results replace the content while searching. The screen underneath stays alive, so clearing the
@@ -197,6 +196,7 @@ struct MainShell: View {
             PodcastGlobalSearch.install(service: container.podcasts, allowed: { services.podcastsAllowed })
             MusicAssistantRegistry.handler = MusicAssistantBridge(hub: music, showMusic: { services.selectMusic() })
             podcasts.attach(container: container, ownership: hosts.ownership)
+            services.onShowPodcastsInMusic = { music.openPodcasts() }          // Podcasts is a page of Music: every old way in lands there
             music.attach(ownership: hosts.ownership, allowed: services.musicAllowed)
             // The native video player is one participant of the audio coordinator (Podcasts and every service register themselves). It claims before it starts
             // (`PlaybackCoordinator.claimAudio`); another source taking the audio pauses it, or stops it for Podcasts as before.
@@ -234,6 +234,14 @@ struct MainShell: View {
             if router.isSearching { search.term = router.searchQuery; search.schedule() }
         }
         .onChange(of: playback.isFullscreen) { _, on in container.fullscreen.request(on) }
+        #if DEBUG
+        .onAppear { ExploreTestDriver.container = container }
+        .task { await ExploreTestDriver.run(hub: music) }          // the Debug driver belongs to the app shell, so it keeps answering on every screen
+        #endif
+        #if os(macOS)
+        .onChange(of: playback.wantsPlayerWindow, initial: true) { _, _ in container.playerWindow.sync() }
+        .onChange(of: playback.title) { _, _ in container.playerWindow.sync() }
+        #endif
         .task(id: playback.currentChannel?.id) { await loadProgram(playback) }
         .task { while !Task.isCancelled { try? await Task.sleep(nanoseconds: 60_000_000_000); await loadProgram(playback) } }
         .onAppear {
@@ -269,8 +277,6 @@ struct MainShell: View {
                 ContentRouter()
                     .id(state.activeSourceID)       // a playlist switch rebuilds the screen: nothing carries over
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if services.active == .podcasts, services.podcastsAllowed {
-                PodcastsMainView().frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
             } else if services.active == .music, services.musicAllowed {
                 MusicMainView().frame(maxWidth: .infinity, maxHeight: .infinity).transition(.opacity)
             } else if let id = services.activeService {
@@ -476,7 +482,7 @@ struct MainShell: View {
             ReddyDialog(title: "Now Playing", width: 900, onClose: { podcasts.player.panelOpen = false }) { PodcastNowPlayingPanel(hub: podcasts) }
                 .zIndex(8).transition(.opacity.combined(with: .scale(scale: 0.98)))
         }
-        if PlayerSurfaceModel.showsExpanded(container.playback.primarySurface) { scrim { container.playback.isExpanded = false }; expandedPlayer.zIndex(8) }
+        if PlayerSurfaceModel.showsExpanded(container.playback.primarySurface), !container.playback.wantsPlayerWindow { scrim { container.playback.isExpanded = false }; expandedPlayer.zIndex(8) }
     }
 
     /// While the playlist menu is open, a click anywhere beside the sidebar and below the top bar closes it; the menu itself is left alone.
@@ -600,7 +606,6 @@ struct MainShell: View {
             onToggleAccount: { router.playlistMenuOpen = false; router.accountMenuOpen.toggle() },
             onSelectService: { servicesNav.select($0) },
             onSelectStreamSetu: { services.returnToStreamSetu() },
-            onSelectPodcasts: { if services.selectPodcasts() { router.closeMenus() } },
             onSelectMusic: { if services.selectMusic() { router.closeMenus() } })
     }
 
@@ -780,7 +785,7 @@ private struct ServiceGuards: View {
             .onChange(of: router.isSearching) { _, searching in if searching, services.activeService != nil { ServiceGuardActions.searchStarted(services: services) } }
             // Music and Podcasts are not "services", so every way in (top bar, ⌘7, ⌘8, a link, Setu) is caught here: nothing of the native screens stays open over them.
             .onChange(of: services.active) { _, now in
-                if now == .music || now == .podcasts { router.closeDetail(); router.modal = nil; router.closeMenus() }
+                if now == .music { router.closeDetail(); router.modal = nil; router.closeMenus() }
             }
             .onChange(of: services.activeService) { _, now in
                 // no pause on a switch: a service keeps playing in the background and stops only when something else starts. Only the native video player yields.

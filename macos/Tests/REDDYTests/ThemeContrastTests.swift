@@ -99,9 +99,11 @@ import SwiftUI
     }
 
     @Test func onAccentPicksTheStrongerLabel() {
-        #expect(ColorTokens.onAccent(Color(hex: 0xFFCC66)) == Color(hex: 0x0B0D12))
-        #expect(ColorTokens.onAccent(Color(hex: 0x2AB9CB)) == Color(hex: 0x0B0D12))
-        #expect(ColorTokens.onAccent(Color(hex: 0x6366F1)) == .white)
+        // the ink is now near-black 030407 (the old 0B0D12 left Indigo at 4.47:1 with either label); Indigo itself reads better in dark ink (4.6) than white (4.47)
+        #expect(ColorTokens.onAccent(Color(hex: 0xFFCC66)) == Color(hex: 0x030407))
+        #expect(ColorTokens.onAccent(Color(hex: 0x2AB9CB)) == Color(hex: 0x030407))
+        #expect(ColorTokens.onAccent(Color(hex: 0x6366F1)) == Color(hex: 0x030407))
+        #expect(ColorTokens.onAccent(Color(hex: 0x3B3F9E)) == .white)
     }
 }
 

@@ -23,13 +23,13 @@ final class MusicLanguageModel {
 
     func reload(hub: MusicHub) async {
         // Try again asks the sources again: the kept release pool of this language is let go first.
-        if let id = hub.registry.activeMetadata?.info.id { await MusicFreshPoolStore.shared.forget(MusicLanguageHub.poolKey(providerID: id, language: language, sourcesOn: hub.registry.enabledIDs)) }
+        if let id = hub.registry.searchableMetadata?.info.id { await MusicFreshPoolStore.shared.forget(MusicLanguageHub.poolKey(providerID: id, language: language, sourcesOn: hub.registry.enabledIDs)) }
         data = MusicLanguageHubData(); loading = true
         await run(hub: hub)
     }
 
     private func run(hub: MusicHub) async {
-        let source = MusicLanguageHub.forApp(provider: hub.registry.activeMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch, sourcesOn: hub.registry.enabledIDs)
+        let source = MusicLanguageHub.forApp(provider: hub.registry.searchableMetadata, lastFM: MusicLastFMTags(), tmdb: MusicFilmTMDBGate.shared.fetch, sourcesOn: hub.registry.enabledIDs)
         let me = self
         await source.load(language) { part in await MainActor.run { me.data.apply(part) } }
         guard !Task.isCancelled else { return }
@@ -194,7 +194,8 @@ struct MusicLanguagePage: View {
         let open = expanded.contains(key)
         VStack(alignment: .leading, spacing: MusicSpace.xs) {
             MusicSectionTitle(title: title)
-            MusicChartSongs(hub: hub, tracks: open ? list : Array(list.prefix(MusicLanguageLayout.songPreview)), chartID: "language:" + l.rawValue + ":" + key)
+            MusicChartSongs(hub: hub, tracks: open ? list : Array(list.prefix(MusicAvailabilityPolicy.candidatePool(forVisible: MusicLanguageLayout.songPreview))), chartID: "language:" + l.rawValue + ":" + key,
+                            capacity: open ? nil : MusicLanguageLayout.songPreview, continuousNumbers: true)
             if !open, list.count > MusicLanguageLayout.songPreview {
                 Button(Localized.string("Show all %@ songs", "\(list.count)")) { expanded.insert(key) }
                     .buttonStyle(.plain).musicText(.caption).foregroundStyle(ColorTokens.textSecondary).frame(minHeight: MusicTokens.hitTarget).hoverHighlight().atlas("control.music.languageShowAllSongs")
@@ -242,7 +243,7 @@ struct MusicLanguagePage: View {
         if !others.isEmpty {
             VStack(alignment: .leading, spacing: MusicSpace.xs) {
                 MusicSectionTitle(title: Localized.string("More languages"))
-                ScrollView(.horizontal, showsIndicators: false) {
+                MusicHorizontalScroll {
                     HStack(spacing: MusicSpace.xs) {
                         ForEach(others, id: \.self) { o in
                             Button { hub.open(.genre(MusicBrowseGenre(id: MusicLanguageLayout.routeID(o), name: o.displayName))) } label: { Text(verbatim: o.displayName).musicText(.caption) }

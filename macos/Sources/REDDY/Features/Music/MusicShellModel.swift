@@ -71,7 +71,7 @@ final class MusicContextPanelState {
     private(set) var memory: MusicContextPanelMemory
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         memory = MusicContextPanelMemory.decode(defaults.data(forKey: MusicShellKeys.contextPanels))
     }
@@ -216,7 +216,7 @@ extension EnvironmentValues {
 enum MusicGraphKeys {
     static let pages = "music.graph.pages"
     /// The connected song, album and artist pages are ON unless the person switched them off. An unset key means on; `bool(forKey:)` alone reads it as off.
-    static var pagesOn: Bool { (UserDefaults.standard.object(forKey: pages) as? Bool) ?? true }
+    static var pagesOn: Bool { (UserDefaults.app.object(forKey: pages) as? Bool) ?? true }
 }
 
 /// The `music.shell.*` UserDefaults keys. Each one is listed in `MusicDefaultsKeys`.
@@ -240,7 +240,7 @@ enum MusicShellKeys {
 /// Reads and writes the saved destination, sidebar choice, scroll positions and search words. Device-local; the search words are activity and go with
 /// `MusicHub.wipeAll`.
 struct MusicShellStore {
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     static let scrollLimit = 24
 
     /// The section the person was on. Settings is a sheet, so it is never the place to come back to.
@@ -306,7 +306,7 @@ extension MusicSection {
     /// The six places in the main list; everything else sits in the quiet "More" group. Nothing is removed.
     var group: MusicSectionGroup {
         switch self {
-        case .home, .explore, .recentlyAdded, .search, .library, .radio: .primary
+        case .home, .explore, .podcasts, .search, .library, .radio: .primary
         case .downloads, .devices, .room, .settings: .more
         }
     }
@@ -319,7 +319,7 @@ extension MusicSection {
         switch self {
         case .home: "listen-now"
         case .explore: "explore"
-        case .recentlyAdded: "recently-added"
+        case .podcasts: "podcasts"
         case .search: "search"
         case .library: "library"
         case .radio: "radio"
@@ -333,8 +333,19 @@ extension MusicSection {
     /// A section from its link word (also the raw name, so `home` works).
     static func from(linkName name: String) -> MusicSection? {
         let n = name.lowercased()
-        return allCases.first { $0.linkName == n || $0.rawValue == n } ?? (n == "listen" || n == "listennow" ? .home : nil)
+        return allCases.first { $0.linkName == n || $0.rawValue == n } ?? (n == "listen" || n == "listennow" ? .home : legacy(n))
     }
+
+    /// A place that no longer exists, as a saved link, a saved session or a voice command still names it. Recently Added (later Latest Releases) is gone: new releases are in Explore.
+    static func legacy(_ name: String) -> MusicSection? {
+        switch name.lowercased().replacingOccurrences(of: "-", with: "").replacingOccurrences(of: "_", with: "") {
+        case "recentlyadded", "latestreleases", "newreleases": .explore
+        default: nil
+        }
+    }
+
+    /// A saved place: the section it names, or where a retired one now lives.
+    static func restoring(_ raw: String) -> MusicSection? { MusicSection(rawValue: raw) ?? legacy(raw) }
 }
 
 // MARK: - Player bar visibility
@@ -370,7 +381,7 @@ final class MusicBarVisibilityModel {
     private(set) var state: MusicBarHideState
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         state = MusicBarHideState(hidden: defaults.bool(forKey: MusicShellKeys.barHidden))
     }

@@ -60,7 +60,7 @@ enum AtlasSpotlight {
     }
 
     /// Drops everything this app put in the index (kids profile on, or the entries stopped qualifying).
-    static func removeAll(defaults: UserDefaults = .standard) async {
+    static func removeAll(defaults: UserDefaults = .app) async {
         try? await CSSearchableIndex.default().deleteSearchableItems(withDomainIdentifiers: [domain])
         defaults.removeObject(forKey: hashKey)
     }
@@ -68,7 +68,7 @@ enum AtlasSpotlight {
     /// Plain Spotlight items (the Mac, which has no App Intents in the downloaded build). iPhone and iPad index the same entries as App Entities instead (see AtlasEntryEntity).
     /// Returns how many were indexed; 0 when nothing changed since last time.
     @discardableResult
-    static func reindexPlainItemsIfNeeded(_ entries: [AtlasEntry], suppressed: Bool, defaults: UserDefaults = .standard) async -> Int {
+    static func reindexPlainItemsIfNeeded(_ entries: [AtlasEntry], suppressed: Bool, defaults: UserDefaults = .app) async -> Int {
         guard !suppressed else { await removeAll(defaults: defaults); return 0 }
         let fp = fingerprint(entries)
         guard defaults.string(forKey: hashKey) != fp else { return 0 }

@@ -203,8 +203,8 @@ private func track(_ id: String, _ title: String = "", artist: String = "Artist"
     }
 
     @Test func scopeSwitchOnlyWhenThereIsAnotherPlaceToLook() {
-        #expect(MusicSearchScope.available(localFilesOn: false) == [.everything])
-        #expect(MusicSearchScope.available(localFilesOn: true).count == 3)
+        #expect(MusicSearchScope.available(localFilesOn: false) == [.everything, .music, .library, .podcasts])
+        #expect(MusicSearchScope.available(localFilesOn: true).count == 5)
         #expect(MusicSearchScope.local.nothingFound(for: "q").contains("Local files"))
         #expect(MusicSearchScope.library.nothingFound(for: "q").contains("Your library"))
     }

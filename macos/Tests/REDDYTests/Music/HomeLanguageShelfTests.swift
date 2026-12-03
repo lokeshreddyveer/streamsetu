@@ -29,7 +29,8 @@ struct HomeLanguageShelfTests {
             let feed = HomeEngine.compose(persona(language: lang), ctx: HomePersona.ctx(seed: 3))
             let shelf = feed.sections.first { $0.kind == .languageMix }
             #expect(shelf?.id == "languageMix-" + lang.rawValue, "\(lang.englishName)")
-            #expect(shelf?.title == "More " + lang.displayName, "\(lang.englishName)")   // named in the app's language, for every language
+            // Named in the app's language, for every language: the expected title is built with the same localized wording, so another test that briefly switches the app language cannot make this one disagree with itself.
+            #expect(shelf?.title == Localized.string("More %@", lang.displayName), "\(lang.englishName)")
             #expect((shelf?.items.count ?? 0) >= 5, "\(lang.englishName)")
             #expect(feed.sections.filter { $0.kind == .languageMix }.count == 1, "only the one language the person plays")
         }

@@ -10,6 +10,7 @@ struct MusicPlaylistPage: View {
     /// Set for a chart or other ranked list: its rows are resolved to verified playable copies (see `MusicChartResolver`).
     @State private var chart: MusicChartSession?
     @State private var mode = MusicPlaylistViewMode.load()
+    @State private var playPress = 0
     @State private var working = false
     @Environment(\.musicLayoutClass) private var layoutClass
 
@@ -119,13 +120,28 @@ struct MusicPlaylistPage: View {
     }
 
     @ViewBuilder private var playButtons: some View {
-        Button { run { all in hub.play(all, at: 0, sourceName: playlist.name, sourceID: playlist.uid) } } label: { Label("Play", systemImage: "play.fill") }
+        Button { play(shuffle: false) } label: { Label("Play", systemImage: "play.fill") }
             .musicButton(.hero, size: .large).disabled(!loaded || current.isEmpty).accessibilityLabel("Play all").atlas("control.music.albumArtistAndPlaylistPagesPlayAll")
-        Button { run { all in hub.playShuffled(all, sourceName: playlist.name, sourceID: playlist.uid) } } label: { Label("Shuffle", systemImage: "shuffle") }
+        Button { play(shuffle: true) } label: { Label("Shuffle", systemImage: "shuffle") }
             .musicButton(.secondary, size: .large).disabled(!loaded || current.isEmpty).accessibilityLabel("Shuffle all").atlas("control.music.albumArtistAndPlaylistPagesShuffleAll")
     }
 
     // MARK: actions
+
+    /// Play or Shuffle: starts from the first page and lets the other pages follow while it plays. A newer press (or another playlist's) makes this one stop adding songs.
+    private func play(shuffle: Bool) {
+        playPress += 1
+        let press = playPress
+        Task { @MainActor in
+            let ok = await MusicPlaylistProgressivePlay.run(
+                list: tracks, failed: { hub.player.failedUIDs },
+                start: { list in if shuffle { hub.playShuffled(list, sourceName: playlist.name, sourceID: playlist.uid) } else { hub.play(list, at: 0, sourceName: playlist.name, sourceID: playlist.uid) } },
+                extend: { list in hub.player.extendContext(list, shuffled: shuffle) },
+                stillPlaying: { uids in hub.player.queue.contains { uids.contains($0.uid) } },
+                superseded: { press != playPress })
+            if !ok { MusicDebugLog.log("playlist", "play skipped: nothing playable in \(playlist.uid)") }
+        }
+    }
 
     /// Runs an action on the WHOLE list: the remaining pages are loaded first, and songs known not to play are left out.
     private func run(_ action: @escaping @MainActor ([MusicTrack]) -> Void) {

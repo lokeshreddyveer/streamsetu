@@ -13,7 +13,7 @@ struct OpeningTheme: Equatable {
     var secondary: Color
 
     /// The saved theme and accent. `defaults` is injectable for tests.
-    static func read(_ d: UserDefaults = .standard) -> OpeningTheme {
+    static func read(_ d: UserDefaults = .app) -> OpeningTheme {
         var theme = AppTheme(rawValue: d.string(forKey: "settings.theme") ?? "") ?? .cinematic
         // The first start of the current design resets the theme to the default (AppSettings does the same), so a stale stored value is not shown.
         if !d.bool(forKey: "settings.design2") { theme = .cinematic }

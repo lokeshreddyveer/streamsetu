@@ -15,9 +15,9 @@ enum MusicSeekPrefs {
         let v = d.integer(forKey: key)
         return intervalChoices.contains(v) ? v : defaultInterval
     }
-    static func backSeconds(_ d: UserDefaults = .standard) -> Double { Double(interval(backKey, d)) }
-    static func forwardSeconds(_ d: UserDefaults = .standard) -> Double { Double(interval(forwardKey, d)) }
-    static func resumeMinutes(_ d: UserDefaults = .standard) -> Int {
+    static func backSeconds(_ d: UserDefaults = .app) -> Double { Double(interval(backKey, d)) }
+    static func forwardSeconds(_ d: UserDefaults = .app) -> Double { Double(interval(forwardKey, d)) }
+    static func resumeMinutes(_ d: UserDefaults = .app) -> Int {
         guard d.object(forKey: resumeKey) != nil else { return defaultResumeMinutes }
         let v = d.integer(forKey: resumeKey)
         return resumeChoices.contains(v) ? v : defaultResumeMinutes

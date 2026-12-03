@@ -64,10 +64,12 @@ struct ExploreFetchersTests {
         #expect(ExploreSpotifyCharts.playlistID(region: "us", overrides: [:]) != nil && ExploreSpotifyCharts.playlistID(region: "", overrides: [:]) != nil)
         #expect(ExploreSpotifyCharts.playlistID(region: "ZZ", overrides: [:]) == nil, "nothing is guessed from another country")
         let id = "37i9dQZEVXbabcdefghi01"
-        #expect(ExploreSpotifyCharts.playlistID(region: "fr", overrides: ["fr": id]) == id, "the file adds a country")
+        // a country the table has no list for (found from the table, not named here)
+        let free = MusicDiscoveryRegion.supported.map(\.code).first { ExploreSpotifyCharts.seeds[$0] == nil } ?? "zz"
+        #expect(ExploreSpotifyCharts.playlistID(region: free, overrides: [free: id]) == id, "the file adds a country")
         #expect(ExploreSpotifyCharts.playlistID(region: "us", overrides: ["us": id]) == id, "the file replaces an entry")
-        #expect(ExploreSpotifyCharts.playlistID(region: "fr", overrides: ["fr": "bad id"]) == nil, "a malformed id is ignored")
-        #expect(ExploreSpotifyCharts.countries(overrides: ["fr": id]).contains("fr") && !ExploreSpotifyCharts.countries(overrides: [:]).contains(""))
+        #expect(ExploreSpotifyCharts.playlistID(region: free, overrides: [free: "bad id"]) == nil, "a malformed id is ignored")
+        #expect(ExploreSpotifyCharts.countries(overrides: [free: id]).contains(free) && !ExploreSpotifyCharts.countries(overrides: [:]).contains(""))
     }
 
     @Test func theCapabilityTableReadsTheCountriesFromTheData() {

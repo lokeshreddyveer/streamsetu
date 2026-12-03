@@ -110,8 +110,9 @@ private typealias T = GraphTestSupport
         let n = try await index.backfill(drafts, chunkSize: 300)
         let took = ContinuousClock.now - t0
         #expect(n == 10_000)
-        let mainBlocked = Perf.mainTimes()
-        #expect(mainBlocked["dbWrite"] == nil && mainBlocked["dbRead"] == nil, "no database call ran on the main thread: \(mainBlocked)")
+        // only this store's own database: another test's database call on the main thread at the same moment is not this store's (the counters are shared by every test in the run)
+        let mainBlocked = Perf.mainTimes(under: dir.path)
+        #expect(mainBlocked.isEmpty, "no database call ran on the main thread: \(mainBlocked)")
         let counts = try await s.counts()
         #expect(counts.entities == 10_000)
         #expect(try await s.withReader { try $0.scalarInt("SELECT count(*) FROM entity WHERE pinned = 1") } == 10_000)

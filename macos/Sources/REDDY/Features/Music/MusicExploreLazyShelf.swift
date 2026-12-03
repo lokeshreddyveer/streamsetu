@@ -142,18 +142,18 @@ enum MusicExploreRegistry {
         }
     }
 
-    /// The worldwide top albums or artists of one genre (Explore's catalogue shelves; a ranking, so it carries the chart info popover).
-    static func genreTop(_ genreID: Int, kind: DeezerDiscoveryProvider.GenreChartKind) -> MusicExploreShelfDefinition {
-        MusicExploreShelfDefinition(id: "genre-\(kind.rawValue)-\(genreID)") { hub in
+    /// The worldwide top albums of one genre (Explore's catalogue shelves; a ranking, so it carries the chart info popover).
+    static func genreTop(_ genreID: Int) -> MusicExploreShelfDefinition {
+        MusicExploreShelfDefinition(id: "genre-albums-\(genreID)") { hub in
             let sources = await hub.registry.discovery
             guard let dz = sources.first(where: { $0.id == DeezerDiscoveryProvider.id }) as? DeezerDiscoveryProvider else { return nil }
-            let key = MusicFetch.key(DeezerDiscoveryProvider.id, "genreChart", kind.rawValue, String(genreID), Localized.activeCode)
+            let key = MusicFetch.key(DeezerDiscoveryProvider.id, "genreChart", "albums", String(genreID), Localized.activeCode)
             let answer = try? await MusicStreamResolver.withDeadline(7) {
                 try await MusicFetch.shared.value(key, policy: MusicFetch.Kind.browse, keep: { !$0.items.isEmpty }) { () async throws -> MusicCachedSection in
-                    let r = try await dz.genreChart(genreID, kind: kind)
+                    let r = try await dz.genreAlbums(genreID)
                     let genre = Localized.string(r.name)
-                    let title = kind == .albums ? Localized.string("Top %@ albums", genre) : Localized.string("Top %@ artists", genre)
-                    return MusicCachedSection(MusicBrowseSection(id: "genre-\(kind.rawValue)-\(genreID)", title: title, items: r.items, scope: .global))
+                    let title = Localized.string("Top %@ albums", genre)
+                    return MusicCachedSection(MusicBrowseSection(id: "genre-albums-\(genreID)", title: title, items: r.items, scope: .global))
                 }
             }
             guard let answer else { return nil }
@@ -173,9 +173,9 @@ enum MusicExploreRegistry {
     /// Languages with no per-language list from a source: they get a spotlight made of public playlists named for the language.
     static let playlistSpotlightLanguages: [MusicLanguage] = [.english, .spanish, .korean, .japanese, .arabic]
 
-    /// Genre rankings of albums and of artists, the two kinds the country charts above do not cover.
+    /// Genre rankings of albums, which the country charts above do not cover.
     static var genreShelves: [MusicExploreShelfDefinition] {
-        DeezerDiscoveryProvider.chartGenreIDs.flatMap { [genreTop($0, kind: .albums), genreTop($0, kind: .artists)] }
+        DeezerDiscoveryProvider.chartGenreIDs.map { genreTop($0) }
     }
 
     static func all(excluding region: String) -> [MusicExploreShelfDefinition] {

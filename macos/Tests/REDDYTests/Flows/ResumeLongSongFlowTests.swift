@@ -9,7 +9,7 @@ import Foundation
 struct ResumeLongSongFlowTests {
     private func makeRig() throws -> FlowRig {
         // The "remember my place" length is a plain UserDefaults value (default 10 minutes); start from the default whatever the Mac has set.
-        UserDefaults.standard.removeObject(forKey: MusicSeekPrefs.resumeKey)
+        UserDefaults.app.removeObject(forKey: MusicSeekPrefs.resumeKey)
         MusicPrivateListening.shared.isOn = false
         return try FlowRig()
     }

@@ -70,7 +70,7 @@ final class MultiViewModel {
     init(resolve: @escaping (Channel) throws -> PlaybackRequest, makeEngine: @escaping () -> AVPlayerEngine = { AVPlayerEngine() },
          willStart: @escaping () -> Void = {}, guide: @escaping ([String]) -> [String: EPGProgram] = { _ in [:] },
          lookup: @escaping ([String]) -> [Channel] = { _ in [] }, find: @escaping (String, Bool) -> [Channel] = { _, _ in [] },
-         connectionLimit: @escaping (UUID) -> Int? = { _ in nil }, defaults: UserDefaults = .standard) {
+         connectionLimit: @escaping (UUID) -> Int? = { _ in nil }, defaults: UserDefaults = .app) {
         self.connectionLimit = connectionLimit
         self.resolve = resolve; self.makeEngine = makeEngine; self.willStart = willStart; self.guide = guide; self.lookup = lookup; self.find = find; self.defaults = defaults
         layout = defaults.string(forKey: Self.layoutKey).flatMap(Layout.init(rawValue:)) ?? .grid

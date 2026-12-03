@@ -52,8 +52,8 @@ enum MusicAutoplayBuilder {
 /// The remembered shuffle mode (one classified defaults key: add `music.shuffle.mode` to `MusicDefaultsKeys.deviceSettings`).
 enum MusicShuffleModeStore {
     static let key = "music.shuffle.mode"
-    static func load(_ d: UserDefaults = .standard) -> MusicShuffleMode { d.string(forKey: key).flatMap(MusicShuffleMode.init(rawValue:)) ?? .defaultMode }
-    static func save(_ m: MusicShuffleMode, _ d: UserDefaults = .standard) { d.set(m.rawValue, forKey: key) }
+    static func load(_ d: UserDefaults = .app) -> MusicShuffleMode { d.string(forKey: key).flatMap(MusicShuffleMode.init(rawValue:)) ?? .defaultMode }
+    static func save(_ m: MusicShuffleMode, _ d: UserDefaults = .app) { d.set(m.rawValue, forKey: key) }
 }
 
 extension MusicShuffleEngine {

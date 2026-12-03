@@ -63,7 +63,7 @@ final class YTMHistoryReporter {
     private var cpn = YTMHistoryPing.makeCPN()
     private var inFlight = false
 
-    init(client: YouTubeMusicClient, defaults: UserDefaults = .standard) { self.client = client; self.defaults = defaults }
+    init(client: YouTubeMusicClient, defaults: UserDefaults = .app) { self.client = client; self.defaults = defaults }
 
     /// Off until the person turns it on.
     var isEnabled: Bool {

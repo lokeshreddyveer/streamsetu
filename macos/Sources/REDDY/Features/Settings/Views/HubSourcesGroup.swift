@@ -12,7 +12,7 @@ struct HubSourcesGroup: View {
             if let m = model {
                 ForEach(HubSettingsModel.cards) { c in
                     SettingsRow(title: c.title, atlas: "control.settings.moreSources", detail: c.help) {
-                        Toggle("", isOn: Binding(get: { m.enabled[c.source] ?? false }, set: { m.setEnabled(c.source, $0) })).labelsHidden().toggleStyle(.switch)
+                        Toggle("", isOn: Binding(get: { m.enabled[c.source] ?? false }, set: { m.setEnabled(c.source, $0) })).labelsHidden().toggleStyle(SettingsSwitchStyle())
                             .accessibilityLabel(c.title)
                     }
                     if let label = c.keyLabel {

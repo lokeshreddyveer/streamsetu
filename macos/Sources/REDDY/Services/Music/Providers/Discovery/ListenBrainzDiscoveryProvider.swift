@@ -22,9 +22,30 @@ struct ListenBrainzDiscoveryProvider: MusicMetadataProvider {
     }
 
     func albumTracks(id: String, page: MusicPagination?) async throws -> MusicPage<MusicTrack> {
-        let url = Self.musicBrainz.appendingPathComponent(id)
-        let obj = try await http.getObject(url, query: ["inc": "recordings artist-credits", "fmt": "json"])
+        let query = ["inc": "recordings artist-credits", "fmt": "json"]
+        do {
+            let obj = try await http.getObject(Self.musicBrainz.appendingPathComponent(id), query: query)
+            let tracks = Self.releaseTracks(obj)
+            if !tracks.isEmpty { return MusicPage(items: tracks) }
+        } catch is CancellationError { throw CancellationError() } catch {}
+        // The id may be a release group (an album chart lists those): its own releases are asked, the earliest official one first. A group of another name is never guessed.
+        let group = try await http.getObject(Self.releaseGroup.appendingPathComponent(id), query: ["inc": "releases", "fmt": "json"])
+        guard let release = Self.preferredRelease(in: group) else { throw MusicError.notFound }
+        let obj = try await http.getObject(Self.musicBrainz.appendingPathComponent(release), query: query)
         return MusicPage(items: Self.releaseTracks(obj))
+    }
+
+    static let releaseGroup = URL(string: "https://musicbrainz.org/ws/2/release-group/")!
+
+    /// The release of a release group to read the songs from: official ones first, then the earliest date.
+    static func preferredRelease(in group: Any?) -> String? {
+        let releases = ((group as? [String: Any])?["releases"] as? [[String: Any]]) ?? []
+        return releases.filter { $0["id"] is String }
+            .sorted { a, b in
+                let ao = (a["status"] as? String) == "Official", bo = (b["status"] as? String) == "Official"
+                if ao != bo { return ao }
+                return ((a["date"] as? String) ?? "9999") < ((b["date"] as? String) ?? "9999")
+            }.first?["id"] as? String
     }
 
     // MARK: parsing

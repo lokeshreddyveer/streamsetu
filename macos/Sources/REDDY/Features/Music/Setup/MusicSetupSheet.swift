@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The first-run "tell Music what you like" window: languages, genres, artists, and a few optional extras. Every step can be skipped; "Done" is always one tap away.
-/// What is chosen shapes Recently Added, Radio and autoplay (songs in a genre marked not for me are left out of them), and it stays on this device.
+/// What is chosen shapes Radio and autoplay (songs in a genre marked not for me are left out of them), and it stays on this device.
 struct MusicSetupSheet: View {
     let hub: MusicHub
     let close: () -> Void
@@ -172,7 +172,7 @@ struct MusicSetupSheet: View {
                      flow.genres.isEmpty && flow.lovedGenres.isEmpty ? nil : Localized.plural(flow.genres.count, one: "%@ genre", other: "%@ genres"),
                      flow.artists.isEmpty ? nil : Localized.plural(flow.artists.count, one: "%@ artist", other: "%@ artists"),
                      flow.dislikedGenres.isEmpty ? nil : Localized.plural(flow.dislikedGenres.count, one: "%@ genre not for me", other: "%@ genres not for me")].compactMap { $0 }
-        return Text(parts.isEmpty && flow.pickedNothing ? Localized.string("You have not picked anything. Music will learn from what you play.") : Localized.string("Done saves: %@. They shape Recently Added, Radio and autoplay, and you can change them any time in Settings.", parts.joined(separator: ", ")))
+        return Text(parts.isEmpty && flow.pickedNothing ? Localized.string("You have not picked anything. Music will learn from what you play.") : Localized.string("Done saves: %@. They shape Radio and autoplay, and you can change them any time in Settings.", parts.joined(separator: ", ")))
             .font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
     }
 
@@ -253,7 +253,7 @@ struct MusicSetupSheet: View {
 
     private func finish(save: Bool) {
         if save { MusicTastePreferences.shared.update { $0 = flow.applying(to: $0) } }
-        UserDefaults.standard.set(true, forKey: MusicSetupGate.doneKey)
+        UserDefaults.app.set(true, forKey: MusicSetupGate.doneKey)
         close()
     }
 }

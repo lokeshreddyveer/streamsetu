@@ -302,7 +302,7 @@ enum MusicHeartMotion {
 /// (2 to 22), with the same round stroke, and is shown in one fixed box (`MusicNavIcon.box`), so the icon column stays even.
 /// Each has an outline look (stroke only) and a selected look (the same stroke, heavier, with the body filled in a tint of the accent).
 enum MusicNavGlyph: String, CaseIterable, Sendable {
-    case listenNow, explore, recentlyAdded, search, library, radio, downloads, devices, listenTogether, settings
+    case listenNow, explore, podcasts, search, library, radio, downloads, devices, listenTogether, settings
     case nowPlaying, queue, lyrics, related, credits, info, close
 }
 
@@ -312,7 +312,7 @@ extension MusicSection {
         switch self {
         case .home: .listenNow
         case .explore: .explore
-        case .recentlyAdded: .recentlyAdded
+        case .podcasts: .podcasts
         case .search: .search
         case .library: .library
         case .radio: .radio
@@ -368,9 +368,12 @@ struct MusicNavGlyphShape: Shape {
         case .explore:
             circle(&body, 12, 12, 9)
             detail.move(to: p(15.6, 8.4)); detail.addLine(to: p(13.2, 13.2)); detail.addLine(to: p(8.4, 15.6)); detail.addLine(to: p(10.8, 10.8)); detail.closeSubpath()
-        case .recentlyAdded:
-            circle(&body, 12, 12, 9)
-            detail.move(to: p(12, 7)); detail.addLine(to: p(12, 12)); detail.addLine(to: p(15.6, 14.2))
+        case .podcasts:
+            // a microphone: the capsule, the cradle under it and a stand
+            body.addRoundedRect(in: r(8.5, 2.5, 7, 12), cornerSize: CGSize(width: 3.5 * s, height: 3.5 * s))
+            arc(&detail, 12, 10.5, 7, 0, 180)
+            detail.move(to: p(12, 17.5)); detail.addLine(to: p(12, 21.5))
+            detail.move(to: p(8.5, 21.5)); detail.addLine(to: p(15.5, 21.5))
         case .search:
             circle(&body, 10.5, 10.5, 7.5)
             detail.move(to: p(16, 16)); detail.addLine(to: p(21, 21))

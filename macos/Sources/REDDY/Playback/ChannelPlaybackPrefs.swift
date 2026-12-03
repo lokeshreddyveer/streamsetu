@@ -27,7 +27,7 @@ final class ChannelPlaybackPrefs: @unchecked Sendable {
     private var cache: [String: ChannelPlaybackPref]?
     let limit: Int
 
-    init(defaults: UserDefaults = .standard, limit: Int = 1500) { self.defaults = defaults; self.limit = limit }
+    init(defaults: UserDefaults = .app, limit: Int = 1500) { self.defaults = defaults; self.limit = limit }
 
     private func load() -> [String: ChannelPlaybackPref] {
         if let cache { return cache }

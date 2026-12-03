@@ -44,7 +44,7 @@ enum Retention {
 /// the person's own key is never paused (a refusal of it is shown, not remembered). Only the storage key differs per service.
 struct BuiltInKeyPause: @unchecked Sendable {
     let storageKey: String
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     var now: @Sendable () -> Date = { Date() }
 
     var isPaused: Bool {

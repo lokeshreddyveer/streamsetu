@@ -393,8 +393,8 @@ final class LocalMediaFolders {
     private static let watchKey = "music.local.watchFolders"
     /// Rescan by itself when files in a chosen folder change. On unless the person turns it off.
     var watches: Bool {
-        get { UserDefaults.standard.object(forKey: Self.watchKey) as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: Self.watchKey); updateWatching() }
+        get { UserDefaults.app.object(forKey: Self.watchKey) as? Bool ?? true }
+        set { UserDefaults.app.set(newValue, forKey: Self.watchKey); updateWatching() }
     }
 
     func updateWatching() {

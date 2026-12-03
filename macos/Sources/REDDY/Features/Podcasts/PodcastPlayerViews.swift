@@ -160,37 +160,3 @@ struct PodcastShowSettingsView: View {
     }
 }
 
-/// The Podcasts sidebar: the same rows and selection look as the other sections, in the same width.
-struct PodcastsSidebar: View {
-    @Bindable var hub: PodcastsHub
-    var collapsed = false
-    @Environment(\.reddyAccent) private var accent
-    @Environment(\.reddyDensity) private var density
-
-    var body: some View {
-        VStack(spacing: 1) {
-            if !collapsed { Text("PODCASTS").font(Typography.eyebrow).tracking(1.5).foregroundStyle(ColorTokens.textSecondary).frame(maxWidth: .infinity, minHeight: 26, alignment: .leading).padding(.horizontal, 6).padding(.top, 10).padding(.bottom, 6) }
-            ForEach(PodcastsSection.allCases) { s in
-                let selected = hub.nav.section == s
-                Button { hub.select(s) } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: s.symbol).font(.system(size: 13)).frame(width: 18)
-                        Text(s.title).font(Typography.row).fontWeight(selected ? .semibold : .regular).lineLimit(1)
-                        Spacer(minLength: 0)
-                        if s == .upNext, !hub.library.queue.isEmpty { Text(verbatim: "\(hub.library.queue.count)").font(Typography.micro).foregroundStyle(ColorTokens.textTertiary) }
-                    }
-                    .padding(.horizontal, 9).frame(height: density.sidebarRowHeight).frame(maxWidth: .infinity, alignment: .leading)
-                    .foregroundStyle(selected ? accent : ColorTokens.textSecondary)
-                    .background { if selected { RoundedRectangle(cornerRadius: LayoutTokens.radiusSmall, style: .continuous).fill(accent.opacity(0.1)).overlay(alignment: .leading) { Capsule().fill(accent).frame(width: 3).padding(.vertical, 7) } } }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).atlas("screen.destination.podcasts")
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 8)
-        .frame(width: LayoutTokens.sidebarWidth).frame(maxHeight: .infinity)
-        .background(PodcastSidebarBackground())
-        .overlay(alignment: .trailing) { Rectangle().fill(ColorTokens.line).frame(width: 1) }
-    }
-}

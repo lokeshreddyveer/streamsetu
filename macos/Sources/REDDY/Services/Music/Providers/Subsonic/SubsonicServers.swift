@@ -41,18 +41,18 @@ enum SubsonicServers {
         return MusicOwnInstances.validate(withScheme, ownNetwork: ownNetwork)
     }
 
-    static func load(_ d: UserDefaults = .standard) -> [SubsonicServer] {
+    static func load(_ d: UserDefaults = .app) -> [SubsonicServer] {
         guard let data = d.data(forKey: defaultsKey), let list = try? JSONDecoder().decode([SubsonicServer].self, from: data) else { return [] }
         return Array(list.prefix(max))
     }
 
-    static func save(_ list: [SubsonicServer], _ d: UserDefaults = .standard) {
+    static func save(_ list: [SubsonicServer], _ d: UserDefaults = .app) {
         if list.isEmpty { d.removeObject(forKey: defaultsKey) } else if let data = try? JSONEncoder().encode(Array(list.prefix(max))) { d.set(data, forKey: defaultsKey) }
-        if d === UserDefaults.standard { MusicOwnHosts.set(MusicOwnInstances.current(d).allowedPrivateHosts) }
+        if d === UserDefaults.app { MusicOwnHosts.set(MusicOwnInstances.current(d).allowedPrivateHosts) }
     }
 
     /// The private-network hosts of servers the person ticked as their own. Joined into the allow-list that transfers and the stream proxy use.
-    static func privateHosts(_ d: UserDefaults = .standard) -> Set<String> {
+    static func privateHosts(_ d: UserDefaults = .app) -> Set<String> {
         var out = Set<String>()
         for s in load(d) where s.ownNetwork {
             guard case .success(let u) = validate(s.address, ownNetwork: true), let h = u.host else { continue }
@@ -64,7 +64,7 @@ enum SubsonicServers {
 
     /// Checks what was typed and, when it is fine, saves the server and its password. Returns the saved server.
     @discardableResult
-    static func add(address: String, username: String, password: String, ownNetwork: Bool, defaults d: UserDefaults = .standard,
+    static func add(address: String, username: String, password: String, ownNetwork: Bool, defaults d: UserDefaults = .app,
                     keychain: MusicKeychain = .shared) -> Result<SubsonicServer, Problem> {
         let user = username.trimmingCharacters(in: .whitespacesAndNewlines)
         if user.isEmpty { return .failure(.noUser) }
@@ -81,12 +81,12 @@ enum SubsonicServers {
         return .success(server)
     }
 
-    static func remove(id: String, defaults d: UserDefaults = .standard, keychain: MusicKeychain = .shared) {
+    static func remove(id: String, defaults d: UserDefaults = .app, keychain: MusicKeychain = .shared) {
         keychain.remove(passwordAccount(id))
         save(load(d).filter { $0.id != id }, d)
     }
 
-    static func removeAll(defaults d: UserDefaults = .standard, keychain: MusicKeychain = .shared) {
+    static func removeAll(defaults d: UserDefaults = .app, keychain: MusicKeychain = .shared) {
         for s in load(d) { keychain.remove(passwordAccount(s.id)) }
         save([], d)
     }

@@ -44,7 +44,10 @@ import Foundation
         let a = await c.sync.start(sourceID: src.id)
         let b = await c.sync.start(sourceID: src.id)
         #expect(a != nil && b != nil)
+        // The second start returns the running run when the first is still going; when this machine was busy enough for the first to finish before the second call arrived, the second is a new run of its own.
+        // Either way both are waited for, and nothing may be left running afterwards (the earlier version waited only for the first and so raced with the second).
         await a?.value
+        await b?.value
         #expect(!(await c.sync.isRunning(src.id)))
     }
 

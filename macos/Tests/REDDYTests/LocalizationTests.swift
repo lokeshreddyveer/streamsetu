@@ -81,6 +81,6 @@ import Foundation
                     "Search uses Apple's public podcast directory. Nothing about you is sent besides the words you search for.",
                     "Search Apple's public podcast directory, or paste a feed address, then follow a show to keep it here. Your place in each episode is remembered."]
         for k in keys { #expect(hi[k] != nil && te[k] != nil, "no Hindi/Telugu for: \(k)"); #expect(hi[k] != k && te[k] != k, "not translated: \(k)") }
-        #expect(hi["StreamSetu, shows Home, Live TV, Movies, Series and TV Guide"] == nil, "the superseded label is gone")
+        #expect(hi["StreamSetu, shows Home, Live TV, Movies, Series, TV Guide and Podcasts"] == nil && te["StreamSetu, shows Home, Live TV, Movies, Series, TV Guide and Podcasts"] == nil, "the superseded label (Podcasts was in the bar) is gone")
     }
 }

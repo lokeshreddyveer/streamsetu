@@ -12,10 +12,10 @@ import Foundation
     private func modes(_ m: TabBarMode) -> TopBarTabModes { var t = TopBarTabModes(); NavTab.baseTabs.forEach { t.set(m, for: $0) }; return t }
     private let widths: [CGFloat] = [1024, 1100, 1180, 1280, 1440, 1728, 2200]
 
-    @Test func defaultIsIconAndNameForAllSixWithTheSymbolsListed() {
+    @Test func defaultIsIconAndNameForAllFiveWithTheSymbolsListed() {
         let row = TopBarMenuRow.make(for: state(1728))
-        #expect(row.leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Podcasts"])
-        #expect(row.leading.map(\.glyph) == ["house.fill", "tv", "film", "rectangle.stack.fill", "calendar", "mic.fill"])
+        #expect(row.leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide"])
+        #expect(row.leading.map(\.glyph) == ["house.fill", "tv", "film", "rectangle.stack.fill", "calendar"])
         #expect(row.leading.allSatisfy { !$0.compact } && TopBarTabModes().isDefault)
     }
 
@@ -34,19 +34,19 @@ import Foundation
         }
     }
 
-    @Test func everyCombinationFitsAtEveryWidthKeepsAllSixAndDegradesFromTheRight() {
+    @Test func everyCombinationFitsAtEveryWidthKeepsAllFiveAndDegradesFromTheRight() {
         let combos: [[TabBarMode]] = {
             var out: [[TabBarMode]] = [[]]
-            for _ in 0..<6 { out = out.flatMap { c in TabBarMode.allCases.map { c + [$0] } } }
+            for _ in 0..<5 { out = out.flatMap { c in TabBarMode.allCases.map { c + [$0] } } }
             return out
         }()
-        #expect(combos.count == 729)
+        #expect(combos.count == 243)
         for w in widths {
             for (n, combo) in combos.enumerated() where n % 7 == 0 || combo.allSatisfy({ $0 == .iconAndName }) || combo.allSatisfy({ $0 == .nameOnly }) {
                 var t = TopBarTabModes(); for (i, tab) in NavTab.baseTabs.enumerated() { t.set(combo[i], for: tab) }
                 let row = TopBarMenuRow.make(for: state(w, modes: t, pinned: [.netflix]))
                 let budget = row.metrics.centerBudget(width: w, brandWidth: TabLabelMetrics.brandWidth) - 2 * TopBarMetrics.navGroupPadding
-                #expect(row.leading.count == 6, "no item is ever hidden")
+                #expect(row.leading.count == 5, "no item is ever hidden")
                 let leadW = row.leading.reduce(0) { $0 + $1.width(tabPadding: row.tabPadding) }
                 #expect(leadW + row.servicesItem.width(tabPadding: row.tabPadding) <= budget + 0.5, "the native group and Services fit at \(Int(w))")
                 // degrade order: once an item had to become icon-only that the person did not ask for, everything to its right is icon-only too
@@ -62,15 +62,15 @@ import Foundation
         }
     }
 
-    @Test func atTheNarrowestWindowAllSixFitAsIconsAlongsideTheServicesButtonAndASearchBox() {
+    @Test func atTheNarrowestWindowAllFiveFitAsIconsAlongsideTheServicesButtonAndASearchBox() {
         let w: CGFloat = 1024
         let row = TopBarMenuRow.make(for: state(w, modes: modes(.iconOnly), pinned: [.netflix, .hulu, .youtube]))
-        #expect(row.leading.count == 6 && row.leading.allSatisfy(\.compact))
+        #expect(row.leading.count == 5 && row.leading.allSatisfy(\.compact))
         #expect(row.width <= row.metrics.centerBudget(width: w, brandWidth: TabLabelMetrics.brandWidth) + 0.5)
         // no native item is ever lost, however many pins there are (here the names no longer fit, so they drop to icons and the pins wait in the list)
         let crowded = TopBarMenuRow.make(for: state(w, modes: modes(.iconAndName), pinned: [.netflix, .hulu, .youtube, .hbomax, .disneyplus, .primevideo, .appletv]))
-        #expect(crowded.leading.count == 6 && crowded.width <= crowded.metrics.centerBudget(width: w, brandWidth: TabLabelMetrics.brandWidth) + 0.5)
-        #expect(crowded.pinned.isEmpty && crowded.overflow.count == 7)
+        #expect(crowded.leading.count == 5 && crowded.width <= crowded.metrics.centerBudget(width: w, brandWidth: TabLabelMetrics.brandWidth) + 0.5)
+        #expect(crowded.pinned.count + crowded.overflow.count == 7 && !crowded.overflow.isEmpty)          // five items leave room for some pins, but seven do not all fit at the narrowest window
     }
 
     @Test func stateBIsUnchangedByTheModes() {
@@ -79,10 +79,11 @@ import Foundation
         #expect(a == b && a.leading.map(\.title) == ["StreamSetu"])
     }
 
-    @Test func podcastsStaysOutOnlyWhereTheRulesHideIt() {
+    @Test func podcastsIsNotInTheBarForAnyone() {
+        // It is a page of Music now: the bar is the same five items with or without the rules that used to hide it.
         let kids = TopBarMenuRow.make(for: state(1440, podcasts: false))
         #expect(kids.leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide"])
-        #expect(TopBarMenuRow.make(for: state(1440)).leading.last?.title == "Podcasts")
+        #expect(TopBarMenuRow.make(for: state(1440)).leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide"])
     }
 
     @Test func choicesAreWrittenOnlyWhenNotDefaultAndMigrateFromNothing() {
@@ -103,12 +104,12 @@ import Foundation
     }
 
     @Test func settingsModelSetsAndResetsAndTheServicesListHasNoStreamSetuSection() {
-        let d = UserDefaults.standard
+        let d = UserDefaults.app
         let saved = d.data(forKey: TopBarTabModes.defaultsKey); defer { if let saved { d.set(saved, forKey: TopBarTabModes.defaultsKey) } else { d.removeObject(forKey: TopBarTabModes.defaultsKey) } }
         let m = StreamingServicesSettingsModel()
         m.resetTabModes()
-        m.setTabMode(.guide, .iconOnly); m.setTabMode(.podcasts, .nameOnly)
-        #expect(TopBarTabModes.load().mode(.guide) == .iconOnly && TopBarTabModes.load().mode(.podcasts) == .nameOnly && !m.tabModes.isDefault)
+        m.setTabMode(.guide, .iconOnly); m.setTabMode(.music, .nameOnly)
+        #expect(TopBarTabModes.load().mode(.guide) == .iconOnly && TopBarTabModes.load().mode(.music) == .nameOnly && !m.tabModes.isDefault)
         m.resetTabModes()
         #expect(TopBarTabModes.load().isDefault && m.tabModes.isDefault)
         var nav = ServicesNavigationBinding(); nav.pinned = [.netflix]
@@ -118,7 +119,7 @@ import Foundation
 
     @Test func modeTitlesAreTheThreeOffered() {
         #expect(TabBarMode.allCases.map(\.title) == ["Icon and Name", "Icon Only", "Name Only"])
-        #expect(NavTab.allCases.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Podcasts", "Music"] && NavTab.baseTabs.count == 6)
+        #expect(NavTab.allCases.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Music"] && NavTab.baseTabs.count == 5)
     }
 }
 

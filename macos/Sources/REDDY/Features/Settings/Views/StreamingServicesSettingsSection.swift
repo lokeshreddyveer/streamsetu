@@ -88,7 +88,7 @@ final class StreamingServicesSettingsModel {
     /// The Mac's own locale. Held only so a test can prove it is never consulted for a service's region: a service's preference comes from its definition.
     let systemLocale: LocaleProvider
 
-    init(registry: ProviderRegistry = .standard, defaults: UserDefaults = .standard, actions: StreamingServicesSettingsActions = .unwired, diagnostics: ServiceDiagnostics = .shared,
+    init(registry: ProviderRegistry = .standard, defaults: UserDefaults = .app, actions: StreamingServicesSettingsActions = .unwired, diagnostics: ServiceDiagnostics = .shared,
          systemLocale: @escaping LocaleProvider = { .current }, tidy: TidyStore = .shared) {
         tidyStore = tidy
         self.registry = registry; self.defaults = defaults; self.actions = actions; self.diagnostics = diagnostics; self.systemLocale = systemLocale
@@ -411,7 +411,7 @@ struct ServiceSettingsRow: View {
                     }
                 }
             }
-            .toggleStyle(.switch).tint(ColorTokens.textPrimary).atlas("control.settings.tidyPages")
+            .toggleStyle(SettingsSwitchStyle()).tint(ColorTokens.textPrimary).atlas("control.settings.tidyPages")
             HStack(spacing: 10) {
                 Text(Localized.string("Hidden elements: %lld", Int64(t.hiddenCount))).font(Typography.row).foregroundStyle(ColorTokens.textPrimary)
                 Button { model.requestReset(row.id) } label: { Label("Reset", systemImage: "arrow.counterclockwise") }.disabled(t.hiddenCount == 0)

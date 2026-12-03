@@ -32,9 +32,4 @@ import Testing
         #expect(!MusicPersonPage.hasPersonalListening(.lyricist))
         #expect(!MusicPersonPage.hasPersonalListening(.actor))
     }
-
-    @Test func aReleaseDateHelperIsCallableOffTheMainActor() async {
-        let ok = await Task.detached { MusicRecentlyAddedPage.isFuture("2999-01-01", now: Date()) }.value
-        #expect(ok)
-    }
 }

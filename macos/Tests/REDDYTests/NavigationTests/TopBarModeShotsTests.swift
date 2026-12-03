@@ -14,7 +14,7 @@ import AppKit
         func modes(_ m: TabBarMode) -> TopBarTabModes { var t = TopBarTabModes(); NavTab.baseTabs.forEach { t.set(m, for: $0) }; return t }
         var mixed = TopBarTabModes(); mixed.set(.iconOnly, for: .home); mixed.set(.nameOnly, for: .movies); mixed.set(.iconOnly, for: .guide)
         let variants: [(String, TopBarTabModes, TopLevelDestination)] = [("default", TopBarTabModes(), .streamSetu), ("icons", modes(.iconOnly), .streamSetu), ("names", modes(.nameOnly), .streamSetu),
-                                                                          ("mixed", mixed, .streamSetu), ("stateB", TopBarTabModes(), .service(.hulu)), ("podcasts", TopBarTabModes(), .podcasts)]
+                                                                          ("mixed", mixed, .streamSetu), ("stateB", TopBarTabModes(), .service(.hulu)), ("music", TopBarTabModes(), .music)]
         for theme in AppTheme.allCases where theme != .custom && (only == nil || only!.contains(theme.rawValue)) {
             ThemeStore.current = theme
             let t = theme.rawValue.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "é", with: "e")

@@ -43,7 +43,7 @@ final class ProfileService {
     var isMainActive: Bool { activeID == Self.mainID }
     var canAdd: Bool { profiles.count < Self.maxProfiles }
 
-    init(db: DatabaseManager, defaults: UserDefaults = .standard, onSwitched: @escaping @MainActor (Profile) -> Void = { _ in }) {
+    init(db: DatabaseManager, defaults: UserDefaults = .app, onSwitched: @escaping @MainActor (Profile) -> Void = { _ in }) {
         self.db = db; self.defaults = defaults; self.onSwitched = onSwitched
         reload()
     }

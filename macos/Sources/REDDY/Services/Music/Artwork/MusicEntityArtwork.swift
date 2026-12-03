@@ -9,7 +9,7 @@ final class MusicEntityArtwork {
 
     /// Settings > Plugins & Sources > Metadata sources: "Find pictures online" (default on). Off: only pictures the app already holds are used.
     nonisolated static let onlineKey = "music.artwork.online"
-    nonisolated static var onlineEnabled: Bool { UserDefaults.standard.object(forKey: onlineKey) as? Bool ?? true }
+    nonisolated static var onlineEnabled: Bool { UserDefaults.app.object(forKey: onlineKey) as? Bool ?? true }
 
     private(set) var resolver: MusicEntityArtworkResolver?
     /// Addresses that failed to load after being resolved: asked about again once, then left to the designed tile.

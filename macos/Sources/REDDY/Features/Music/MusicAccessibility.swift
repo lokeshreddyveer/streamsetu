@@ -109,7 +109,7 @@ enum MusicTextStep: Int, CaseIterable, Sendable {
     init(raw: Int) { self = MusicTextStep(rawValue: raw) ?? .standard }
 
     /// The saved step.
-    static var stored: MusicTextStep { MusicTextStep(raw: UserDefaults.standard.integer(forKey: defaultsKey)) }
+    static var stored: MusicTextStep { MusicTextStep(raw: UserDefaults.app.integer(forKey: defaultsKey)) }
 
     var scale: CGFloat {
         switch self {

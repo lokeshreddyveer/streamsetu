@@ -69,17 +69,18 @@ private func mixedPersona() -> [MusicTrack] {
         #expect(new == .mostPlayed)
     }
 
-    @Test func onlySongListsOfferItAndEverySortHasWords() {
+    @Test func onlyListsWithPlaysOfferItAndEverySortHasWords() {
         #expect(MusicLibraryTab.songs.sorts.contains(.mostPlayed) && MusicLibraryTab.local.sorts.contains(.mostPlayed))
-        #expect(!MusicLibraryTab.albums.sorts.contains(.mostPlayed) && !MusicLibraryTab.playlists.sorts.contains(.mostPlayed))
+        // Albums and artists count plays from the history too; playlists have none.
+        #expect(MusicLibraryTab.albums.sorts.contains(.mostPlayed) && MusicLibraryTab.artists.sorts.contains(.mostPlayed) && !MusicLibraryTab.playlists.sorts.contains(.mostPlayed))
         for s in MusicLibrarySort.allCases { #expect(!s.title.isEmpty && !s.reversedTitle.isEmpty) }
     }
 
     @Test func aSavedMostPlayedSortFallsBackWhereTheTabDoesNotOfferIt() {
         let d = UserDefaults(suiteName: "gaps-" + UUID().uuidString)!
         let prefs = MusicLibraryPrefs(defaults: d)
-        prefs.setSort(.mostPlayed, reversed: false, for: .albums)
-        #expect(prefs.sort(.albums) == MusicLibraryTab.albums.defaultSort)
+        prefs.setSort(.mostPlayed, reversed: false, for: .playlists)
+        #expect(prefs.sort(.playlists) == MusicLibraryTab.playlists.defaultSort)
         prefs.setSort(.mostPlayed, reversed: false, for: .songs)
         #expect(prefs.sort(.songs) == .mostPlayed)
     }
@@ -218,7 +219,7 @@ private func mixedPersona() -> [MusicTrack] {
     @Test func everyChecklistRowHasAOneClickHome() {
         let d = Dictionary(uniqueKeysWithValues: MusicLibraryQuickLink.allCases.map { ($0, $0.destination) })
         #expect(d[.favorites] == .songs(sort: MusicLibraryTab.songs.defaultSort))
-        #expect(d[.recentlyAdded] == .recentlyAdded)
+        #expect(d[.recentlyAdded] == .songs(sort: .recentlyAdded))          // the Songs tab, newest first (the Recently Added page is gone)
         #expect(d[.recentlyPlayed] == .collection(.recentlyPlayed))
         #expect(d[.mostPlayed] == .collection(.mostPlayed))
         #expect(d[.neverPlayed] == .collection(.neverPlayed))

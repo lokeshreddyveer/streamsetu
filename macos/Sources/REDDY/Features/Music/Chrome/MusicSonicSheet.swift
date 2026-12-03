@@ -47,7 +47,7 @@ struct MusicSonicSheet: View {
                 Button(action: close) { Image(systemName: "xmark") }.musicButton(.glassIcon, size: .regular)
                     .accessibilityLabel(Localized.string("Close")).keyboardShortcut(.cancelAction).atlas("control.music.sonicClose")
             }
-            Text(verbatim: track.title).font(MusicTokens.rowTitle).lineLimit(1)
+            Text(verbatim: track.shownTitle).font(MusicTokens.rowTitle).lineLimit(1)
             if !loaded { MusicLoadingIcon(size: MusicIconSize.small).frame(maxWidth: .infinity, minHeight: 120) }
             else if own == nil {
                 Text(Localized.string("This song has not been analysed yet. Turn on sound analysis in Settings, under Music, and it is done in the background.")).musicText(.secondary).foregroundStyle(ColorTokens.textSecondary)

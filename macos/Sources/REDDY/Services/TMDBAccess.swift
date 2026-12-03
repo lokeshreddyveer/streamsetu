@@ -32,7 +32,7 @@ struct TMDBAccess: @unchecked Sendable {
     static let rejectedKey = "tmdb.builtIn.rejectedAt"
     let ownKey: @Sendable () -> String?
     var builtIn: @Sendable () -> String? = { BuiltInTMDB.token() }
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     var now: @Sendable () -> Date = { Date() }
 
     /// After TMDB refuses the built-in token it is left alone for the shared pause (no hammering), then tried once more.

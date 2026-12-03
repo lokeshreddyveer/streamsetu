@@ -8,19 +8,27 @@ final class StorageService: Sendable {
     static let shared = StorageService()
 
     static var applicationSupport: URL {
-        // Under test (Scripts/run-tests.sh sets this) the folders are throwaway ones: tests that import playlists used to write into the real ~/Library/Application Support/REDDY.
-        // The name starts with "reddy-" so the runner's cleanup removes it.
-        if ProcessInfo.processInfo.environment["STREAMSETU_TESTING"] != nil {
-            return FileManager.default.temporaryDirectory.appendingPathComponent("reddy-appsupport-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)
+        // Isolated processes (tests, automation: see `TestIsolation`) use a throwaway folder, never the person's real data. The name starts with "reddy-" so the runner's cleanup removes it.
+        if TestIsolation.isIsolated {
+            return TestIsolation.contain(TestIsolation.reusableFolder() ?? FileManager.default.temporaryDirectory.appendingPathComponent("reddy-appsupport-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true))
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         return base.appendingPathComponent("REDDY", isDirectory: true)
     }
 
     static var caches: URL {
-        if ProcessInfo.processInfo.environment["STREAMSETU_TESTING"] != nil { return FileManager.default.temporaryDirectory.appendingPathComponent("reddy-caches-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true) }
+        if TestIsolation.isIsolated { return TestIsolation.contain(FileManager.default.temporaryDirectory.appendingPathComponent("reddy-caches-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)) }
         return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("REDDY", isDirectory: true)
     }
+
+    /// The user's Caches folder itself (a few caches live beside the app's own folder, not in it). Throwaway while isolated.
+    static var userCaches: URL {
+        if TestIsolation.isIsolated { return TestIsolation.contain(FileManager.default.temporaryDirectory.appendingPathComponent("reddy-usercaches-\(ProcessInfo.processInfo.processIdentifier)", isDirectory: true)) }
+        return FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    }
+
+    /// Application and stall logs. Under `REDDY/Logs` normally, so nothing moves.
+    static var logs: URL { applicationSupport.appendingPathComponent("Logs", isDirectory: true) }
 
     static var databaseDirectory: URL { ensure(applicationSupport.appendingPathComponent("Database", isDirectory: true)) }
     static var importedPlaylists: URL { ensure(applicationSupport.appendingPathComponent("Sources", isDirectory: true)) }

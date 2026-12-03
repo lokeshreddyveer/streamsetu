@@ -261,6 +261,15 @@ enum AtlasSettings {
 
     /// The @AppStorage keys: each is written by a visible control.
     private static let storage: [AtlasEntry] = [
+        setting("setting.storage.musicRecentKind", "Recently Played type (music.recent.kind)", "Remembers whether Recently Played shows everything, songs, albums or artists.",
+                path: ["Music", "Your Library", "Recently Played"], reach: AtlasReach.none, aliases: ["recently played songs only", "recently played albums"],
+                detail: "It is the row of choices at the top of Recently Played. It is remembered on this Mac.", platforms: .mac, reviewed: true),
+        setting("setting.storage.musicRecentPeriod", "Recently Played period (music.recent.period)", "Remembers the period of Recently Played: Today, the last 7, 30 or 90 days, this year or all time.",
+                path: ["Music", "Your Library", "Recently Played", "Period"], reach: AtlasReach.none, aliases: ["history period", "recently played last 7 days"],
+                detail: "A custom date range is not remembered; the list goes back to All Time on the next visit.", platforms: .mac, reviewed: true),
+        setting("setting.storage.musicRecentMode", "Recently Played view (music.recent.mode)", "Remembers whether Recently Played is a timeline of every play or one row per song.",
+                path: ["Music", "Your Library", "Recently Played", "View"], reach: AtlasReach.none, aliases: ["unique items history", "listening timeline"],
+                detail: "Albums and artists are always shown as unique items.", platforms: .mac, reviewed: true),
         setting("setting.storage.ipadFoldersLive", "Folder column in Live TV", "Shows or hides the folder column beside the channel list on iPad.",
                 path: ["Live TV", "Folders"], reach: AtlasReach.none, aliases: ["hide folders on ipad", "folder sidebar on ipad", "show categories column"],
                 detail: "It is the Hide folders button (sidebar icon) in the toolbar. Movies and Series keep their own copy of the same choice. It is remembered on this device.", platforms: [.iPad], reviewed: true),

@@ -283,7 +283,7 @@ import AppKit
         let b = TopBarItem.items(for: TopBarState(tab: .movies, initials: "LR", accountMenuOpen: false, width: 1024, destination: .service(.netflix), services: [.netflix]))
         #expect(b.map(\.identifier) == ["tab.StreamSetu", "tab.Netflix"])
         #expect(b.filter(\.selected).map(\.identifier) == ["tab.Netflix"])          // the indicator is on Netflix, never on a hidden tab
-        #expect(b[0].label?.contains("Home, Live TV, Movies, Series, TV Guide and Podcasts") == true)
+        #expect(b[0].label?.contains("Home, Live TV, Movies, Series and TV Guide") == true)
         #expect(b.map(\.title) == ["StreamSetu", "Netflix"])
     }
 

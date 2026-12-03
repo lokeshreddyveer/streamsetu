@@ -2,8 +2,8 @@ import Foundation
 
 /// How long what Explore asked of a source stays fresh: each kind of data has its own window, and a source that publishes on a schedule is asked again at its next publication,
 /// not on a fixed timer. The windows are targets to tune against measurements, not facts about any source.
-enum ExploreDataKind: String, CaseIterable, Sendable {
-    case dailyRegionalChart, trendingChart, weeklyChart, newReleases, editorialCollection, genreMapping, supportedCountries, recordingMetadata, providerCapabilities
+enum ExploreDataKind: String, CaseIterable, Codable, Sendable {
+    case dailyRegionalChart, trendingChart, weeklyChart, newReleases, editorialCollection, genreMapping, supportedCountries, recordingMetadata, providerCapabilities, catalogue
 }
 
 enum ExploreCachePolicy {
@@ -21,6 +21,7 @@ enum ExploreCachePolicy {
         case .supportedCountries: 7 * day ... 7 * day
         case .recordingMetadata: 7 * day ... 30 * day          // never longer than 30 days
         case .providerCapabilities: 1 * day ... 3 * day
+        case .catalogue: 1 * day ... 3 * day
         }
     }
 

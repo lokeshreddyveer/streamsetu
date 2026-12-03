@@ -296,7 +296,7 @@ struct DiscoverPage: View {
                     ForEach(genres) { g in
                         Button { openGenre(g.key) } label: {
                             Text(SMGenres.byKey[g.key]?.name.loc ?? LocalizedStringKey(g.title)).font(.system(size: 12, weight: .medium)).lineLimit(1).padding(.horizontal, 12).padding(.vertical, 6)
-                                .background(Color.primary.opacity(0.10), in: Capsule())
+                                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                         }.buttonStyle(.plain).accessibilityLabel(Text("\(g.title), \(g.count) titles")).atlas("control.home.genre")
                     }
                 }.padding(.vertical, 2)
@@ -668,13 +668,13 @@ struct CollectionsPage: View {
                 ForEach(collections) { col in
                     Button { selectedID = col.id } label: {
                         Text("\(col.name) · \(col.itemCount)").font(Typography.row).padding(.horizontal, 11).frame(height: 28)
-                            .background(selectedID == col.id ? Color.white.opacity(0.09) : Color.white.opacity(0.04), in: Capsule())
-                            .foregroundStyle(selectedID == col.id ? ColorTokens.textPrimary : ColorTokens.textSecondary)
+                            .background(selectedID == col.id ? Color.primary.opacity(0.08) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .foregroundStyle(selectedID == col.id ? ColorTokens.accentDefault : ColorTokens.textSecondary)
                     }
                     .buttonStyle(.plain)
                     .contextMenu { Button("Rename…") { rename(col) }; Button("Delete", role: .destructive) { confirmDelete = col } }.atlas("context.home.collectionChip")
                 }
-                Button { create() } label: { Label("New collection", systemImage: "plus").font(Typography.row).padding(.horizontal, 11).frame(height: 28).overlay(Capsule().strokeBorder(ColorTokens.glassEdge)) }
+                Button { create() } label: { Label("New collection", systemImage: "plus").font(Typography.row).padding(.horizontal, 11).frame(height: 28).foregroundStyle(ColorTokens.textSecondary) }
                     .buttonStyle(.plain).atlas("screen.shortcut.collections")
                 Spacer()
             }

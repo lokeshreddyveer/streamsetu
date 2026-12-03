@@ -81,7 +81,7 @@ struct MusicLibrarySourceStore: @unchecked Sendable {
     static let likesKey = "music.library.likesPlacement"
     static let playlistsKey = "music.library.playlistsPlacement"
     let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     var source: MusicLibrarySource? {
         get { defaults.string(forKey: Self.sourceKey).flatMap(MusicLibrarySource.init(storedID:)) }

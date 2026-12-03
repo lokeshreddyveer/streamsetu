@@ -150,7 +150,7 @@ struct MusicAlbumDiscGroup<Item: Hashable & Sendable>: Hashable, Sendable {
 
 enum MusicAlbumTrackView {
     enum Sort: String, CaseIterable, Sendable { case releaseOrder, title, duration }
-    enum Filter: String, CaseIterable, Sendable { case all, favourites, unplayed }
+    enum Filter: String, CaseIterable, Sendable { case all, favourites, unplayed, saved }
 
     /// The disc numbers a list carries. A song with no disc number counts as disc 1 (as the playback modes do), so its disc is always present.
     static func discNumbers(_ raw: [Int?]) -> [Int] {
@@ -168,12 +168,13 @@ enum MusicAlbumTrackView {
     }
 
     /// A VIEW of the tracks: a new array, the source is never reordered. `releaseOrder` returns the source order as given.
-    static func view(_ items: [MusicAlbumTrackItem], query: String, sort: Sort, filter: Filter, liked: Set<String>, played: Set<String>) -> [MusicAlbumTrackItem] {
+    static func view(_ items: [MusicAlbumTrackItem], query: String, sort: Sort, filter: Filter, liked: Set<String>, played: Set<String>, saved: Set<String> = []) -> [MusicAlbumTrackItem] {
         var out = items
         switch filter {
         case .all: break
         case .favourites: out = out.filter { liked.contains($0.id) }
         case .unplayed: out = out.filter { !played.contains($0.id) }
+        case .saved: out = out.filter { saved.contains($0.id) }
         }
         let q = MusicAlbumEditionComparison.fold(query)
         if !q.isEmpty {

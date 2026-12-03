@@ -3,7 +3,7 @@ import Foundation
 enum MusicSetupStep: Int, CaseIterable, Sendable { case languages, genres, artists, extras }
 
 /// The first-run "tell Music what you like" flow as plain values: the steps, the person's picks, and how the picks join their taste preferences. No screen, no network.
-/// Every step can be skipped and nothing is required; the picks shape Recently Added, Radio and autoplay, and songs in a genre marked "not for me" are left out of them.
+/// Every step can be skipped and nothing is required; the picks shape Radio and autoplay, and songs in a genre marked "not for me" are left out of them.
 struct MusicSetupFlow: Equatable, Sendable {
     var step: MusicSetupStep = .languages
     var languages: Set<String> = []

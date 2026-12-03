@@ -10,8 +10,8 @@ enum AtlasMusicScreens {
     }
 
     static let all: [AtlasEntry] = [
+        c("control.music.podcastsSection", "Podcasts sections", "Inside Music, Podcasts: Discover, Following, Recently Played and Up Next. A show or a category has its own Back and shows the page alone.", ["Music", "Podcasts"]),
         s("screen.music.home", "Music Listen Now", "Quick picks and shelves of music from your music sources. It is the first place in the Music sidebar.", ["Music", "Listen Now"], aliases: ["music home", "listen now", "listen to music"], related: ["screen.destination.music"]),
-        s("screen.music.recentlyAdded", "Music Recently Added", "Only what you chose: new albums from your artists, songs in the languages and genres you picked, and what you saved recently.", ["Music", "Recently Added"], aliases: ["new for me", "what is new"]),
         s("screen.music.explore", "Music Explore", "Browse the genres your music source offers. Pick one to see its songs, albums and playlists.", ["Music", "Explore"], aliases: ["browse music", "music genres"]),
         s("screen.music.radio", "Music Radio", "Stations that play an endless mix: featured and regional stations for your country, stations from your artists and songs, and genre and language stations. Recently played stations are kept on this Mac.", ["Music", "Radio"], aliases: ["start radio", "song radio", "artist radio", "genre radio", "language radio"]),
         s("screen.music.search", "Music Search", "Search songs, albums, artists and playlists in your music sources. Command K opens a quick search over any Music page.", ["Music", "Search"], aliases: ["search songs", "find a song"]),

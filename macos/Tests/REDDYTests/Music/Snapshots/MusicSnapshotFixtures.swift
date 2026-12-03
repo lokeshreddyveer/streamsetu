@@ -171,6 +171,8 @@ final class MusicSnapshotWorld {
     let hub: MusicHub
     let data: MusicSnapshotData
     let localPlaylistID: UUID
+    /// The Explore screen's model for the scenario that is drawing it.
+    var exploreModel: ExploreModel?
     private let suite: String
 
     init() throws {
@@ -204,10 +206,12 @@ final class MusicSnapshotWorld {
         #if DEBUG
         hub.player.installSnapshotState(queue: Array(data.tracks.prefix(14)), startAt: 2, playing: true, position: 83, duration: 215)
         #endif
-        UserDefaults.standard.removeObject(forKey: MusicShellKeys.destination)
+        UserDefaults.app.removeObject(forKey: MusicShellKeys.destination)
     }
 
     func cleanup() {
+        // Explore's charts in a snapshot are resolved through the shared chart cache on disk: what they stored is not left behind.
+        MusicCatalogRuntime.shared.charts.cache.discard(chartIDPrefix: "explore:")
         UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
     }

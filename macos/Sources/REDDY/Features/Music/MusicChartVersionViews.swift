@@ -26,7 +26,7 @@ struct MusicChartVersionButtons: View {
                 Text(verbatim: v.kind + " · " + v.title)
             }
             .help(v.track.title)
-            .accessibilityLabel(Localized.string("%1$@: %2$@", v.kind, v.track.title))
+            .accessibilityLabel(Localized.string("%1$@: %2$@", v.kind, v.track.shownTitle))
             .atlas("control.music.chartChooseVersion")
         }
     }

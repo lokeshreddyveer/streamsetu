@@ -7,6 +7,8 @@ enum MusicMergeRule {
 
     enum Blocker: String, Sendable, Hashable {
         case differentStrongIDSameScheme, lifeYearsApart, durationApart, filmYearsApart, noMergeDecision, languageCountry
+        /// Both sides name their artists and no artist is shared: the same title by someone else.
+        case creditsDisagree
     }
 
     struct Signal: Sendable, Hashable {
@@ -33,6 +35,9 @@ enum MusicMergeRule {
         case reject
     }
 
+    /// Kinds whose titles are shared by unrelated things (two albums, films, works or playlists with one name): a title alone is not even a candidate for them. People and groups keep the weaker rule (a name is never one of the two signals a merge needs).
+    static let needsMoreThanATitle: Set<MusicEntityKind> = [.album, .release, .recording, .work, .film, .series, .playlist]
+
     static let mergeThreshold: Float = 0.85
     static let probableThreshold: Float = 0.60
 
@@ -47,7 +52,11 @@ enum MusicMergeRule {
         // A name is never enough by itself; for a person it never counts as one of the two signals either.
         let independent = strong.keys.filter { !(e.kind == .person && $0 == .name) }
         if independent.count >= 2, combined >= mergeThreshold { return .merge }
-        if combined >= probableThreshold { return .probable }
+        if combined >= probableThreshold {
+            // A title is never enough for a work or a recording: without a second, independent signal (the artist, the year, the tracklist, the length) it is not even a candidate.
+            if strong.keys.allSatisfy({ $0 == .name }), Self.needsMoreThanATitle.contains(e.kind) { return .reject }
+            return .probable
+        }
         return .reject
     }
 

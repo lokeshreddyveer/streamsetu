@@ -25,7 +25,7 @@ final class MusicLibraryListModel<Item: Sendable> {
 
     /// `signature` names the source list cheaply (count plus first and last id); a different one rebuilds the entries. `history` is only read
     /// while the entries are rebuilt, and only when the sort needs play times.
-    func apply(items: [Item], signature: String, request: MusicLibraryRequest, history: [PlayRecord] = []) {
+    func apply(items: [Item], signature: String, request: MusicLibraryRequest, history: [PlayRecord] = [], stats: [String: MusicLibraryStat] = [:]) {
         if signature == self.signature, request == lastRequest, hasResult { return }
         task?.cancel()
         let rebuild = signature != self.signature
@@ -41,7 +41,8 @@ final class MusicLibraryListModel<Item: Sendable> {
         task = Task.detached(priority: .userInitiated) { [weak self] in
             let built: [MusicLibraryEntry]
             if let cachedEntries { built = cachedEntries } else {
-                let played = needsPlays ? MusicPlayInfo(last: MusicLibraryEngine.lastPlayed(history), counts: MusicLibraryEngine.playCounts(history)) : MusicPlayInfo()
+                var played = needsPlays ? MusicPlayInfo(last: MusicLibraryEngine.lastPlayed(history), counts: MusicLibraryEngine.playCounts(history)) : MusicPlayInfo()
+                played.stats = stats
                 var list: [MusicLibraryEntry] = []
                 list.reserveCapacity(items.count)
                 for (i, item) in items.enumerated() {
@@ -79,6 +80,8 @@ final class MusicLibraryListModel<Item: Sendable> {
 struct MusicPlayInfo: Sendable {
     var last: [String: Double] = [:]
     var counts: [String: Int] = [:]
+    /// What the library holds by each artist or album (by uid), for the Artists and Albums tabs.
+    var stats: [String: MusicLibraryStat] = [:]
 }
 
 /// Everything the Library page keeps between tabs. One model per kind of list; each is created once and reused.
@@ -87,8 +90,8 @@ final class MusicLibraryModels {
     let songs = MusicLibraryListModel<MusicTrack> { t, _, played in MusicLibraryEngine.trackEntry(t, playedAt: played.last[t.uid] ?? 0, plays: played.counts[t.uid] ?? 0) }
     let podcasts = MusicLibraryListModel<MusicTrack> { t, _, played in MusicLibraryEngine.trackEntry(t, playedAt: played.last[t.uid] ?? 0, plays: played.counts[t.uid] ?? 0) }
     let local = MusicLibraryListModel<MusicTrack> { t, _, played in MusicLibraryEngine.trackEntry(t, playedAt: played.last[t.uid] ?? 0, plays: played.counts[t.uid] ?? 0) }
-    let albums = MusicLibraryListModel<MusicAlbum> { a, _, _ in MusicLibraryEngine.albumEntry(a) }
-    let artists = MusicLibraryListModel<MusicArtist> { a, _, _ in MusicLibraryEngine.artistEntry(a) }
+    let albums = MusicLibraryListModel<MusicAlbum> { a, _, played in MusicLibraryEngine.albumEntry(a, stat: played.stats[MusicLibraryIdentity.shared.canonical(a.uid)]) }
+    let artists = MusicLibraryListModel<MusicArtist> { a, _, played in MusicLibraryEngine.artistEntry(a, stat: played.stats[MusicLibraryIdentity.shared.canonical(a.uid)]) }
     let playlists = MusicLibraryListModel<LocalPlaylist> { p, _, _ in MusicLibraryEngine.playlistEntry(p) }
     let history = MusicLibraryListModel<PlayRecord> { r, _, _ in MusicLibraryEngine.trackEntry(r.track, playedAt: r.at.timeIntervalSince1970) }
     /// The local files tab loads its tracks once from the local provider.

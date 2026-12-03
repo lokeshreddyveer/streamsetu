@@ -6,11 +6,12 @@ import Foundation
 // MARK: - tabs
 
 enum MusicLibraryTab: String, CaseIterable, Identifiable, Sendable, Codable {
-    case songs, albums, artists, playlists, podcasts, history, local
+    case overview, artists, albums, songs, playlists, podcasts, history, local
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .overview: Localized.string("All")
         case .songs: Localized.string("Songs")
         case .albums: Localized.string("Albums")
         case .artists: Localized.string("Artists")
@@ -23,6 +24,7 @@ enum MusicLibraryTab: String, CaseIterable, Identifiable, Sendable, Codable {
 
     var symbol: String {
         switch self {
+        case .overview: "square.grid.2x2"
         case .songs: "heart"
         case .albums: "square.stack"
         case .artists: "person.2"
@@ -38,27 +40,29 @@ enum MusicLibraryTab: String, CaseIterable, Identifiable, Sendable, Codable {
 
     /// Songs are rows by nature; the other tabs hold cards.
     var holdsSongs: Bool {
-        switch self { case .songs, .podcasts, .history, .local: true; case .albums, .artists, .playlists: false }
+        switch self { case .songs, .podcasts, .history, .local: true; case .overview, .albums, .artists, .playlists: false }
     }
 
     var sorts: [MusicLibrarySort] {
         switch self {
+        case .overview: []
         case .songs: [.recentlyAdded, .recentlyPlayed, .mostPlayed, .title, .artist, .album, .duration]
         case .podcasts: [.recentlyAdded, .recentlyPlayed, .title, .duration]
-        case .albums: [.recentlyAdded, .title, .artist, .releaseDate]
-        case .artists: [.recentlyAdded, .title]
+        case .albums: [.recentlyAdded, .recentlyPlayed, .title, .artist, .releaseDate, .mostPlayed, .trackCount]
+        case .artists: [.recentlyAdded, .title, .recentlyPlayed, .mostPlayed, .savedSongs, .savedAlbums]
         case .playlists: [.userOrder, .recentlyAdded, .title]
-        case .history: [.recentlyPlayed, .title, .artist, .duration]
+        case .history: [.recentlyPlayed, .mostPlayed]
         case .local: [.userOrder, .recentlyPlayed, .mostPlayed, .title, .artist, .album, .duration]
         }
     }
 
-    var defaultSort: MusicLibrarySort { sorts[0] }
+    var defaultSort: MusicLibrarySort { sorts.first ?? .recentlyAdded }
 
     var modes: [MusicLibraryViewMode] {
         switch self {
         case .songs, .podcasts, .local: [.list, .compact, .table, .grid]
         case .history: [.list, .compact]
+        case .overview: []
         case .albums, .artists, .playlists: [.grid, .list, .compact]
         }
     }
@@ -103,6 +107,8 @@ enum MusicLibrarySort: String, CaseIterable, Identifiable, Sendable, Codable {
     case recentlyAdded, recentlyPlayed, title, artist, album, releaseDate, duration, userOrder
     /// Added later: the play count over the whole history. Older saved values still decode, since no raw value changed.
     case mostPlayed
+    /// For Artists and Albums: how many saved songs, how many saved albums, how many songs an album has.
+    case savedSongs, savedAlbums, trackCount
     var id: String { rawValue }
 
     var title: String {
@@ -116,6 +122,9 @@ enum MusicLibrarySort: String, CaseIterable, Identifiable, Sendable, Codable {
         case .duration: Localized.string("Duration")
         case .userOrder: Localized.string("My order")
         case .mostPlayed: Localized.string("Most played")
+        case .savedSongs: Localized.string("Saved songs")
+        case .savedAlbums: Localized.string("Saved albums")
+        case .trackCount: Localized.string("Track count")
         }
     }
 
@@ -129,6 +138,7 @@ enum MusicLibrarySort: String, CaseIterable, Identifiable, Sendable, Codable {
         case .duration: Localized.string("Longest first")
         case .userOrder: Localized.string("Reverse my order")
         case .mostPlayed: Localized.string("Least played first")
+        case .savedSongs, .savedAlbums, .trackCount: Localized.string("Fewest first")
         }
     }
 }
@@ -155,7 +165,7 @@ enum MusicLibraryModeRules {
 
     static func defaultMode(for tab: MusicLibraryTab, count: Int) -> MusicLibraryViewMode {
         switch tab {
-        case .songs, .podcasts, .local, .history: .list
+        case .songs, .podcasts, .local, .history, .overview: .list
         case .albums, .artists, .playlists: count > gridDefaultLimit ? .list : .grid
         }
     }
@@ -174,9 +184,11 @@ struct MusicLibraryFilterState: Codable, Equatable, Sendable {
     var query = ""
     /// A provider id (`local`, `youtube`, ...); nil means every source.
     var source: String?
+    /// The view of the tab chosen with its scope row (Following, Downloaded, ...), by stored name; nil means All. Old saved filters decode without it.
+    var scope: String?
 
     var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    var isActive: Bool { !trimmedQuery.isEmpty || source != nil }
+    var isActive: Bool { !trimmedQuery.isEmpty || source != nil || scope != nil }
     /// Every word of the query, folded for comparison.
     var terms: [String] {
         MusicLibraryEngine.fold(trimmedQuery).split(whereSeparator: \.isWhitespace).map(String.init)
@@ -195,7 +207,7 @@ struct MusicLibraryViewState: Codable, Equatable, Sendable {
 struct MusicLibraryPrefs: @unchecked Sendable {
     static let key = "music.library.view"
     let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     var state: MusicLibraryViewState {
         get {
@@ -297,6 +309,7 @@ enum MusicLibraryEmptyAction: String, CaseIterable, Identifiable, Sendable {
     /// The actions an empty tab shows, in order.
     static func actions(for tab: MusicLibraryTab) -> [MusicLibraryEmptyAction] {
         switch tab {
+        case .overview: [.likeSong, .newPlaylist, .importMusic, .explore, .connectAccounts, .localFiles]
         case .songs: [.likeSong, .importMusic, .explore, .connectAccounts, .localFiles]
         case .albums: [.explore, .importMusic, .connectAccounts]
         case .artists: [.explore, .importMusic, .connectAccounts]
@@ -331,6 +344,10 @@ struct MusicLibraryEntry: Sendable, Equatable {
     var sortTitle = ""
     var sortSubtitle = ""
     var sortAlbum = ""
+    /// Saved songs credited to an artist (or on an album), saved albums by an artist, and the songs an album has: from what the library holds, 0 when unknown.
+    var songs = 0
+    var albums = 0
+    var trackCount = 0
 }
 
 struct MusicLibraryRequest: Equatable, Sendable {
@@ -354,12 +371,16 @@ enum MusicLibraryEngine {
               isPodcast: t.isPodcast == true, playedAt: playedAt, plays: plays)
     }
 
-    static func albumEntry(_ a: MusicAlbum) -> MusicLibraryEntry {
-        entry(title: a.title, subtitle: a.artists.map(\.name).joined(separator: ", "), provider: a.providerID, year: year(of: a.releaseDate))
+    static func albumEntry(_ a: MusicAlbum, stat: MusicLibraryStat? = nil) -> MusicLibraryEntry {
+        var e = entry(title: a.title, subtitle: a.artists.map(\.name).joined(separator: ", "), provider: a.providerID, playedAt: stat?.lastPlayed ?? 0, year: year(of: a.releaseDate), plays: stat?.plays ?? 0)
+        e.songs = stat?.songs ?? 0; e.trackCount = a.totalTracks ?? 0
+        return e
     }
 
-    static func artistEntry(_ a: MusicArtist) -> MusicLibraryEntry {
-        entry(title: a.name, subtitle: a.genres.joined(separator: ", "), provider: a.providerID)
+    static func artistEntry(_ a: MusicArtist, stat: MusicLibraryStat? = nil) -> MusicLibraryEntry {
+        var e = entry(title: a.name, subtitle: a.genres.joined(separator: ", "), provider: a.providerID, playedAt: stat?.lastPlayed ?? 0, plays: stat?.plays ?? 0)
+        e.songs = stat?.songs ?? 0; e.albums = stat?.albums ?? 0
+        return e
     }
 
     static func playlistEntry(_ p: LocalPlaylist) -> MusicLibraryEntry {
@@ -410,6 +431,9 @@ enum MusicLibraryEngine {
         case .title: by { cmp($0.sortTitle, $1.sortTitle) }
         case .artist: by { let c = cmp($0.sortSubtitle, $1.sortSubtitle); return c != 0 ? c : cmp($0.sortTitle, $1.sortTitle) }
         case .album: by { let c = cmp($0.sortAlbum, $1.sortAlbum); return c != 0 ? c : cmp($0.sortTitle, $1.sortTitle) }
+        case .savedSongs: by { $0.songs != $1.songs ? ($0.songs > $1.songs ? -1 : 1) : cmp($0.sortTitle, $1.sortTitle) }
+        case .savedAlbums: by { $0.albums != $1.albums ? ($0.albums > $1.albums ? -1 : 1) : cmp($0.sortTitle, $1.sortTitle) }
+        case .trackCount: by { $0.trackCount != $1.trackCount ? ($0.trackCount > $1.trackCount ? -1 : 1) : cmp($0.sortTitle, $1.sortTitle) }
         case .releaseDate: by { $0.year == $1.year ? 0 : ($0.year > $1.year ? -1 : 1) }
         case .duration: by { $0.durationMs == $1.durationMs ? 0 : ($0.durationMs < $1.durationMs ? -1 : 1) }
         }

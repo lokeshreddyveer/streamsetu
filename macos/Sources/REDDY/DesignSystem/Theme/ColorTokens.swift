@@ -17,7 +17,10 @@ enum ColorTokens {
     static var elevated: Color { Color(hex: p.elevated) }
     static var accentDefault: Color { Color(hex: p.accent) }
     /// The accent in force: the person's choice in Settings, else the theme's. Use this, not `ColorTokens.accent` (which ignores the theme).
-    static var accent: Color { ThemeStore.state.userAccent ?? accentDefault }
+    static var accent: Color { ThemeStore.state.userAccent.map { visibleAccent($0, onSurfaces: [p.background, p.surface, p.card]) } ?? accentDefault }
+    /// The accent for normal-sized text (a link, a selected word): 4.5:1 against the lightest surface. `accent` is for underlines, icons and selection marks (3:1), where the chosen colour is kept further. Both come from the same
+    /// choice, and each is changed only as far as its own minimum needs.
+    static var accentText: Color { visibleAccent(accent, onSurfaces: [p.background, p.surface, p.card], minimum: 4.5) }
     static var live: Color { accentDefault }
     static var barFill: Color { Color(hex: p.bar) }
     static var glassFill: Color { Color(hex: p.glass) }
@@ -49,14 +52,34 @@ enum ColorTokens {
 }
 
 extension ColorTokens {
+    /// An accent the person picked, kept visible: when it would be under 3:1 against the lightest of the theme's surfaces (a deep indigo on a near-black theme) it is lightened toward white until it is, and not a step more (`minimum` is 3 for interface parts and 4.5 for text).
+    /// An accent that is already visible is returned exactly as chosen.
+    static func visibleAccent(_ color: Color, onSurfaces surfaces: [UInt32], minimum: Double = 3) -> Color {
+        func lin(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        func lum(_ h: UInt32) -> Double { 0.2126 * lin(Double((h >> 16) & 255) / 255) + 0.7152 * lin(Double((h >> 8) & 255) / 255) + 0.0722 * lin(Double(h & 255) / 255) }
+        // the lightest of the surfaces is the hardest for a light accent to stand out from
+        let bg = surfaces.map(lum).max() ?? 0
+        let r = color.resolve(in: EnvironmentValues())
+        let (cr, cg, cb) = (Double(r.red), Double(r.green), Double(r.blue))
+        func ratio(_ t: Double) -> Double {
+            let (a, b, c) = (cr + (1 - cr) * t, cg + (1 - cg) * t, cb + (1 - cb) * t)
+            let l = 0.2126 * lin(a) + 0.7152 * lin(b) + 0.0722 * lin(c)
+            return (max(l, bg) + 0.05) / (min(l, bg) + 0.05)
+        }
+        guard ratio(0) < minimum else { return color }
+        var t = 0.0
+        while t < 1, ratio(t) < minimum + 0.05 { t += 0.02 }
+        return Color(.sRGB, red: cr + (1 - cr) * t, green: cg + (1 - cg) * t, blue: cb + (1 - cb) * t, opacity: Double(r.opacity))
+    }
+
     /// Relative luminance (WCAG) of a colour, 0 for black to 1 for white.
     static func luminance(of color: Color) -> Double {
         let r = color.resolve(in: EnvironmentValues())
         return 0.2126 * Double(r.linearRed) + 0.7152 * Double(r.linearGreen) + 0.0722 * Double(r.linearBlue)
     }
     /// The label colour for text or an icon drawn on a solid `accent` fill: near-black on light accents, white on dark ones,
-    /// whichever gives the stronger contrast (the crossover is a luminance of about 0.19 against near-black).
-    static func onAccent(_ accent: Color) -> Color { luminance(of: accent) > 0.19 ? Color(hex: 0x0B0D12) : .white }
+    /// whichever gives the stronger contrast (the crossover is a luminance of about 0.18 against the near-black ink, where both read at about 4.6:1).
+    static func onAccent(_ accent: Color) -> Color { luminance(of: accent) > 0.18 ? Color(hex: 0x030407) : .white }
 }
 
 private struct OnAccentLabel: ViewModifier {

@@ -42,7 +42,7 @@ struct MusicLibraryFacetRows: View {
         } else {
             HStack(spacing: MusicSpace.xs) {
                 Label(title, systemImage: symbol).musicText(.caption).foregroundStyle(ColorTokens.textTertiary).fixedSize()
-                ScrollView(.horizontal, showsIndicators: false) {
+                MusicHorizontalScroll {
                     HStack(spacing: MusicSpace.xxs) {
                         ForEach(list) { f in
                             MusicChip(title: label(f), selected: picked.wrappedValue == f.key) {

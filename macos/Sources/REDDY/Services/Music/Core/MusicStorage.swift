@@ -31,13 +31,14 @@ enum MusicStorage {
 
     /// Where earlier builds kept everything.
     static var legacyRoot: URL? {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
+        guard !TestIsolation.isIsolated else { return nil }
+        return FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first?
             .appendingPathComponent("StreamSetu", isDirectory: true).appendingPathComponent("Music", isDirectory: true)
     }
 
     /// Moves an old `StreamSetu/Music` folder to the new place once. It never runs under test, and never over a folder that already exists.
     private static let migrated: Void = {
-        guard ProcessInfo.processInfo.environment["STREAMSETU_TESTING"] == nil else { return }
+        guard !TestIsolation.isIsolated else { return }
         let fm = FileManager.default
         let target = StorageService.applicationSupport.appendingPathComponent("Music", isDirectory: true)
         guard let old = legacyRoot, fm.fileExists(atPath: old.path), !fm.fileExists(atPath: target.path) else { return }

@@ -1,8 +1,8 @@
 import SwiftUI
 
 // The chart pieces of the Music screens: a chart's rows are resolved to playable copies (see `MusicChartResolver`), rows still being looked up show a
-// quiet spinner and stay tappable, a copy that differs from the chart's row says so in a small note, and songs with no copy are hidden by default
-// with one line that says how many and a button to show them.
+// quiet spinner and stay tappable, and a copy that differs from the chart's row says so in a small note. Songs with no copy are simply not listed (no banner, no button): a preview
+// is filled from the next songs in order instead (see `MusicChartSession.published`), and a full chart keeps each song's own place.
 
 /// What a row of a chart list is told: its status line and what a tap does (resolve this row first, then play).
 struct MusicChartRowHooks {
@@ -12,6 +12,10 @@ struct MusicChartRowHooks {
     var versions: [MusicChartVersionChoice] = []
     /// Makes a copy the row's copy and plays it.
     var choose: (@MainActor (MusicTrack) -> Void)?
+    /// How the song moved since a comparable earlier reading of this chart; nil when there is none.
+    var movement: ExploreChartMovement?
+    /// The place the source gave this song, shown whatever order or filter the list is in; nil for the session's own numbering.
+    var sourceRank: Int?
 }
 
 /// Connects the shared chart resolver to this app: the lock, the Never play list, the network rules, the stream checks and the pre-resolver.
@@ -60,29 +64,6 @@ struct MusicChartRowHooks {
     }
 }
 
-/// "<N> songs from this chart are not available right now" with a Show / Hide button. Nothing when every row is playable or still resolving.
-struct MusicChartNote: View {
-    let session: MusicChartSession
-
-    var body: some View {
-        let n = session.unavailableCount
-        if n > 0 {
-            HStack(spacing: MusicSpace.xs) {
-                Image(systemName: "info.circle").font(MusicTokens.iconSmall).foregroundStyle(ColorTokens.textTertiary).accessibilityHidden(true)
-                Text(verbatim: Localized.plural(n, one: "%@ song is not available right now", other: "%@ songs are not available right now"))
-                    .font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
-                Spacer(minLength: MusicSpace.sm)
-                Button(session.showUnavailable ? Localized.string("Hide") : Localized.string("Show")) { session.showUnavailable.toggle() }
-                    .musicButton(.tertiary, size: .compact, accentText: true)
-                    .accessibilityLabel(session.showUnavailable ? "Hide the songs that are not available" : "Show the songs that are not available")
-                    .atlas("control.music.chartShowUnavailable")
-            }
-            .accessibilityElement(children: .contain)
-            .padding(.horizontal, MusicSpace.sm)
-        }
-    }
-}
-
 /// Play and Shuffle for a chart: only verified playable songs are queued, in chart order; later rows join as they are confirmed.
 struct MusicChartPlayButtons: View {
     let hub: MusicHub
@@ -103,6 +84,18 @@ struct MusicChartList: View {
     let hub: MusicHub
     let session: MusicChartSession
     var numbered = true
+    /// The album column of the rows: on by default (a chart page), off for a compact preview.
+    var showsAlbum = true
+    /// Headings above the rows (a full chart page); off for a preview.
+    var showsHeader = false
+    /// By `ExploreItemKey`; empty when the chart has no comparable earlier reading.
+    var movements: [String: ExploreChartMovement] = [:]
+    /// By `ExploreItemKey`: the source's place of each song, kept when the list is filtered or reordered.
+    var sourceRanks: [String: Int] = [:]
+    /// A preview of this many rows, filled from verified songs only (see `MusicChartSession.published`); nil lists every row the chart has.
+    var capacity: Int?
+    /// Rows numbered 1, 2, 3 ... in the order shown (a collection, not a ranking); off keeps each song's own place.
+    var continuousNumbers = false
     var hasMore = false
     var loadingMore = false
     var loadFailed = false
@@ -110,13 +103,16 @@ struct MusicChartList: View {
     var retry: (() -> Void)?
     var emptyMessage = Localized.string("There are no songs here.")
 
+    private var tracks: [MusicTrack] { capacity.map { session.publishedTracks(capacity: $0) } ?? session.shownTracks }
+
     var body: some View {
+        let shown = tracks
+        let positions: [String: Int] = continuousNumbers ? Dictionary(shown.enumerated().map { ($1.uid, $0 + 1) }, uniquingKeysWith: { a, _ in a }) : [:]
         VStack(alignment: .leading, spacing: MusicSpace.xs) {
-            MusicChartNote(session: session)
-            MusicTrackList(hub: hub, tracks: session.shownTracks, showsTools: false, numbered: numbered, canSort: false, showsAlbumByDefault: true,
+            MusicTrackList(hub: hub, tracks: shown, showsTools: false, numbered: numbered, canSort: false, showsAlbumByDefault: showsAlbum,
                            hasMore: hasMore, loadingMore: loadingMore, loadFailed: loadFailed, loadMore: loadMore, retry: retry,
                            emptyMessage: session.isResolving ? Localized.string("Checking which songs can play…") : emptyMessage,
-                           chartHooks: { hooks(for: $0) }, onRowVisible: { session.noteVisible(uid: $0.uid, $1) })
+                           showsColumnHeader: showsHeader, chartHooks: { hooks(for: $0, positions: positions) }, onRowVisible: { session.noteVisible(uid: $0.uid, $1) })
         }
         .onChange(of: hub.player.failedUIDs) { old, failed in
             for uid in failed.subtracting(old) { session.noteFailed(uid: uid) }
@@ -124,7 +120,7 @@ struct MusicChartList: View {
         }
     }
 
-    private func hooks(for t: MusicTrack) -> MusicChartRowHooks? {
+    private func hooks(for t: MusicTrack, positions: [String: Int] = [:]) -> MusicChartRowHooks? {
         guard let e = session.entry(forUID: t.uid) else { return nil }
         let uid = t.uid
         let choices = ([e.original] + e.alternates).map(MusicChartVersionChoice.init)
@@ -136,7 +132,7 @@ struct MusicChartList: View {
                 Task { await session.play(from: pick.uid, player: MusicChartBinding.playerHooks(hub, chartID: session.chartID)) }
             }
         }
-        return MusicChartRowHooks(status: e.status, play: play, versions: choices, choose: chooser)
+        return MusicChartRowHooks(status: e.status, play: play, versions: choices, choose: chooser, movement: movements[ExploreItemKey.key(.track(t))], sourceRank: sourceRanks[ExploreItemKey.key(.track(t))] ?? positions[t.uid] ?? positions[e.original.uid])
     }
 }
 
@@ -194,13 +190,29 @@ struct MusicChartSongs: View {
     let tracks: [MusicTrack]
     let chartID: String
     var numbered = false
+    var showsAlbum = true
+    var showsHeader = false
+    var movements: [String: ExploreChartMovement] = [:]
+    var sourceRanks: [String: Int] = [:]
+    /// A preview of this many rows: `tracks` is then the candidate pool (see `MusicAvailabilityPolicy.candidatePool`), and only verified songs are shown, in order, with the space held until they are.
+    var capacity: Int?
+    var continuousNumbers = false
     @State private var session: MusicChartSession?
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
         Group {
-            if let session { MusicChartList(hub: hub, session: session, numbered: numbered) }
-            else { MusicTrackList(hub: hub, tracks: tracks, showsTools: false, numbered: numbered, canSort: false) }
+            if let session {
+                VStack(alignment: .leading, spacing: MusicSpace.xs) {
+                    MusicChartList(hub: hub, session: session, numbered: numbered, showsAlbum: showsAlbum, showsHeader: showsHeader, movements: movements, sourceRanks: sourceRanks, capacity: capacity, continuousNumbers: continuousNumbers)
+                    // the room the preview will fill stays held while its songs are checked: nothing appears and is taken away, and nothing below moves
+                    if let capacity, session.isFilling(capacity: capacity) {
+                        ForEach(0..<max(0, capacity - session.published(capacity: capacity).count), id: \.self) { _ in MusicSkeletonRow().frame(height: MusicSpace.huge + MusicSpace.sm) }
+                    }
+                }
+            } else if let capacity {
+                VStack(alignment: .leading, spacing: MusicSpace.xs) { ForEach(0..<capacity, id: \.self) { _ in MusicSkeletonRow().frame(height: MusicSpace.huge + MusicSpace.sm) } }
+            } else { MusicTrackList(hub: hub, tracks: tracks, showsTools: false, numbered: numbered, canSort: false, showsAlbumByDefault: showsAlbum, showsColumnHeader: showsHeader) }
         }
         .task(id: tracks.map(\.uid)) {
             let s = session ?? MusicChartBinding.session(hub: hub, chartID: chartID, tracks: tracks)
@@ -211,5 +223,37 @@ struct MusicChartSongs: View {
         }
         .onChange(of: phase) { _, p in session?.setActive(p == .active) }
         .onDisappear { session?.cancel() }
+    }
+}
+
+
+/// The heading row of a ranked song list. It is built with the rows' own rules (rank cell, cover, a title of bounded width, a flexible album, a fixed length, then the room the like and more buttons take) so every heading sits over its column.
+struct MusicRankedColumnHeader: View {
+    var showsArtist = false
+    let showsAlbum: Bool
+    let showsLength: Bool
+    @Environment(\.reddyDensity) private var density
+    @Environment(\.musicRowRankWithArtwork) private var withArtwork
+
+    var body: some View {
+        HStack(spacing: 10) {
+            HStack(spacing: 12) {
+                HStack(spacing: 12) {
+                    Text(verbatim: "#").frame(width: 28)
+                    if withArtwork { Color.clear.frame(width: density.musicCover, height: 1) }
+                }
+                Text("Title").frame(minWidth: 120, maxWidth: (showsArtist || showsAlbum) ? MusicTrackRow.titleColumnMax : nil, alignment: .leading).layoutPriority(1)
+                if showsArtist { Text("Artist").frame(minWidth: 80, maxWidth: .infinity, alignment: .leading) }
+                if showsAlbum { Text("Album").frame(minWidth: 80, maxWidth: .infinity, alignment: .leading) }
+                if !showsArtist && !showsAlbum { Spacer(minLength: 8) }
+                if showsLength { Text("Length").frame(width: 48, alignment: .trailing) }
+            }
+            Color.clear.frame(width: MusicTokens.hitTarget, height: 1)
+            // the borderless More menu is a little narrower than its hit target
+            Color.clear.frame(width: MusicTokens.hitTarget - 8, height: 1)
+        }
+        .font(Typography.caption).foregroundStyle(ColorTokens.textTertiary)
+        .padding(.horizontal, 8).padding(.bottom, MusicSpace.xxs)
+        .accessibilityHidden(true)
     }
 }

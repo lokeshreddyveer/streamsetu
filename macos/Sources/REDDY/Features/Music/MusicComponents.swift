@@ -159,6 +159,12 @@ struct MusicRowOptions {
     var trailingDetail: String?
 }
 
+/// A numbered row normally shows its rank in place of the cover. A page that wants both (a chart with its artwork) turns this on for the rows below it; everywhere else the rows are as they were.
+private struct MusicRowRankWithArtworkKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    var musicRowRankWithArtwork: Bool { get { self[MusicRowRankWithArtworkKey.self] } set { self[MusicRowRankWithArtworkKey.self] = newValue } }
+}
+
 /// One track as a row: cover (or number), title, artists (each a link), optional album, an "in your playlists" mark, length, like and a menu.
 /// Clicking plays `queue` from this track; with Cmd or Shift held, or while picking rows, it selects instead.
 struct MusicTrackRow: View {
@@ -171,6 +177,7 @@ struct MusicTrackRow: View {
     var options = MusicRowOptions()
     @Environment(\.reddyAccent) private var accent
     @Environment(\.reddyDensity) private var density
+    @Environment(\.musicRowRankWithArtwork) private var rankWithArtwork
     @State private var hovering = false
     @FocusState private var focused: Bool
     /// True only while focus came from the keyboard; a click never draws the ring.
@@ -266,7 +273,7 @@ struct MusicTrackRow: View {
                     .help(display?.raw ?? "")
                 if let c = options.chart, c.versions.count > 1 { MusicChartVersionChip(hooks: c) }
                 if track.explicit { Image(systemName: "e.square.fill").font(MusicTokens.iconSmall).foregroundStyle(ColorTokens.textTertiary).accessibilityLabel("Explicit") }
-                if let c = options.chart { MusicChartRowAccessory(status: c.status) }
+                if let c = options.chart { MusicChartRowAccessory(status: c.status); if let m = c.movement { ExploreRankMovementBadge(movement: m) } }
                 if failed { Image(systemName: "exclamationmark.triangle.fill").font(MusicTokens.iconSmall).foregroundStyle(ColorTokens.danger).help(failureReason ?? "").accessibilityLabel(failureReason ?? "Could not be played. See Music Settings, About, for the reason.") }
                 if failed, options.chart == nil {
                     Button(Localized.string("Find another version")) { MusicDebugLog.log("playlist", "find another version for \(track.uid)"); hub.chooseAudioSource(for: track) }
@@ -316,12 +323,15 @@ struct MusicTrackRow: View {
     @ViewBuilder private var leading: some View {
         let size = density.musicCover
         if let index {
-            ZStack {
-                if hovering { Image(systemName: "play.fill").font(MusicTokens.iconSmall).foregroundStyle(accent) }
-                else if isCurrent { MusicCurrentRowGlyph(isPlaying: hub.player.isPlaying) }
-                else { Text(verbatim: "\(options.chart?.status.rank ?? index + 1)").font(Typography.timestamp).foregroundStyle(ColorTokens.textTertiary) }
+            HStack(spacing: 12) {
+                ZStack {
+                    if hovering { Image(systemName: "play.fill").font(MusicTokens.iconSmall).foregroundStyle(accent) }
+                    else if isCurrent { MusicCurrentRowGlyph(isPlaying: hub.player.isPlaying) }
+                    else { Text(verbatim: "\(options.chart?.sourceRank ?? options.chart?.status.rank ?? index + 1)").font(rankWithArtwork ? Typography.timestamp.monospacedDigit() : Typography.timestamp).foregroundStyle(ColorTokens.textTertiary) }
+                }
+                .frame(width: 28)
+                if rankWithArtwork { MusicArtwork(track: track, size: size, corner: MusicTokens.radiusRow) }
             }
-            .frame(width: 28)
         } else {
             MusicArtwork(track: track, size: size, corner: MusicTokens.radiusRow)
                 .overlay {

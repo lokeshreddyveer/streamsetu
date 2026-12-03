@@ -10,7 +10,7 @@ struct ArtworkMatchingGroup: View {
         SettingsGroup(title: "Artwork and details", footer: ArtworkSettingsModel.optionalNote) {
             if let m = model {
                 SettingsRow(title: "Match artwork in the background", atlas: "setting.artworkBackground", detail: ArtworkSettingsModel.switchNote) {
-                    Toggle("", isOn: Binding(get: { m.enabled }, set: { m.setEnabled($0) })).labelsHidden().toggleStyle(.switch)
+                    Toggle("", isOn: Binding(get: { m.enabled }, set: { m.setEnabled($0) })).labelsHidden().toggleStyle(SettingsSwitchStyle())
                         .accessibilityLabel("Match artwork in the background")
                 }
                 SettingsRow(title: "Matching progress", atlas: "setting.artworkBackground", detail: m.progressLine) {
@@ -20,7 +20,7 @@ struct ArtworkMatchingGroup: View {
                     }
                 }
                 SettingsRow(title: "Use mobile data or hotspots", atlas: "setting.artworkBackground", detail: "Off: matching waits for Wi-Fi or a cable.") {
-                    Toggle("", isOn: Binding(get: { m.allowCellular }, set: { m.setCellular($0) })).labelsHidden().toggleStyle(.switch).accessibilityLabel("Match artwork on mobile data")
+                    Toggle("", isOn: Binding(get: { m.allowCellular }, set: { m.setCellular($0) })).labelsHidden().toggleStyle(SettingsSwitchStyle()).accessibilityLabel("Match artwork on mobile data")
                 }
                 SettingsRow(title: "TMDB key (optional)", atlas: "setting.tmdbKey", detail: m.sourceLine + ". " + m.keyHint) {
                     HStack(spacing: 8) {
@@ -31,7 +31,7 @@ struct ArtworkMatchingGroup: View {
                 }
                 SettingsActions { Button("Test Key") { m.test() }.disabled(!m.canMatch || m.testing).atlas("control.settings.testTmdbKey") }
                 SettingsRow(title: "Use TMDB weekly trending", atlas: "control.settings.artworkTrending", detail: "Ranks Top This Week and Trending in Your Library by this week's trending titles. Only the public list is requested.") {
-                    Toggle("", isOn: Binding(get: { m.trending }, set: { m.setTrending($0) })).labelsHidden().toggleStyle(.switch).accessibilityLabel("Use TMDB weekly trending")
+                    Toggle("", isOn: Binding(get: { m.trending }, set: { m.setTrending($0) })).labelsHidden().toggleStyle(SettingsSwitchStyle()).accessibilityLabel("Use TMDB weekly trending")
                 }
                 if let text = m.message { MessageLine(message: .init(text: text, kind: m.messageFailed ? .failure : .info)) }
                 else if m.builtInRejected && m.source == .none { MessageLine(message: .init(text: ArtworkSettingsModel.brokenBuiltIn, kind: .info)) }

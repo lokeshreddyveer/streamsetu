@@ -112,11 +112,11 @@ final class MusicScheduler {
     @ObservationIgnored private var launched = false
     @ObservationIgnored private var rampTask: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         config = defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(MusicAutomationConfig.self, from: $0) } ?? MusicAutomationConfig()
     }
 
-    private func save() { if let d = try? JSONEncoder().encode(config) { UserDefaults.standard.set(d, forKey: Self.key) } }
+    private func save() { if let d = try? JSONEncoder().encode(config) { UserDefaults.app.set(d, forKey: Self.key) } }
 
     /// Starts watching. Called once when Music opens; a second call does nothing.
     func start(hub: MusicHub) {

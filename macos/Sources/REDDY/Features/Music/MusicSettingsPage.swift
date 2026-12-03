@@ -54,11 +54,15 @@ struct MusicSettingsPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .modifier(SettingsFrame(inSheet: onClose != nil))
+        .toggleStyle(SettingsSwitchStyle())
         .onAppear { tab = route.tab; query = ""; if let a = route.anchor { flashBlock(a) } }
         .onChange(of: route) { _, r in tab = r.tab; query = ""; if let a = r.anchor { flashBlock(a) } }
     }
 
     // MARK: shell
+
+    /// Escape in the search field: with text in it, it clears the text; with none, it is the sheet's Escape (the field's own handler used to swallow it, so the sheet could not be closed from the keyboard).
+    static func escapeClearsSearch(_ query: String) -> Bool { !query.isEmpty }
 
     private var closeButton: some View {
         Button(action: { onClose?() }) { Image(systemName: "xmark").accessibilityHidden(true) }
@@ -73,7 +77,7 @@ struct MusicSettingsPage: View {
                 .onSubmit { if let first = MusicSettingsSearch.search(query, in: MusicSettingsSearch.index).first?.entries.first { open(first) } }
                 .accessibilityLabel("Search settings").atlas("control.music.settingsSearch")
             #if os(macOS)
-                .onExitCommand { query = "" }
+                .onExitCommand { if Self.escapeClearsSearch(query) { query = "" } else { onClose?() } }   // the first Escape clears a search, the next one closes the sheet
             #endif
             if searching {
                 Button { query = "" } label: { Image(systemName: "xmark.circle.fill").accessibilityHidden(true) }
@@ -82,6 +86,9 @@ struct MusicSettingsPage: View {
         }
         .padding(.horizontal, Spacing.sm).frame(minHeight: MusicSettingsLayout.rowHeight)
         .background(ColorTokens.elevated, in: RoundedRectangle(cornerRadius: MusicTokens.radiusRow, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: MusicTokens.radiusRow, style: .continuous).strokeBorder(accent.opacity(searchFocused ? 0.8 : 0), lineWidth: 1.25))
+        .shadow(color: accent.opacity(searchFocused ? 0.3 : 0), radius: 6)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: searchFocused)
         .musicContrastBorder(cornerRadius: MusicTokens.radiusRow, always: false)
     }
 
@@ -112,7 +119,7 @@ struct MusicSettingsPage: View {
         }
         .padding(mode == .full ? Spacing.md : Spacing.xs).padding(.top, mode == .icons ? Spacing.xs : 0)
         .frame(width: MusicSettingsLayout.railWidth(mode)).frame(maxHeight: .infinity)
-        .background(ColorTokens.sidebar.opacity(0.5))
+        .background(LinearGradient(colors: [ColorTokens.sidebar.opacity(0.72), ColorTokens.sidebar.opacity(0.4)], startPoint: .top, endPoint: .bottom))
         .accessibilityElement(children: .contain)
     }
 
@@ -120,7 +127,7 @@ struct MusicSettingsPage: View {
         let on = tab == t && !searching
         return Button { tab = t; query = "" } label: {
             HStack(spacing: Spacing.sm) {
-                Image(systemName: t.symbol).font(MusicTokens.iconMedium).foregroundStyle(on ? accent : ColorTokens.textSecondary).frame(width: Spacing.xl)
+                SettingsIconTile(symbol: t.symbol, size: 26, active: on)
                 if mode == .full {
                     Text(LocalizedStringKey(t.title)).font(on ? Typography.bodyMedium : Typography.body).lineLimit(2).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
@@ -226,11 +233,15 @@ struct MusicSettingsPage: View {
 
     /// The pane's title and a line about it, above its cards.
     private var paneHeader: some View {
-        VStack(alignment: .leading, spacing: MusicSpace.xxs) {
-            Text(tab.title.loc).font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
-            Text(tab.blurb.loc).musicScaledText(.secondary).foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: MusicSpace.md) {
+            SettingsIconTile(symbol: tab.symbol, size: 46)
+            VStack(alignment: .leading, spacing: MusicSpace.xxs) {
+                Text(tab.title.loc).font(Typography.pageTitle).accessibilityAddTraits(.isHeader)
+                Text(tab.blurb.loc).musicScaledText(.secondary).foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, MusicSpace.xs)
     }
 
     @ViewBuilder private var blocks: some View {

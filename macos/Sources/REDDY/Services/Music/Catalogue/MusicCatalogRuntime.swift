@@ -13,7 +13,7 @@ final class MusicCatalogRuntime: @unchecked Sendable {
     private var _matcher: MusicCatalogMatcher?
     private var _country: String?
     private var _store: MusicCanonicalStore = .shared
-    private var _defaults: UserDefaults = .standard
+    private var _defaults: UserDefaults = .app
     private var libraryCountry: (@Sendable () async -> String)?
 
     var isEnabled: Bool { lock.withLock { _defaults.object(forKey: Self.settingKey) as? Bool ?? true } && matcher != nil }

@@ -61,13 +61,13 @@ final class MetadataMatchService: Sendable {
     var lookupsAllowed: @Sendable () -> Bool { get { allow.get() } set { allow.set(newValue) } }
     private let allow = AllowBox()
 
-    init(db: DatabaseManager, credentials: CredentialStore, host: String = "api.themoviedb.org", pause: UInt64 = 0, defaults: UserDefaults = .standard,
+    init(db: DatabaseManager, credentials: CredentialStore, host: String = "api.themoviedb.org", pause: UInt64 = 0, defaults: UserDefaults = .app,
          builtIn: @escaping @Sendable () -> String? = { BuiltInTMDB.token() }, pacer: RequestPacer = RequestPacer(interval: 0), fetch: @escaping Fetch) {
         self.db = db; self.credentials = credentials; self.host = host; self.pause = pause; self.fetch = fetch; self.pacer = pacer
         self.access = TMDBAccess(ownKey: { ((try? credentials.load(ref: MetadataMatchService.keyRef)) ?? nil)?.password?.trimmingCharacters(in: .whitespacesAndNewlines) }, builtIn: builtIn, defaults: defaults)
     }
 
-    convenience init(db: DatabaseManager, credentials: CredentialStore, http: HTTPClient, defaults: UserDefaults = .standard, pacer: RequestPacer) {
+    convenience init(db: DatabaseManager, credentials: CredentialStore, http: HTTPClient, defaults: UserDefaults = .app, pacer: RequestPacer) {
         self.init(db: db, credentials: credentials, defaults: defaults, pacer: pacer) { try await http.data($0, maxBytes: 2_000_000) }
     }
 

@@ -51,7 +51,7 @@ final class MusicSuggestModel {
             if Task.isCancelled { return }
             guard let self else { return }
             // What came back teaches the suggestions: its titles and artists are offered (and spell-checked against) from now on.
-            let names = self.tracks.flatMap { [$0.title] + $0.artists.map(\.name) }
+            let names = self.tracks.flatMap { [MusicDisplayTitle.shown($0.title, artists: $0.artists.map(\.name))] + $0.artists.map(\.name) }
             Task { await MusicLocalSuggestions.shared.add(names, kind: .other, weight: 1) }
             self.forQuery = q
             self.loading = false
@@ -125,7 +125,7 @@ struct MusicSuggestPanel: View {
                 Button { choose(row) } label: {
                     HStack(spacing: 16) {
                         Image(systemName: "magnifyingglass").font(MusicTokens.iconMedium).foregroundStyle(ColorTokens.textTertiary).frame(width: 22)
-                        Text(verbatim: s).font(Typography.body).lineLimit(1)
+                        Text(verbatim: MusicDisplayTitle.shown(s)).font(Typography.body).lineLimit(1)
                         Spacer(minLength: 0)
                     }
                     .frame(minHeight: 40).padding(.leading, Spacing.md).contentShape(Rectangle())
@@ -145,7 +145,7 @@ struct MusicSuggestPanel: View {
                 HStack(spacing: 12) {
                     MusicArtwork(track: t, size: 44, corner: MusicTokens.radiusRow)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: t.title).font(Typography.bodyMedium).lineLimit(1).foregroundStyle(ColorTokens.textPrimary)
+                        Text(verbatim: t.shownTitle).font(Typography.bodyMedium).lineLimit(1).foregroundStyle(ColorTokens.textPrimary)
                         Text(verbatim: t.displayArtistLine).font(Typography.caption).lineLimit(1).foregroundStyle(ColorTokens.textSecondary)
                     }
                     Spacer(minLength: 0)

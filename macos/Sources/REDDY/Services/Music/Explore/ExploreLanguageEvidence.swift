@@ -18,10 +18,18 @@ struct ExploreLanguageVerdict: Equatable, Sendable {
     var level: ExploreLanguageLevel
     /// The language the title is written in, when its writing says one. Not evidence of the lyrics: kept so a page can say how many songs have only this.
     var titleScript: MusicLanguage?
+    /// Other languages the same evidence names (a work sung in two languages): the recording is in each.
+    var additional: [MusicLanguage] = []
+    /// Evidence that is not a language: instrumental (no words), or sung in several languages with none named.
+    var special: ExploreLanguageSpecial? = nil
 
     static let unknown = ExploreLanguageVerdict(language: nil, level: .unknown, titleScript: nil)
     var isVerified: Bool { language != nil && level > .unknown }
+    /// Every language the evidence names.
+    var languages: [MusicLanguage] { (language.map { [$0] } ?? []) + additional }
 }
+
+enum ExploreLanguageSpecial: String, Sendable { case instrumental, multilingual }
 
 enum ExploreLanguageEvidence {
     /// The evidence for one song. Every input is optional: what is missing simply is not used.
@@ -36,8 +44,24 @@ enum ExploreLanguageEvidence {
 
     /// True when the song is verified to be in one of the wanted languages (`MusicLanguage.rawValue`s). Unknown never matches, whatever the title's writing is.
     static func matches(_ verdict: ExploreLanguageVerdict, wanted: Set<String>, minimum: ExploreLanguageLevel = .correction) -> Bool {
-        guard let language = verdict.language, verdict.level >= minimum else { return false }
-        return wanted.contains(language.rawValue)
+        guard verdict.language != nil, verdict.level >= minimum else { return false }
+        return verdict.languages.contains { wanted.contains($0.rawValue) }
+    }
+
+    /// The verdict for a song from MusicBrainz evidence: the languages of its work, or instrumental, or multilingual. A recording whose works disagree, whose language is undetermined, or that has no work
+    /// is unknown; it is never given a language by guessing.
+    static func verdict(for track: MusicTrack, evidence: ExploreRecordingEvidence?, collection: MusicLanguage? = nil, corrections: [String: String] = [:]) -> ExploreLanguageVerdict {
+        let script = scriptLanguage(of: track)
+        if let stated = track.hints?.language.flatMap({ MusicLanguage(stated: $0) }) { return ExploreLanguageVerdict(language: stated, level: .recording, titleScript: script) }
+        if let evidence, evidence.kind == .languages {
+            let langs = evidence.languages.compactMap { ExploreMusicBrainzLanguage.musicLanguage(iso3: $0) }
+            if let first = langs.first { return ExploreLanguageVerdict(language: first, level: .work, titleScript: script, additional: Array(langs.dropFirst())) }
+        }
+        var v = verdict(for: track, collection: collection, corrections: corrections)
+        if !v.isVerified, let evidence {
+            if evidence.kind == .instrumental { v.special = .instrumental } else if evidence.kind == .multilingual { v.special = .multilingual }
+        }
+        return v
     }
 
     struct Split<Item: Sendable>: Sendable {

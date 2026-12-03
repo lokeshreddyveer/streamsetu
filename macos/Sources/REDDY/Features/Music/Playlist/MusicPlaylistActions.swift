@@ -20,10 +20,10 @@ enum MusicPlaylistViewMode: String, CaseIterable, Identifiable, Sendable {
         switch self { case .comfortable: "list.bullet.below.rectangle"; case .compact: "list.bullet"; case .table: "tablecells" }
     }
 
-    static func load(_ defaults: UserDefaults = .standard) -> MusicPlaylistViewMode {
+    static func load(_ defaults: UserDefaults = .app) -> MusicPlaylistViewMode {
         defaults.string(forKey: key).flatMap(MusicPlaylistViewMode.init(rawValue:)) ?? .comfortable
     }
-    func save(_ defaults: UserDefaults = .standard) { defaults.set(rawValue, forKey: Self.key) }
+    func save(_ defaults: UserDefaults = .app) { defaults.set(rawValue, forKey: Self.key) }
 }
 
 /// The icon buttons that follow Play and Shuffle: add to queue, play next, download, share, and the choice of how the songs are drawn. The page decides
@@ -70,5 +70,34 @@ enum MusicPlaylistLoadAll {
         let all = list.items, loadedPages = pages
         MusicDebugLog.log("playlist", "loaded all pages: \(all.count) songs after \(loadedPages) more pages")
         return all
+    }
+}
+
+/// Play and Shuffle of a playlist page: start from what the first page already holds, and let the remaining pages join the playing list as they arrive. The same `extendContext` a long chart uses
+/// adds them (no queued mark, ordered by the shuffle engine when shuffling), so the list is never waited for. Nothing here plays by itself: the caller passes what starts, what extends, and how to tell that
+/// this press is no longer the current one or that this list is no longer what is playing.
+enum MusicPlaylistProgressivePlay {
+    /// Returns false when nothing in the list can play.
+    @MainActor static func run(list: MusicPagedList<MusicTrack>, failed: @MainActor () -> Set<String>,
+                               start: @MainActor ([MusicTrack]) -> Void, extend: @MainActor ([MusicTrack]) -> Void,
+                               stillPlaying: @MainActor (Set<String>) -> Bool, superseded: @MainActor () -> Bool) async -> Bool {
+        var head = MusicPlaylistListLogic.playable(list.items, failed: failed())
+        if head.isEmpty, list.hasMore {
+            // the first page has nothing that can play: look further before giving up (the old behaviour, but only in this case)
+            let all = MusicPlaylistListLogic.playable(await MusicPlaylistLoadAll.run(list), failed: failed())
+            guard !all.isEmpty, !superseded() else { return false }
+            start(all)
+            return true
+        }
+        guard !head.isEmpty else { return false }
+        start(head)
+        guard list.hasMore else { return true }
+        let loaded = await MusicPlaylistLoadAll.run(list)
+        guard !superseded() else { return true }
+        let headUIDs = Set(head.map(\.uid))
+        head = []
+        let tail = MusicPlaylistListLogic.playable(loaded, failed: failed()).filter { !headUIDs.contains($0.uid) }
+        if !tail.isEmpty, stillPlaying(headUIDs) { extend(tail) }
+        return true
     }
 }

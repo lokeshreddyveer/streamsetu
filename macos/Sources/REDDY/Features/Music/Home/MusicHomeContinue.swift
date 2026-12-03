@@ -52,7 +52,7 @@ struct MusicHomeContinueCard: View {
             HStack(spacing: MusicSpace.sm) {
                 MusicArtwork(track: track, size: MusicHomeLayout.continueArtwork, corner: MusicCorner.control)
                 VStack(alignment: .leading, spacing: MusicSpace.xxs) {
-                    Text(verbatim: track.title).musicText(.card).foregroundStyle(isCurrent ? accent : ColorTokens.textPrimary).lineLimit(1)
+                    Text(verbatim: track.shownTitle).musicText(.card).foregroundStyle(isCurrent ? accent : ColorTokens.textPrimary).lineLimit(1)
                     Text(verbatim: track.displayArtistLine).musicText(.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
                     if isCurrent, MusicHomeContinueRules.showsProgress(isPodcast: track.isPodcast, durationSeconds: Double(track.durationMs) / 1000) { MusicHomeContinueProgress(hub: hub) }
                 }

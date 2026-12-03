@@ -115,11 +115,11 @@ struct MusicTrackOrdering: Equatable, Sendable {
 /// Remembers the sort chosen for each playlist, on this Mac.
 enum MusicOrderingMemory {
     static let key = "music.playlistSort"
-    static func load(_ listKey: String, defaults: UserDefaults = .standard) -> MusicTrackOrdering {
+    static func load(_ listKey: String, defaults: UserDefaults = .app) -> MusicTrackOrdering {
         let all = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
         return all[listKey].flatMap(MusicTrackOrdering.init(encoded:)) ?? MusicTrackOrdering()
     }
-    static func save(_ ordering: MusicTrackOrdering, for listKey: String, defaults: UserDefaults = .standard) {
+    static func save(_ ordering: MusicTrackOrdering, for listKey: String, defaults: UserDefaults = .app) {
         var all = defaults.dictionary(forKey: key) as? [String: String] ?? [:]
         if ordering.isDefault { all[listKey] = nil } else { all[listKey] = ordering.encoded }
         if all.isEmpty { defaults.removeObject(forKey: key) } else { defaults.set(all, forKey: key) }
@@ -174,11 +174,11 @@ struct MusicTrackColumns: Equatable, Sendable {
         if width > 0 && width < Self.artistMinWidth { n.shown.remove(.artist) }
         return n
     }
-    static func load(_ defaults: UserDefaults = .standard) -> MusicTrackColumns {
+    static func load(_ defaults: UserDefaults = .app) -> MusicTrackColumns {
         guard let raw = defaults.stringArray(forKey: key) else { return .standard }
         return MusicTrackColumns(shown: Set(raw.compactMap(MusicTrackColumn.init(rawValue:))))
     }
-    func save(_ defaults: UserDefaults = .standard) { defaults.set(shown.map(\.rawValue).sorted(), forKey: Self.key) }
+    func save(_ defaults: UserDefaults = .app) { defaults.set(shown.map(\.rawValue).sorted(), forKey: Self.key) }
 }
 
 // MARK: - scroll memory
@@ -587,12 +587,35 @@ enum MusicEntityActions {
     }
 
     static func play(_ e: MusicEntity, shuffle: Bool = false, hub: MusicHub) async {
-        let list = await tracks(e, hub: hub)
-        guard !list.isEmpty else { MusicToasts.shared.show(Localized.string("Nothing to play here yet.")); return }
         // The person's own playlist keeps its source id (as the sidebar and the playlist page pass it), so the queue knows where it came from.
         var sourceID: String?
         if case .playlist(let p) = e, p.providerID == MusicStatsRules.localProviderID { sourceID = p.providerID + ":" + p.id }
-        if shuffle { hub.playShuffled(list, sourceName: e.title, sourceID: sourceID) } else { hub.play(list, at: 0, sourceName: e.title, sourceID: sourceID) }
+        func start(_ list: [MusicTrack]) {
+            if shuffle { hub.playShuffled(list, sourceName: e.title, sourceID: sourceID) } else { hub.play(list, at: 0, sourceName: e.title, sourceID: sourceID) }
+        }
+        // A paged album or playlist starts from its first page; the other pages join the queue as they arrive (the same `extendContext` a long chart uses), so a long list never delays the first song.
+        var paged: (first: MusicPage<MusicTrack>, more: (MusicPagination) async -> MusicPage<MusicTrack>?)?
+        switch e {
+        case .album(let a):
+            if let source = hub.registry.metadataProvider(id: a.providerID), let first = try? await source.albumTracks(id: a.id, page: nil) { paged = (first, { try? await source.albumTracks(id: a.id, page: $0) }) }
+        case .playlist(let p) where p.providerID != MusicStatsRules.localProviderID:
+            if let source = hub.registry.metadataProvider(id: p.providerID), let first = try? await source.playlistTracks(id: p.id, page: nil) { paged = (first, { try? await source.playlistTracks(id: p.id, page: $0) }) }
+        default: break
+        }
+        if let paged {
+            let head = paged.first.items
+            guard !head.isEmpty else { MusicToasts.shared.show(Localized.string("Nothing to play here yet.")); return }
+            start(head)
+            guard paged.first.next != nil else { return }
+            let all = await allPages(paged.first, more: paged.more)
+            let tail = Array(all.dropFirst(head.count))
+            let headUIDs = Set(head.map(\.uid))
+            if !tail.isEmpty, hub.player.queue.contains(where: { headUIDs.contains($0.uid) }) { hub.player.extendContext(tail, shuffled: shuffle) }
+            return
+        }
+        let list = await tracks(e, hub: hub)
+        guard !list.isEmpty else { MusicToasts.shared.show(Localized.string("Nothing to play here yet.")); return }
+        start(list)
     }
 
     static func startRadio(_ e: MusicEntity, hub: MusicHub) async {

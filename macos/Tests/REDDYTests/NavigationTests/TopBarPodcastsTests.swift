@@ -3,9 +3,9 @@ import SwiftUI
 import AppKit
 @testable import REDDY
 
-/// The redesigned top bar (State A: StreamSetu's own screens, State B: a service is open) and Podcasts as a main-window destination.
+/// The redesigned top bar (State A: StreamSetu's own screens, State B: a service is open) and Podcasts, which now lives inside Music and is no longer in the bar.
 /// Every layout rule here is a pure function of the window width and the state; nothing needs a window.
-@Suite("Top bar: states, favicon chips and Podcasts") @MainActor struct TopBarPodcastsTests {
+@Suite("Top bar: states, favicon chips, and Podcasts inside Music") @MainActor struct TopBarPodcastsTests {
     private func state(width: CGFloat, destination: TopLevelDestination = .streamSetu, pinned: [ProviderID], tab: AppTab = .home, modes: TopBarTabModes = TopBarTabModes()) -> TopBarState {
         var nav = ServicesNavigationBinding(); nav.pinned = pinned; nav.tabModes = modes
         if case .service(let s) = destination { nav.active = s }
@@ -17,12 +17,12 @@ import AppKit
 
     // MARK: State A and State B
 
-    @Test("State A: full names for the six native items (Podcasts last), favicon-only chips after them, Services at the end")
+    @Test("State A: full names for the five native items (Podcasts is no longer one of them), favicon-only chips after them, Services at the end")
     func stateA() {
         let row = TopBarMenuRow.make(for: state(width: 1440, pinned: [.netflix, .hulu, .peacock], tab: .movies))
         #expect(row.mode == .native)
-        #expect(row.items.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Podcasts", "Netflix", "Hulu", "Peacock", "Services"])
-        #expect(row.leading.last?.kind == .podcasts && row.leading.last?.glyph == "mic.fill")
+        #expect(row.items.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Netflix", "Hulu", "Peacock", "Services"])
+        #expect(row.leading.last?.kind == .tab(.guide) && !row.items.contains { $0.title == "Podcasts" })
         #expect(row.items.filter(\.selected).map(\.title) == ["Movies"])
         #expect(row.pinned.allSatisfy { $0.compact && $0.icon != nil && $0.label == nil })
         #expect(row.pinned.allSatisfy { $0.width(tabPadding: row.tabPadding) == ServiceChip.hitWidth })
@@ -34,7 +34,7 @@ import AppKit
         let row = TopBarMenuRow.make(for: state(width: 1440, destination: .service(.hulu), pinned: [.netflix, .hulu, .peacock]))
         #expect(row.mode == .service)
         #expect(row.items.map(\.title) == ["StreamSetu", "Netflix", "Hulu", "Peacock", "Services"])
-        #expect(!row.items.contains { $0.isTab || $0.kind == .podcasts })
+        #expect(!row.items.contains { $0.isTab })
         #expect(row.leading.count == 1 && row.leading[0].title == "StreamSetu" && row.leading[0].label == TopBarItem.collapsedLabel)
         let hulu = row.pinned[1]
         #expect(hulu.selected && !hulu.compact && hulu.help == nil)
@@ -58,7 +58,7 @@ import AppKit
         let net = row.pinned[0], hulu = row.pinned[1]
         #expect(net.help == "Netflix" && (net.label ?? net.title) == "Netflix" && net.identifier == "tab.Netflix")
         #expect(hulu.help == nil && (hulu.label ?? hulu.title) == "Hulu")
-        #expect(TopBarItem.streamSetuChip().label == "StreamSetu, shows Home, Live TV, Movies, Series, TV Guide and Podcasts")
+        #expect(TopBarItem.streamSetuChip().label == "StreamSetu, shows Home, Live TV, Movies, Series and TV Guide")
         for id in ProviderID.allCases { #expect(TopBarMenuRow.serviceItem(id, active: nil).help == id.title) }
     }
 
@@ -74,7 +74,7 @@ import AppKit
     @Test("At every width, in both states, the row fits its budget, keeps pinned order and never overlaps search or the profile")
     func fitsEveryWidth() {
         for w in widths {
-            for dest in [TopLevelDestination.streamSetu, .podcasts, .service(all[all.count - 1]), .service(.netflix)] {
+            for dest in [TopLevelDestination.streamSetu, .music, .service(all[all.count - 1]), .service(.netflix)] {
                 let row = TopBarMenuRow.make(for: state(width: w, destination: dest, pinned: all))
                 let m = row.metrics     // the tier the row was planned with (a narrower tier can keep more names or pins)
                 #expect(row.width <= m.centerBudget(width: w, brandWidth: TabLabelMetrics.brandWidth) + 0.5, "\(dest) at \(w): \(row.width)")
@@ -94,9 +94,9 @@ import AppKit
 
     @Test("Every native item and Services are visible at the narrowest supported window; only pinned services overflow")
     func nativeItemsNeverHidden() {
-        for dest in [TopLevelDestination.streamSetu, .podcasts] {
+        for dest in [TopLevelDestination.streamSetu, .music] {
             let row = TopBarMenuRow.make(for: state(width: 1024, destination: dest, pinned: all))
-            #expect(row.leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide", "Podcasts"])
+            #expect(row.leading.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide"])
             #expect(row.items.last?.kind == .servicesMenu)
             #expect(row.pinned.count + row.overflow.count == all.count)
         }
@@ -165,14 +165,17 @@ import AppKit
 
     // MARK: Podcasts in the bar, hidden, and in the Services list
 
-    @Test("Podcasts selected: exactly one item is selected, and it is Podcasts")
+    @Test("Podcasts is opened inside Music: the bar has no Podcasts item and Music is the one selected item")
     func podcastsSelected() {
-        let row = TopBarMenuRow.make(for: state(width: 1440, destination: .podcasts, pinned: [.netflix], tab: .series))
-        #expect(row.items.filter(\.selected).map(\.identifier) == ["tab.Podcasts"])
-        #expect(TopBarState(tab: .home, initials: "A", accountMenuOpen: false, width: 1024, destination: .podcasts).searchLabel == "Search everything")
+        var nav = ServicesNavigationBinding(); nav.pinned = [.netflix]; nav.musicAvailable = true
+        let st = TopBarState(tab: .series, initials: "LR", accountMenuOpen: false, width: 1440, destination: .music, services: [], showsServicesMenu: true, servicesNav: nav)
+        let row = TopBarMenuRow.make(for: st)
+        #expect(row.items.filter(\.selected).map(\.identifier) == ["tab.Music"])
+        #expect(!row.items.contains { $0.title == "Podcasts" })
+        #expect(TopBarState(tab: .home, initials: "A", accountMenuOpen: false, width: 1024, destination: .music).searchLabel == "Search everything")
     }
 
-    @Test("An old stored podcastsInBar value is ignored without error, Podcasts is always in the bar, and the key is never written again")
+    @Test("An old stored podcastsInBar value is ignored without error, Podcasts is not in the bar, and the key is never written again")
     func oldHiddenValueIsIgnored() throws {
         let old = Data(#"{"pinned":["netflix","hulu"],"recents":["peacock"],"podcastsInBar":false}"#.utf8)
         let p = ServicePreferences.decode(old)
@@ -180,19 +183,20 @@ import AppKit
         let keys = try #require(JSONSerialization.jsonObject(with: p.encoded()) as? [String: Any]).keys.sorted()
         #expect(keys == ["pinned", "recents"])
         let row = TopBarMenuRow.make(for: state(width: 1440, pinned: [.netflix]))
-        #expect(row.leading.last?.kind == .podcasts)
+        #expect(row.leading.last?.kind == .tab(.guide) && !row.items.contains { $0.title == "Podcasts" })
         #expect(ServicePreferences.decode(Data(#"["netflix"]"#.utf8)).pinned == [.netflix] && ServicePreferences.decode(nil).pinned == [.netflix])
     }
 
-    @Test("Podcasts is a destination, not an AppTab")
+    @Test("Podcasts is not a destination of its own: a stored or received \"podcasts\" is Music, opened on its Podcasts page")
     func destinationModel() {
-        #expect(TopLevelDestination.podcasts.rawValue == "podcasts" && TopLevelDestination.podcasts.isNative && TopLevelDestination.streamSetu.isNative)
-        #expect(!TopLevelDestination.service(.netflix).isNative)
+        #expect(TopLevelDestination.music.isNative && TopLevelDestination.streamSetu.isNative && !TopLevelDestination.service(.netflix).isNative)
         #expect(AppTab.allCases.map(\.title) == ["Home", "Live TV", "Movies", "Series", "TV Guide"])
-        #expect(DestinationState(rawValue: "podcasts", capabilities: .macOS).active == .podcasts)
+        let legacy = DestinationState(rawValue: "podcasts", capabilities: .macOS)
+        #expect(legacy.active == .music && legacy.opensPodcastsInMusic && legacy.navExpanded && !legacy.showsTabs)
+        #expect(!DestinationState(rawValue: "music", capabilities: .macOS).opensPodcastsInMusic)
         var s = DestinationState(capabilities: .macOS)
-        s.selectPodcasts()
-        #expect(s.active == .podcasts && s.navExpanded && !s.showsTabs && s.activeService == nil)
+        s.selectMusic()
+        #expect(s.active == .music && s.navExpanded && !s.showsTabs && s.activeService == nil)
     }
 
     @Test("From Podcasts into a service and back returns to Podcasts; a tab always returns to the tabs")
@@ -200,17 +204,17 @@ import AppKit
         let router = AppRouter(), nav = ServiceNavigation(capabilities: .macOS)
         nav.attach(to: router)
         router.navigate(.series)
-        #expect(nav.selectPodcasts() && nav.active == .podcasts && nav.navExpanded && !nav.showsTabs)
+        #expect(nav.selectPodcasts() && nav.active == .music && nav.navExpanded && !nav.showsTabs)
         #expect(nav.select(.netflix) && nav.activeService == .netflix)
         nav.returnToStreamSetu()
-        #expect(nav.active == .podcasts)          // the last native screen was Podcasts
+        #expect(nav.active == .music)          // the last native screen was Music (Podcasts is one of its pages)
         router.navigate(.guide)
         #expect(nav.active == .streamSetu && nav.showsTabs && router.tab == .guide)
         #expect(nav.select(.hulu)); nav.returnToStreamSetu()
         #expect(nav.active == .streamSetu && router.tab == .guide)          // the last tab is restored
         nav.selectPodcasts(); router.open(movie: Movie(id: "m", sourceID: UUID(), providerID: "m", title: "T", normalizedTitle: "t", streamRef: "x"))
         #expect(nav.active == .streamSetu)
-        nav.selectPodcasts(); nav.returnToStreamSetu(); #expect(nav.active == .podcasts)          // not in a service: nothing to return from
+        nav.selectPodcasts(); nav.returnToStreamSetu(); #expect(nav.active == .music)          // not in a service: nothing to return from
     }
 
     @Test("Opening Podcasts stops a service first, and the router can open it by name")
@@ -227,7 +231,7 @@ import AppKit
         nav.host = spy; nav.attach(to: router)
         nav.select(.netflix); #expect(nav.selectPodcasts()); #expect(spy.events == ["show", "hide"] && nav.activeService == nil)
         router.go(.home); #expect(nav.active == .streamSetu)
-        router.go(.podcasts); #expect(nav.active == .podcasts)
+        router.go(.podcasts); #expect(nav.active == .music)
         #expect(AppRouter().tab == .home); AppRouter().go(.podcasts)          // a router without the hook (iOS) ignores it
     }
 
@@ -240,10 +244,10 @@ import AppKit
         #expect(!nav.selectPodcasts() && nav.active == .streamSetu && !nav.podcastsAllowed && nav.isKidsProfile)
         #expect(!nav.select(.netflix))
         nav.gate = { false }; nav.kidsGate = { false }
-        #expect(nav.selectPodcasts() && nav.active == .podcasts && nav.select(.netflix))
+        #expect(nav.selectPodcasts() && nav.active == .music && nav.select(.netflix))
     }
 
-    @Test("Kids profile: router.go(.podcasts), a direct open and the hook all refuse; switching to Kids while Podcasts is open leaves it")
+    @Test("Kids profile: router.go(.podcasts), a direct open and the hook all refuse; switching to Kids while Music (and so Podcasts) is open leaves it")
     func kidsRefusesEveryRoute() {
         let nav = ServiceNavigation(capabilities: .macOS), router = AppRouter()
         nav.attach(to: router)
@@ -252,24 +256,27 @@ import AppKit
         router.go(.podcasts); #expect(nav.active == .streamSetu)
         #expect(!nav.selectPodcasts() && !nav.restore("podcasts"))
         kids = false
-        router.go(.podcasts); #expect(nav.active == .podcasts)
-        kids = true; nav.enforcePodcastsRule(); #expect(nav.active == .streamSetu)
-        nav.enforcePodcastsRule(); #expect(nav.active == .streamSetu)
+        router.go(.podcasts); #expect(nav.active == .music)
+        kids = true; nav.enforceMusicRule(); #expect(nav.active == .streamSetu)
+        nav.enforceMusicRule(); #expect(nav.active == .streamSetu)
     }
 
-    @Test("Kids profile or locked: Podcasts is not offered in the bar, and the Services list never lists it")
+    @Test("Kids profile or locked: no Podcasts item anywhere in the bar, and the Services list never lists it")
     func kidsHidesTheBarItem() {
         var nav = ServicesNavigationBinding(); nav.pinned = [.netflix]; nav.podcastsAvailable = false
         let st = TopBarState(tab: .home, initials: "LR", accountMenuOpen: false, width: 1440, destination: .streamSetu, services: [], showsServicesMenu: true, servicesNav: nav)
         let row = TopBarMenuRow.make(for: st)
-        #expect(!row.items.contains { $0.kind == .podcasts } && row.leading.count == 5)
+        #expect(!row.items.contains { $0.title == "Podcasts" } && row.leading.count == 5)
         #expect(ServicesMenuModel(nav: nav).rows(filter: "pod").isEmpty)
     }
 
-    @Test("Podcasts opens regardless of any bar preference")
+    @Test("Podcasts opens regardless of any bar preference, inside Music, and tells the Music shell to show its Podcasts page")
     func podcastsAlwaysOpens() {
         let nav = ServiceNavigation(capabilities: .macOS)
-        #expect(nav.selectPodcasts() && nav.active == .podcasts)
+        var shown = 0
+        nav.onShowPodcastsInMusic = { shown += 1 }
+        #expect(nav.selectPodcasts() && nav.active == .music && shown == 1)
+        #expect(nav.restore("podcasts") && shown == 2)          // a saved standalone-Podcasts destination lands on Music, Podcasts page
     }
 
     // MARK: engine reuse (synthetic feed, no network)

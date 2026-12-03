@@ -110,15 +110,15 @@ enum Filmography {
     private(set) var failed = false
     var kind = FilmKind.all
     var sort = FilmSort.newest
-    var scope: FilmScope { didSet { UserDefaults.standard.set(scope.rawValue, forKey: Self.scopeKey) } }
+    var scope: FilmScope { didSet { UserDefaults.app.set(scope.rawValue, forKey: Self.scopeKey) } }
     static let scopeKey = "person.scope"
     static let actingKey = "person.actingOnly"
     /// Hides voice, narration and cameo credits (remembered on this device).
-    var actingOnly: Bool { didSet { UserDefaults.standard.set(actingOnly, forKey: Self.actingKey) } }
+    var actingOnly: Bool { didSet { UserDefaults.app.set(actingOnly, forKey: Self.actingKey) } }
     /// A saved copy is refreshed when it is older than this.
     static let refreshAfter: TimeInterval = Retention.personRefresh
 
-    init() { scope = FilmScope(rawValue: UserDefaults.standard.string(forKey: Self.scopeKey) ?? "") ?? .all; actingOnly = UserDefaults.standard.bool(forKey: Self.actingKey) }
+    init() { scope = FilmScope(rawValue: UserDefaults.app.string(forKey: Self.scopeKey) ?? "") ?? .all; actingOnly = UserDefaults.app.bool(forKey: Self.actingKey) }
 
     var arranged: Filmography.Arranged { Filmography.arrange(tiles, kind: kind, scope: scope, sort: sort, actingOnly: actingOnly) }
 

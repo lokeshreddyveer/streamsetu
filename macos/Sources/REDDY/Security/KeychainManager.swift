@@ -30,7 +30,8 @@ final class KeychainManager: KeychainStore, @unchecked Sendable {
     private var _synchronizable = false
     /// Logins are kept in iCloud Keychain, so they follow the person to their other devices. Off by default.
     var synchronizable: Bool { get { modeLock.withLock { _synchronizable } } set { modeLock.withLock { _synchronizable = newValue } } }
-    init(service: String = "app.reddy.iptv.credentials", openAccess: Bool = true) { self.service = service; self.openAccess = openAccess }
+    /// While isolated (tests, automation) the credentials live under a service name of their own, so a test never reads or changes the person's real stored credentials.
+    init(service: String = "app.reddy.iptv.credentials", openAccess: Bool = true) { self.service = TestIsolation.isIsolated ? service + ".isolated-test" : service; self.openAccess = openAccess }
 
     #if os(macOS)
     /// Access rule for the item: any application of this user may read it without a prompt. REDDY is distributed without a
@@ -156,9 +157,9 @@ final class KeychainManager: KeychainStore, @unchecked Sendable {
     /// with the open access rule above. Best effort: if it fails the login keeps working as before.
     private func migrateAccessIfNeeded(ref: String, _ creds: Credentials) {
         let flag = "keychainAccess.v4.\(service).\(ref)"
-        guard !UserDefaults.standard.bool(forKey: flag), canRebuildAccess() else { return }
+        guard !UserDefaults.app.bool(forKey: flag), canRebuildAccess() else { return }
         guard (try? delete(ref: ref)) != nil else { return }
-        if (try? save(creds, ref: ref)) != nil { UserDefaults.standard.set(true, forKey: flag) }
+        if (try? save(creds, ref: ref)) != nil { UserDefaults.app.set(true, forKey: flag) }
         else { try? save(creds, ref: ref) }                    // never leave the login missing
     }
 

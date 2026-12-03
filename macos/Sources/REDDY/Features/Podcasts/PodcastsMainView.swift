@@ -165,7 +165,7 @@ struct PodcastsDiscoverPage: View {
                 HStack(spacing: 8) {
                     ForEach(mine) { g in
                         Button { hub.openGenre(g) } label: { Text(LocalizedStringKey(g.title)).font(Typography.bodyMedium).padding(.horizontal, 14).padding(.vertical, 8) }
-                            .buttonStyle(.plain).background(Capsule().fill(ColorTokens.elevated)).overlay(Capsule().strokeBorder(ColorTokens.line))
+                            .buttonStyle(.plain).background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(ColorTokens.elevated.opacity(0.6)))
                             .accessibilityLabel(Text(LocalizedStringKey(g.title))).atlas("control.podcasts.myCategory")
                     }
                 }

@@ -52,12 +52,12 @@ final class DatabaseManager: @unchecked Sendable {
         }
         defer { load.withLock { $0[i] -= 1 } }
         let r = readers[i]
-        return try Perf.main("dbRead") { try r.queue.sync { try body(r.connection) } }
+        return try Perf.main("dbRead", owner: path) { try r.queue.sync { try body(r.connection) } }
     }
 
     /// Runs `body` in one transaction. Throwing rolls everything back.
     func write<T>(_ body: (Connection) throws -> T) throws -> T {
-        try Perf.main("dbWrite") { try writeQueue.sync {
+        try Perf.main("dbWrite", owner: path) { try writeQueue.sync {
             try writer.exec("BEGIN IMMEDIATE")
             do {
                 let r = try body(writer)

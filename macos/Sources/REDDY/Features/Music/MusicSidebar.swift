@@ -199,6 +199,7 @@ struct MusicSidebar: View {
         guard section == .library else { return nil }
         if let top { return top == .collection(.recentlyPlayed) ? "recent" : nil }
         switch standaloneTab {
+        case .history: return "recent"
         case .artists: return "artists"
         case .albums: return "albums"
         case .songs: return "songs"
@@ -282,7 +283,7 @@ struct MusicSidebar: View {
     @ViewBuilder private var libraryGroup: some View {
         groupHeader(Localized.string("Library"), folded: $libraryFolded)
         if !libraryFolded || collapsed {
-            shortcutRow("clock", Localized.string("Recently Played"), id: "recent") { hub.nav.select(.library); hub.open(collection: .recentlyPlayed) }
+            shortcutRow("clock", Localized.string("Recently Played"), id: "recent") { openLibrary(.history) }
             shortcutRow("music.mic", Localized.string("Artists"), id: "artists") { openLibrary(.artists) }
             shortcutRow("square.stack", Localized.string("Albums"), id: "albums") { openLibrary(.albums) }
             shortcutRow("music.note", Localized.string("Songs"), id: "songs") { openLibrary(.songs) }

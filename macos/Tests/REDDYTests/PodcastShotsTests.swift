@@ -59,7 +59,7 @@ import AppKit
         for theme in AppTheme.allCases where theme != .custom && (only == nil || only!.contains(theme.rawValue)) {
             ThemeStore.current = theme
             let t = theme.rawValue.replacingOccurrences(of: " ", with: "-").replacingOccurrences(of: "é", with: "e")
-            func page(_ v: some View, _ w: CGFloat, _ h: CGFloat) -> some View { HStack(spacing: 0) { PodcastsSidebar(hub: hub); v }.frame(width: w, height: h).background(ThemeBackdrop()) }
+            func page(_ v: some View, _ w: CGFloat, _ h: CGFloat) -> some View { HStack(spacing: 0) { v }.frame(width: w, height: h).background(ThemeBackdrop()) }
             hub.player.close(); hub.nav = PodcastsNav(); hub.clearSearch()
             hub.select(.discover)
             try await shot(page(PodcastsMainView(hub: hub), 1440, 900), CGSize(width: 1440, height: 900), "\(t)-home.png", dir: dir)
@@ -79,7 +79,7 @@ import AppKit
             if only != nil {
                 let vs = SidebarViewState(title: "Movies", pinned: SidebarModel.pinned(for: .movies), folders: [], selection: .shortcut(Shortcut.pinned(for: .movies)[0]), collapsed: false, playlistName: "Demo", playlists: [], activePlaylistID: nil, playlistMenuOpen: false)
                 var q = ""
-                try await shot(HStack(spacing: 0) { ReddySidebar(state: vs, folderQuery: Binding(get: { q }, set: { q = $0 }), onSelect: { _ in }, onToggleCollapse: {}, onTogglePlaylistMenu: {}, onSwitchPlaylist: { _ in }, onAddPlaylist: {}); PodcastsSidebar(hub: hub) }.background(ThemeBackdrop()), CGSize(width: 400, height: 400), "\(t)-sidebars.png", dir: dir)
+                try await shot(HStack(spacing: 0) { ReddySidebar(state: vs, folderQuery: Binding(get: { q }, set: { q = $0 }), onSelect: { _ in }, onToggleCollapse: {}, onTogglePlaylistMenu: {}, onSwitchPlaylist: { _ in }, onAddPlaylist: {}) }.background(ThemeBackdrop()), CGSize(width: 400, height: 400), "\(t)-sidebars.png", dir: dir)
             }
             hub.player.close()
         }

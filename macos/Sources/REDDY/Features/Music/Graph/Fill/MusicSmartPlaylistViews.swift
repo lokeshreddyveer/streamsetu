@@ -29,8 +29,8 @@ enum MusicSmartSource {
         return (out, tracks)
     }
 
-    static func dismissed() -> Set<MusicSmartKind> { Set((UserDefaults.standard.stringArray(forKey: dismissedKey) ?? []).compactMap(MusicSmartKind.init(rawValue:))) }
-    static func dismiss(_ k: MusicSmartKind) { UserDefaults.standard.set(Array(dismissed().union([k]).map(\.rawValue)), forKey: dismissedKey) }
+    static func dismissed() -> Set<MusicSmartKind> { Set((UserDefaults.app.stringArray(forKey: dismissedKey) ?? []).compactMap(MusicSmartKind.init(rawValue:))) }
+    static func dismiss(_ k: MusicSmartKind) { UserDefaults.app.set(Array(dismissed().union([k]).map(\.rawValue)), forKey: dismissedKey) }
 }
 
 extension MusicSmartKind {

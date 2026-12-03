@@ -86,7 +86,7 @@ final class AppState {
     private let container: AppContainer
     private var observerID: UUID?
 
-    init(container: AppContainer, defaults: UserDefaults = .standard) { self.container = container; self.defaults = defaults; self.setupSkipped = defaults.bool(forKey: Self.setupSkippedKey) }
+    init(container: AppContainer, defaults: UserDefaults = .app) { self.container = container; self.defaults = defaults; self.setupSkipped = defaults.bool(forKey: Self.setupSkippedKey) }
 
     /// The person chose to go on without adding a source (they only want Music, Podcasts or the streaming services): the welcome screen does not cover the app.
     static let setupSkippedKey = "app.setup.skippedSources"

@@ -5,48 +5,67 @@ import Observation
 
 /// The type chips above the results.
 enum MusicSearchKind: String, CaseIterable, Identifiable, Sendable {
-    case all, songs, artists, albums, playlists
+    case all, songs, artists, albums, films, playlists, podcasts
     var id: String { rawValue }
     var title: String {
         switch self {
         case .all: Localized.string("All"); case .songs: Localized.string("Songs"); case .artists: Localized.string("Artists")
         case .albums: Localized.string("Albums"); case .playlists: Localized.string("Playlists")
+        case .films: Localized.string("Films"); case .podcasts: Localized.string("Podcasts")
         }
     }
+    /// Films and podcasts are shown from what the All search already found (the film graph and the podcast directory), so those two tabs never search the music sources again.
+    var fetchKind: MusicSearchKind { self == .films || self == .podcasts ? .all : self }
     /// What the All chip asks for; the other chips ask for one type and can page.
     var types: Set<MusicSearchType> {
         switch self {
         case .all: [.track, .artist, .album, .playlist]
         case .songs: [.track]; case .artists: [.artist]; case .albums: [.album]; case .playlists: [.playlist]
+        case .films, .podcasts: [.track, .artist, .album, .playlist]
         }
     }
-    var pages: Bool { self != .all }
+    var pages: Bool { fetchKind != .all }
 }
 
-/// Where a search looks. The switch shows only when there is more than one place to look.
+/// Where a search looks: everything (music, films and podcasts), the music sources only, Your Library on this Mac, or podcasts. Local files joins the list only when that source is on.
 enum MusicSearchScope: String, CaseIterable, Identifiable, Sendable {
-    case everything, library, local
+    case everything, music, library, podcasts, local
     var id: String { rawValue }
     var title: String {
-        switch self { case .everything: Localized.string("Everything"); case .library: Localized.string("Your library"); case .local: Localized.string("Local files") }
+        switch self {
+        case .everything: Localized.string("All"); case .music: Localized.string("Music"); case .library: Localized.string("Your Library")
+        case .podcasts: Localized.string("Podcasts"); case .local: Localized.string("Local files")
+        }
     }
     var placeholder: String {
         switch self {
-        case .everything: Localized.string("Songs, artists, albums or playlists")
+        case .everything: Localized.string("Songs, artists, albums, films or podcasts")
+        case .music: Localized.string("Songs, artists, albums or playlists")
         case .library: Localized.string("Search Your library")
+        case .podcasts: Localized.string("Search podcasts")
         case .local: Localized.string("Search your Local files")
         }
     }
     /// The sentence for a search that found nothing.
     func nothingFound(for query: String) -> String {
         switch self {
-        case .everything: Localized.string("No results for “%@”", query)
+        case .everything, .music: Localized.string("No results for “%@”", query)
         case .library: Localized.string("Nothing in Your library matches “%@”.", query)
+        case .podcasts: Localized.string("No podcasts match “%@”.", query)
         case .local: Localized.string("Nothing in Local files matches “%@”.", query)
         }
     }
-    /// Scopes to offer: only Local files adds a second place to look, so without it there is no switch.
-    static func available(localFilesOn: Bool) -> [MusicSearchScope] { localFilesOn ? [.everything, .library, .local] : [.everything] }
+    /// Scopes to offer: always All, Music, Your Library and Podcasts; Local files only when that source is on.
+    static func available(localFilesOn: Bool) -> [MusicSearchScope] { localFilesOn ? [.everything, .music, .library, .podcasts, .local] : [.everything, .music, .library, .podcasts] }
+    /// Whether this scope asks the music sources.
+    var asksMusicSources: Bool { self == .everything || self == .music || self == .local }
+}
+
+/// Shows and Episodes stay two lists in the Podcasts scope; they never mix, and never with music.
+enum MusicPodcastKind: String, CaseIterable, Identifiable, Sendable {
+    case shows, episodes
+    var id: String { rawValue }
+    var title: String { self == .shows ? Localized.string("Shows") : Localized.string("Episodes") }
 }
 
 /// Searches the songs, artists, albums and playlists kept on this Mac. It needs no source and no sign-in.
@@ -188,7 +207,7 @@ enum MusicSearchRunner {
     static func plainRun(provider: any MusicMetadataProvider, query: String, kind: MusicSearchKind, page: MusicPagination?) async throws -> MusicSearchChunk {
         do {
             switch kind {
-            case .all: return MusicSearchChunk(providerID: provider.id, results: try await provider.search(query, types: kind.types), next: nil)
+            case .all, .films, .podcasts: return MusicSearchChunk(providerID: provider.id, results: try await provider.search(query, types: kind.types), next: nil)
             case .songs: let p = try await provider.searchTracks(query, page: page); return MusicSearchChunk(providerID: provider.id, results: p.items.map { .track($0) }, next: p.next)
             case .artists: let p = try await provider.searchArtists(query, page: page); return MusicSearchChunk(providerID: provider.id, results: p.items.map { .artist($0) }, next: p.next)
             case .albums: let p = try await provider.searchAlbums(query, page: page); return MusicSearchChunk(providerID: provider.id, results: p.items.map { .album($0) }, next: p.next)
@@ -204,7 +223,11 @@ enum MusicSearchRunner {
 @MainActor @Observable
 final class MusicSearchModel {
     var query = "" { didSet { if query != oldValue { queryChanged() } } }
-    var kind = MusicSearchKind.all { didSet { if kind != oldValue, !keepKindQuiet { runNow() } } }
+    var kind = MusicSearchKind.all { didSet { if kind != oldValue, !keepKindQuiet, kind.fetchKind != oldValue.fetchKind { runNow() } } }
+    /// Narrowing of what is shown (language, genre, release type, year, favorites, downloaded, in library, explicit). It never asks a source again.
+    var filters = MusicSearchFilters() { didSet { if filters != oldValue { present(raw) } } }
+    /// Songs and albums as a list or as cards, for the tabs that offer both.
+    var podcastKind = MusicPodcastKind.shows
     @ObservationIgnored private var keepKindQuiet = false
     var scope = MusicSearchScope.everything { didSet { if scope != oldValue { resetResults(); runNow() } } }
     /// The words the shown results answer. While the field says something else, the page shows suggestions instead.
@@ -226,6 +249,16 @@ final class MusicSearchModel {
     private(set) var dedupedAlbums: [MusicAlbum] = []
     private(set) var dedupedPlaylists: [MusicPlaylist] = []
     private(set) var top: MusicSearchResult?
+    /// What the filter menu can offer for the results on screen, and what Your Library holds for the words.
+    private(set) var options = MusicSearchFilters.Options()
+    private(set) var libraryHits = MusicLibrarySearch.Hits()
+    private(set) var podcastShows: [PodcastSubscription] = []
+    private(set) var podcastEpisodes: [PodcastEpisodeHit] = []
+    private(set) var podcastState: MusicLoad<Int>?
+    private(set) var viewed: MusicRecentlyViewed
+    @ObservationIgnored weak var downloads: MusicDownloads?
+    @ObservationIgnored private var raw = Ranked()
+    @ObservationIgnored private var podcastTask: Task<Void, Never>?
     /// Bumped by every new search; an answer to an older one is never installed.
     @ObservationIgnored private var generation = 0
     /// The newest partial answer being ranked; each partial holds everything so far, so a newer one replaces an older one.
@@ -235,9 +268,24 @@ final class MusicSearchModel {
     @ObservationIgnored private let registry: MusicRegistry
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(registry: MusicRegistry, defaults: UserDefaults = .standard) {
-        self.registry = registry; self.defaults = defaults; recents = MusicRecentSearches(defaults: defaults)
+    init(registry: MusicRegistry, defaults: UserDefaults = .app) {
+        self.registry = registry; self.defaults = defaults; recents = MusicRecentSearches(defaults: defaults); viewed = MusicRecentlyViewed(defaults: defaults)
     }
+
+    /// The words as read for fields (artist:, album:, track:, genre:, year:).
+    var parsed: MusicSearchQuery { MusicSearchQuery.parse(trimmed) }
+    /// What the sources are asked and what ranking compares with: the words with the fields folded in.
+    private var askWords: String { let p = parsed; return p.remoteText.isEmpty ? trimmed : p.remoteText }
+    var hasPodcastResults: Bool { !(podcastShows.isEmpty && podcastEpisodes.isEmpty) }
+    var hasLibraryHits: Bool { !(libraryHits.tracks.isEmpty && libraryHits.artists.isEmpty && libraryHits.albums.isEmpty && libraryHits.playlists.isEmpty) }
+
+    /// Remembers an opened result for the empty page, unless private listening is on or the mode is gated. Stored on this Mac only.
+    func noteViewed(_ item: MusicRecentlyViewed.Item, gated: Bool) {
+        viewed.add(item, recording: !gated && !MusicPrivateListening.shared.isOn)
+        viewed.save(to: defaults)
+    }
+    func removeViewed(_ item: MusicRecentlyViewed.Item) { viewed.remove(item); viewed.save(to: defaults) }
+    func clearViewed() { viewed.clear(); viewed.save(to: defaults) }
 
     var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     /// The person is typing something new: suggestions show, and the earlier results wait.
@@ -247,15 +295,15 @@ final class MusicSearchModel {
     /// Every switched-on source is asked, always: the person does not choose where a song comes from.
     private var providers: [any MusicMetadataProvider] {
         switch scope {
-        case .everything: registry.metadata
-        case .library: []
+        case .everything, .music: registry.metadata
+        case .library, .podcasts: []
         case .local: registry.metadata.filter { $0.id == MusicStatsRules.localProviderID }
         }
     }
     /// How long the page waits for slow sources before showing what it has.
     static let overallCap = Duration.seconds(6)
 
-    func cancel() { task?.cancel(); task = nil; if case .loading? = state { state = nil }; loadingMore = false }
+    func cancel() { task?.cancel(); task = nil; podcastTask?.cancel(); podcastTask = nil; if case .loading? = state { state = nil }; loadingMore = false }
 
     /// A search that was cancelled while it loaded (the person left the page) leaves its words and no results. Coming back must not show an empty page: the same search
     /// runs again, and the query cache usually answers it at once. Pure, so it can be checked on its own.
@@ -276,6 +324,8 @@ final class MusicSearchModel {
         case .restore(let s):
             if let sc = MusicSearchScope(rawValue: s.scope), sc != scope, scopes.contains(sc) { scope = sc }
             keepKindQuiet = true; kind = MusicSearchKind(rawValue: s.kind) ?? .all; keepKindQuiet = false
+            filters = s.filters ?? MusicSearchFilters()
+            if let pk = s.podcastKind.flatMap(MusicPodcastKind.init(rawValue:)) { podcastKind = pk }
             query = s.query
             runNow()
             savePersisted(gated: gated, now: now)
@@ -287,7 +337,7 @@ final class MusicSearchModel {
     /// Keeps the words, chip and place so the page can open on them again; blank words forget. Does nothing in a gated mode. Every save renews the 24 hours.
     func savePersisted(gated: Bool, now: Date = Date()) {
         guard !gated else { return }
-        MusicSearchPersistenceStore(defaults: defaults).save(MusicSearchPersistence.state(query: query, kind: kind.rawValue, scope: scope.rawValue, now: now))
+        MusicSearchPersistenceStore(defaults: defaults).save(MusicSearchPersistence.state(query: query, kind: kind.rawValue, scope: scope.rawValue, now: now, filters: filters.isActive ? filters : nil, podcastKind: podcastKind.rawValue))
     }
     func useRecent(_ q: String) { if query == q { newWordsStartBroad(q); runNow(remember: true) } else { query = q; newWordsStartBroad(q); runNow(remember: true) } }
     /// New words start on All (Apple's search guidance: start broad, let people narrow); a chip the person presses afterwards is theirs.
@@ -307,6 +357,7 @@ final class MusicSearchModel {
     private func resetResults() {
         generation &+= 1; partialTask?.cancel(); partialTask = nil
         install(Ranked()); nextPages = [:]; canLoadMore = false; state = nil; loadingMore = false; committed = ""; correctedTo = nil
+        podcastTask?.cancel(); podcastShows = []; podcastEpisodes = []; podcastState = nil; libraryHits = MusicLibrarySearch.Hits()
     }
 
     /// The categories shown on the empty page, from the browsing source. Failing quietly is right: the page just shows no tiles.
@@ -328,15 +379,18 @@ final class MusicSearchModel {
     }
 
     private func search(remember: Bool = false) async {
-        let q = trimmed, k = kind, list = providers
+        let q = askWords, typed = trimmed, k = kind.fetchKind, list = providers
+        searchPodcasts(q)
         if scope == .library { searchLibrary(q, remember: remember); return }
+        if scope == .podcasts { state = .loaded(0); if remember { rememberWhenFound(trimmed) }; return }
+        refreshLibraryHits(q)
         guard !list.isEmpty else { resetResults(); committed = q; state = .failed(Localized.string("No music source is switched on. Switch one on in Settings.")); return }
         state = .loading; loadingMore = false; correctedTo = nil
         let gen = generation
         // Results appear as each source answers; a slow source never holds back the others.
         let outcome = await gather(list, query: q, kind: k, pages: [:]) { [weak self] partial in
             // An answer to a search that was replaced is dropped: only the words the page is now answering may change its results.
-            guard let self, !Task.isCancelled, self.committed == q, gen == self.generation else { return }
+            guard let self, !Task.isCancelled, self.committed == typed, gen == self.generation else { return }
             self.partialTask?.cancel()
             self.partialTask = Task { [weak self] in
                 guard let self else { return }
@@ -354,7 +408,7 @@ final class MusicSearchModel {
         guard await apply(outcome.results, replacing: true, query: q, generation: gen) else { return }
         state = .loaded(tracks.count + artists.count + albums.count + playlists.count)
         MusicGraphIngest.shared.ingest(tracks: tracks, limit: 20)    // fire and forget: nothing here waits for the graph
-        if remember, hasResults { recents.add(q); recents.save(to: defaults) }
+        if remember, hasResults { recents.add(typed); recents.save(to: defaults) }
         // Few answers: the words may be misspelt. A known name that spells or sounds nearly the same is searched too and its results are added.
         // The same goes for a title whose edition notes the source does not match: the looser wording is asked when the exact one found little.
         if tracks.count + artists.count + albums.count < 4, !Task.isCancelled {
@@ -374,19 +428,23 @@ final class MusicSearchModel {
         Task { await MusicLocalSuggestions.shared.add(names, kind: .other, weight: 1) }
     }
 
+    private func rememberWhenFound(_ typed: String) { if hasResults || hasPodcastResults || hasLibraryHits { recents.add(typed); recents.save(to: defaults) } }
+
     private func searchLibrary(_ q: String, remember: Bool) {
         guard let lib = library else { state = .loaded(0); return }
+        let typed = trimmed
         let hits = MusicLibrarySearch.run(q, liked: lib.liked, playlists: lib.playlists, history: lib.history, artists: lib.followedArtists, albums: lib.savedAlbums)
-        install(Self.derive(Ranked(tracks: kind == .all || kind == .songs ? hits.tracks : [], artists: kind == .all || kind == .artists ? hits.artists : [],
-                                   albums: kind == .all || kind == .albums ? hits.albums : [], playlists: kind == .all || kind == .playlists ? hits.playlists : []), query: q))
+        let k = kind.fetchKind
+        install(Self.derive(Ranked(tracks: k == .all || k == .songs ? hits.tracks : [], artists: k == .all || k == .artists ? hits.artists : [],
+                                   albums: k == .all || k == .albums ? hits.albums : [], playlists: k == .all || k == .playlists ? hits.playlists : []), query: q))
         nextPages = [:]; canLoadMore = false; loadingMore = false
         state = .loaded(tracks.count + artists.count + albums.count + playlists.count)
-        if remember, hasResults { recents.add(q); recents.save(to: defaults) }
+        if remember, hasResults { recents.add(typed); recents.save(to: defaults) }
     }
 
     func loadMore() {
         guard canLoadMore, !loadingMore else { return }
-        let q = trimmed, k = kind, pages = nextPages, gen = generation
+        let q = askWords, k = kind.fetchKind, pages = nextPages, gen = generation
         let list = providers.filter { pages[$0.id] != nil }
         guard !list.isEmpty else { canLoadMore = false; return }
         loadingMore = true
@@ -472,14 +530,71 @@ final class MusicSearchModel {
         return out
     }
 
-    private var current: Ranked {
-        Ranked(tracks: tracks, artists: artists, albums: albums, playlists: playlists, relevantArtists: relevantArtists, dedupedAlbums: dedupedAlbums, dedupedPlaylists: dedupedPlaylists, top: top)
+    private var current: Ranked { raw }
+
+    private func install(_ r: Ranked) { raw = r; present(r) }
+
+    /// What the page draws: the ranked answers cut by the fields in the words and by the filters. Nothing is asked again; clearing a filter brings the answers back.
+    private func present(_ r: Ranked) {
+        let p = parsed
+        let ctx = filterContext(for: r)
+        options = MusicSearchFilters.options(tracks: r.tracks, albums: r.dedupedAlbums, artists: r.artists, ctx)
+        guard filters.isActive || p.hasFields else { assign(r); return }
+        var f = Ranked()
+        f.tracks = r.tracks.filter { p.accepts($0, genres: ctx.genres($0)) && filters.accepts($0, ctx) }
+        f.artists = r.artists.filter { p.accepts($0) && filters.accepts($0, ctx) }
+        f.albums = r.albums.filter { p.accepts($0) && filters.accepts($0, ctx) }
+        // A playlist has no language, year or release type of its own, so a narrowing filter or field leaves no playlist standing.
+        f.playlists = (filters.isActive || p.hasFields) ? [] : r.playlists
+        assign(Self.derive(f, query: askWords))
     }
 
-    private func install(_ r: Ranked) {
+    private func assign(_ r: Ranked) {
         tracks = r.tracks; artists = r.artists; albums = r.albums; playlists = r.playlists
         relevantArtists = r.relevantArtists; dedupedAlbums = r.dedupedAlbums; dedupedPlaylists = r.dedupedPlaylists; top = r.top
     }
+
+    private func filterContext(for r: Ranked) -> MusicSearchFilters.Context {
+        var artistGenres: [String: [String]] = [:]
+        for a in r.artists where !a.genres.isEmpty { artistGenres[a.uid] = a.genres }
+        var c = MusicSearchFilters.Context()
+        let lib = library, dl = downloads
+        c.isFavorite = { lib?.isLiked($0) ?? false }
+        c.isDownloaded = { dl?.isDownloaded($0) ?? false }
+        let held = Set((lib?.liked ?? []).map(\.uid) + (lib?.playlists ?? []).flatMap(\.tracks).map(\.uid))
+        c.isInLibrary = { held.contains($0.uid) }
+        c.albumInLibrary = { lib?.isSaved($0) ?? false }
+        c.artistInLibrary = { lib?.isFollowing($0) ?? false }
+        c.genres = { t in t.artists.flatMap { artistGenres[t.providerID + ":" + $0.id] ?? [] } }
+        return c
+    }
+
+    /// Your Library's answer to the words, for the In Your Library shelf under All. Local data only.
+    private func refreshLibraryHits(_ q: String) {
+        guard scope == .everything || scope == .music, let lib = library else { libraryHits = MusicLibrarySearch.Hits(); return }
+        libraryHits = MusicLibrarySearch.run(q, liked: lib.liked, playlists: lib.playlists, history: [], artists: lib.followedArtists, albums: lib.savedAlbums)
+    }
+
+    /// Podcast shows (and, in the Podcasts scope, episodes) from Apple's public directory. A failure leaves the lists empty; the rest of the page is unaffected.
+    private func searchPodcasts(_ q: String) {
+        podcastTask?.cancel()
+        guard scope == .everything || scope == .podcasts else { podcastShows = []; podcastEpisodes = []; podcastState = nil; return }
+        let wantEpisodes = scope == .podcasts, gen = generation, typed = trimmed
+        podcastState = .loading
+        podcastTask = Task { [weak self] in
+            let service = PodcastsHub.shared.service
+            async let shows = try? await service.search(q, limit: 12)
+            async let eps: [PodcastEpisodeHit]? = wantEpisodes ? (try? await service.searchEpisodes(q, limit: 25)) : nil
+            let (s, e) = await (shows, eps)
+            guard let self, !Task.isCancelled, gen == self.generation, self.committed == typed else { return }
+            self.podcastShows = s ?? []; self.podcastEpisodes = e ?? []
+            self.podcastState = (s == nil && (e ?? nil) == nil) ? .failed(Localized.string("Could not reach the podcast directory.")) : .loaded(self.podcastShows.count + self.podcastEpisodes.count)
+            if self.scope == .podcasts, self.hasPodcastResults { self.state = .loaded(self.podcastShows.count + self.podcastEpisodes.count) }
+        }
+    }
+
+    func retryPodcasts() { searchPodcasts(askWords) }
+
 
     /// Ranks off the main actor (Swift 6.2: async work stays on the caller's actor unless sent elsewhere), then installs the result when it still belongs to
     /// the search that asked for it. Returns false when a newer search replaced this one.
@@ -516,12 +631,19 @@ struct MusicSearchPage: View {
                 if let c = model.correctedTo {
                     Text(verbatim: Localized.string("Also showing results for “%@”", c)).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
                 }
-                MusicSearchEntitySection(hub: hub, query: model.trimmed, providerNames: providerNames); chips; results
+                if model.scope == .podcasts { podcastsPage }
+                else {
+                    if model.kind == .all || model.kind == .films { MusicSearchEntitySection(hub: hub, query: model.parsed.remoteText.isEmpty ? model.trimmed : model.parsed.remoteText, providerNames: providerNames, only: model.kind == .films ? [.films] : nil) }
+                    chips
+                    if model.hasResults || model.filters.isActive { MusicSearchFilterBar(model: model) }
+                    results
+                }
             }
         }
         .task {
             focused = true
             model.library = hub.library
+            model.downloads = hub.downloads
             model.restorePersisted(gated: hub.gated)
             model.resumeIfNeeded()
             model.savePersisted(gated: hub.gated)
@@ -569,14 +691,21 @@ struct MusicSearchPage: View {
         .podcastFieldStyle(focused: focused, accent: accent)
     }
 
+    /// The Podcasts scope: Shows and Episodes, one list at a time.
+    @ViewBuilder private var podcastsPage: some View {
+        if model.podcastState == nil && !model.hasPodcastResults {
+            VStack(alignment: .leading, spacing: MusicSpace.sm) { ForEach(0..<4, id: \.self) { _ in MusicSkeletonRow() } }.musicSkeletonShimmer()
+        } else { MusicSearchPodcasts(hub: hub, model: model, capacity: capacity) }
+    }
+
     private var scopeSwitch: some View {
         MusicQuietChoice(label: Localized.string("Search in"), options: model.scopes, title: { $0.title }, selection: Binding(get: { model.scope }, set: { model.scope = $0 }))
             .accessibilityElement(children: .contain).accessibilityLabel("Where to search")
     }
 
     private var chips: some View {
-        ScrollView(.horizontal) {
-            MusicUnderlineTabs(tabs: Array(MusicSearchKind.allCases), title: { $0.title }, selection: Binding(get: { model.kind }, set: { model.kind = $0 }))
+        MusicHorizontalScroll {
+            MusicUnderlineTabs(tabs: MusicSearchKind.tabs(for: model.scope), title: { $0.title }, selection: Binding(get: { model.kind }, set: { model.kind = $0 }))
         }
         .scrollIndicators(.hidden)
     }
@@ -611,7 +740,7 @@ struct MusicSearchPage: View {
         case .search(let s): model.query = s; model.submit()
         case .correction(let s): model.query = s; model.submit()
         case .completion(let s): model.useRecent(s)
-        case .track(let t): hub.play([t], at: 0)
+        case .track(let t): model.noteViewed(.make(track: t), gated: hub.gated); hub.play([t], at: 0)
         }
     }
 
@@ -620,9 +749,10 @@ struct MusicSearchPage: View {
     @ViewBuilder private var emptyPage: some View {
         let items = model.recents.chips
         if !items.isEmpty { recents(items) }
-        if model.scope == .everything && !hub.gated { MusicTrendingBlock(hub: hub, model: trending) { model.useRecent($0) } }
-        if !model.genres.isEmpty && model.scope == .everything { categories }
-        if items.isEmpty && model.genres.isEmpty && (model.scope != .everything || hub.gated) {
+        MusicSearchRecentlyViewed(hub: hub, model: model)
+        if model.scope.asksMusicSources && model.scope != .local && !hub.gated { MusicTrendingBlock(hub: hub, model: trending) { model.useRecent($0) } }
+        if !model.genres.isEmpty && model.scope.asksMusicSources && model.scope != .local { categories }
+        if items.isEmpty && model.viewed.items.isEmpty && model.genres.isEmpty && (!model.scope.asksMusicSources || model.scope == .local || hub.gated) {
             MusicEmptyState(symbol: "magnifyingglass", title: Localized.string("Find something to play"), message: Localized.string("Search for a song, an artist, an album or a playlist."))
         }
     }
@@ -671,7 +801,8 @@ struct MusicSearchPage: View {
             } else { resultBody }
         case .failed(let m)?: MusicErrorView(message: m) { model.submit() }
         case .loaded?:
-            if model.hasResults { resultBody }
+            if model.hasResults || model.hasLibraryHits || model.hasPodcastResults { resultBody }
+            else if model.kind == .films { EmptyView() }
             else {
                 MusicEmptyState(symbol: "magnifyingglass", title: nothingFoundTitle, message: nothingFoundHint)
             }
@@ -726,7 +857,14 @@ struct MusicSearchPage: View {
                     ForEach(visible(playlists), id: \.uid) { p in MusicCard(playlist: p, hub: hub, width: nil) }
                 }
             }
-            if k != .all && k != .songs && (model.canLoadMore || model.loadingMore) {
+            if k == .all, model.hasLibraryHits { MusicSearchLibraryShelf(hub: hub, hits: model.libraryHits, capacity: capacity) }
+            if (k == .all && model.scope == .everything && !model.podcastShows.isEmpty) || k == .podcasts {
+                VStack(alignment: .leading, spacing: MusicSpace.xs) {
+                    groupHeader(Localized.string("Podcasts"), more: .podcasts, count: model.podcastShows.count, shown: capacity)
+                    MusicSearchPodcasts(hub: hub, model: model, capacity: k == .podcasts ? max(capacity, 4) : capacity, preview: true)
+                }
+            }
+            if k != .all && k != .songs && k != .films && k != .podcasts && (model.canLoadMore || model.loadingMore) {
                 HStack {
                     Spacer()
                     if model.loadingMore { MusicLoadingIcon(size: MusicIconSize.small) }

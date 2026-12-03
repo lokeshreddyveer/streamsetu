@@ -20,7 +20,7 @@ final class SearchPanelDismissalTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/REDDY/DesignSystem/Components/Navigation/ReddyTopBar.swift")
         let src = try String(contentsOf: url, encoding: .utf8)
-        for needle in ["SearchOutsideClickMonitor", "didResignKeyNotification", "didResignActiveNotification", "didBeginTrackingNotification", "pick: { query = $0; closeSearchPanel() }", "onKeyPress(.escape)"] {
+        for needle in ["SearchOutsideClickMonitor", "didResignKeyNotification", "didResignActiveNotification", "didBeginTrackingNotification", "pick: { draft = $0; query = $0; closeSearchPanel() }", "onKeyPress(.escape)"] {
             XCTAssertTrue(src.contains(needle), needle)
         }
     }

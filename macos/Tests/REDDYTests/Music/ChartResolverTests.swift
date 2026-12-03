@@ -225,7 +225,7 @@ struct ChartSessionTests {
         s.noteVisible(uid: tracks[24].uid, true)
         s.noteVisible(uid: tracks[26].uid, true)
         s.start()
-        await settle(s)
+        await settle(s, seconds: 25)
         let firstNine = log.order.prefix(9).compactMap { Int($0.dropFirst("discover-itunes-charts:r".count)) }
         #expect(firstNine.allSatisfy { $0 >= 25 && $0 <= 37 })
         #expect(log.peak <= 3)
@@ -338,7 +338,7 @@ struct ChartSessionTests {
                                           playShuffled: { shuffled.queue = $0 }, enqueueShuffled: { shuffled.added.append(contentsOf: $0) })
         let ok = await s.play(shuffle: true, player: hooks)
         #expect(ok)
-        await settle(s)
+        await s.awaitSettled()   // the session's own completion, not a clock
         // A late batch added with plain `enqueue` would play rank 1..n unshuffled; every batch must take the shuffled hook.
         #expect(plain.added.isEmpty)
         #expect(plain.queue.isEmpty)
@@ -415,4 +415,161 @@ private final class Box: @unchecked Sendable {
     var on = false
     var count = 0
     var calls = 0
+}
+
+// A search that could not run is not an answer about the song ---------------------------------------------------------------------------
+
+@MainActor
+struct ChartMissIsRememberedOnlyWhenItWasARealMissTests {
+    private func store() -> MusicCanonicalStore { MusicCanonicalStore(file: FileManager.default.temporaryDirectory.appendingPathComponent("chartmiss-\(UUID().uuidString)/s.json")) }
+
+    @Test func noAudioSourceOnMeansNoCopyIsNotAFactAboutTheSong() async {
+        let providers: [any MusicAudioProvider] = []
+        let matcher = MusicCatalogMatcher(store: store(), environment: .init(audio: { providers }, catalogue: { [] }))
+        let t = row(1)
+        #expect(await matcher.twin(for: t) == nil)
+        #expect(await matcher.missIsDefinite(for: t) == false, "nothing was searched, so nothing is known about the song")
+        var d = MusicChartDependencies()
+        d.twin = { await matcher.twin(for: $0) }
+        d.twinMissIsDefinite = { await matcher.missIsDefinite(for: $0) }
+        let out = await MusicChartEngine(deps: d).resolve(t)
+        #expect(out.reason == .noPlayableCopy && !out.cacheable, "shown as unavailable now, never stored as the day's answer")
+    }
+
+    @Test func aSearchThatRanAndFoundNothingIsARealMissAndIsRemembered() async {
+        let audio = FakeAudio { _ in [] }
+        let providers: [any MusicAudioProvider] = [audio]
+        let matcher = MusicCatalogMatcher(store: store(), environment: .init(audio: { providers }, catalogue: { [] }))
+        let t = row(2)
+        #expect(await matcher.twin(for: t) == nil)
+        #expect(await matcher.missIsDefinite(for: t) == true)
+        var d = MusicChartDependencies()
+        d.twin = { await matcher.twin(for: $0) }
+        d.twinMissIsDefinite = { await matcher.missIsDefinite(for: $0) }
+        let out = await MusicChartEngine(deps: d).resolve(t)
+        #expect(out.reason == .noPlayableCopy && out.cacheable)
+    }
+
+    @Test func aSessionKeepsNothingForSongsItCouldNotSearch() async {
+        let cache = MusicChartCache(file: FileManager.default.temporaryDirectory.appendingPathComponent("chartmiss-\(UUID().uuidString)/c.json"))
+        var d = deps()
+        d.twin = { _ in nil }
+        d.twinMissIsDefinite = { _ in false }
+        let s = MusicChartSession(chartID: "c-undefinite", tracks: (1...3).map { row($0) }, deps: d, cache: cache, config: MusicChartConfig())
+        s.start(); await settle(s)
+        #expect(s.entries.allSatisfy { $0.isUnavailable })
+        #expect(cache.items(chartID: "c-undefinite").isEmpty, "nothing stored: the next visit asks again")
+        var real = deps()
+        real.twin = { _ in nil }
+        let s2 = MusicChartSession(chartID: "c-definite", tracks: (1...3).map { row($0) }, deps: real, cache: cache, config: MusicChartConfig())
+        s2.start(); await settle(s2)
+        #expect(cache.items(chartID: "c-definite").count == 3, "a real miss is kept for the day, as before")
+    }
+}
+
+// Stable, shared availability -----------------------------------------------------------------------------------------------------------
+
+struct ChartAvailabilityTests {
+    private func uniq(_ n: Int, _ tag: String) -> MusicTrack { row(n, title: "Song \(tag)-\(n)") }
+    private func tracks(_ n: Int, tag: String = UUID().uuidString) -> [MusicTrack] {
+        (1...n).map { MusicTrack(id: "\(tag)-\($0)", providerID: "discover-itunes-charts", title: "Song \(tag)-\($0)", durationMs: 0, artists: [MusicArtistRef(id: "a\($0)", name: "Artist \(tag)-\($0)")], album: MusicAlbumRef(id: "al\($0)", title: "Album \($0)")) }
+    }
+
+    @Test @MainActor func aPreviewIsFilledFromTheNextSongsInOrderAndKeepsEachSongsOwnPlace() async {
+        let list = tracks(12)
+        let bad = Set([list[1].id, list[3].id])
+        let s = MusicChartSession(chartID: "p", tracks: list, deps: deps(has: { !bad.contains($0.id) }), cache: nil, config: MusicChartConfig())
+        s.start(); await settle(s)
+        let shown = s.published(capacity: 5)
+        #expect(shown.count == 5 && shown.map(\.rank) == [1, 3, 5, 6, 7], "five songs, the unavailable ones replaced by the next in order, each with its own place")
+        #expect(!s.isFilling(capacity: 5))
+        s.cancel()
+    }
+
+    @Test @MainActor func nothingUnverifiedIsPublishedAndWhatIsShownIsNeverTakenAway() async {
+        let list = tracks(10)
+        let s = MusicChartSession(chartID: "q", tracks: list, deps: deps(delay: 30_000_000), cache: nil, config: MusicChartConfig())
+        #expect(s.published(capacity: 5).isEmpty, "before any answer, no row is shown")
+        s.start()
+        var seen: [[String]] = []
+        let end = Date().addingTimeInterval(5)
+        while Date() < end, s.isResolving { seen.append(s.published(capacity: 5).map(\.id)); try? await Task.sleep(nanoseconds: 5_000_000) }
+        seen.append(s.published(capacity: 5).map(\.id))
+        for (a, b) in zip(seen, seen.dropFirst()) { #expect(b.starts(with: a), "a published row stays, in place: the list only grows downward") }
+        #expect(seen.last?.count == 5)
+        s.cancel()
+    }
+
+    @Test @MainActor func fewerThanTheCapacityOnlyWhenFewerCanPlayAndNothingIsDuplicated() async {
+        let list = tracks(6)
+        let ok = Set(list.prefix(2).map(\.id))
+        let s = MusicChartSession(chartID: "r", tracks: list, deps: deps(has: { ok.contains($0.id) }), cache: nil, config: MusicChartConfig())
+        s.start(); await settle(s)
+        let shown = s.published(capacity: 5)
+        #expect(shown.count == 2 && Set(shown.map(\.id)).count == 2 && !s.isFilling(capacity: 5))
+        s.cancel()
+    }
+
+    @Test @MainActor func aVerdictIsSharedBetweenListsSoASongIsNotVerifiedAgain() async {
+        let list = tracks(5)
+        let cache = tempCache()
+        let log = Log()
+        let a = MusicChartSession(chartID: "chart-a", tracks: list, deps: deps(log: log), cache: cache, config: MusicChartConfig())
+        a.start(); await settle(a)
+        #expect(a.resolvedCount == 5 && log.count == 5)
+        let b = MusicChartSession(chartID: "another-list", tracks: list, deps: deps(log: log), cache: cache, config: MusicChartConfig())
+        #expect(b.resolvedCount == 5, "known the moment the list is made, with no lookup")
+        b.start(); await settle(b)
+        #expect(log.count == 5, "the second list asked nothing")
+        a.cancel(); b.cancel()
+    }
+
+    @Test @MainActor func equalLookupsFromTwoScreensRunOnce() async {
+        let list = tracks(4)
+        let log = Log()
+        let config = MusicChartConfig()   // one app, one flight: both screens' sessions share it
+        let a = MusicChartSession(chartID: "s1", tracks: list, deps: deps(log: log, delay: 80_000_000), cache: nil, config: config)
+        let b = MusicChartSession(chartID: "s2", tracks: list, deps: deps(log: log, delay: 80_000_000), cache: nil, config: config)
+        a.start(); b.start()
+        await settle(a); await settle(b)
+        #expect(a.resolvedCount == 4 && b.resolvedCount == 4)
+        #expect(log.count == 4, "the same four songs asked by two screens at once were looked up once each (\(log.count))")
+        a.cancel(); b.cancel()
+    }
+
+    @Test func aTemporaryFailureIsNeverAVerdictAboutTheSong() {
+        for r in [MusicChartReason.timedOut, .offline, .held, .catalogueOff] { #expect(MusicAvailabilityPolicy.isTemporary(r)) }
+        #expect(!MusicAvailabilityPolicy.isTemporary(.noPlayableCopy) && !MusicAvailabilityPolicy.isTemporary(.blocked))
+    }
+
+    @Test @MainActor func aRowThatFailedTemporarilyIsLookedUpAgainAfterAMinute() async {
+        var d = deps()
+        d.online = { false }
+        let s = MusicChartSession(chartID: "t", tracks: tracks(2), deps: d, cache: nil, config: MusicChartConfig())
+        s.start(); await settle(s)
+        #expect(s.entries.allSatisfy { $0.state == .unavailable(.offline) })
+        s.retryTemporaryFailures(now: Date())
+        #expect(s.entries.allSatisfy { $0.state == .unavailable(.offline) }, "not at once")
+        s.retryTemporaryFailures(now: Date().addingTimeInterval(MusicAvailabilityPolicy.retryAfter + 1))
+        #expect(s.entries.allSatisfy { $0.state == .pending })
+        s.cancel()
+    }
+
+    @Test func verdictsExpireByWhatTheyAreAFoundCopyForADayAndANoCopyForSixHours() {
+        nonisolated(unsafe) var clock = Date()
+        let cache = tempCache(now: { clock })
+        let t = row(1)
+        cache.rememberVerdict(uid: "yes", .init(track: t, version: .own, reason: nil))
+        cache.rememberVerdict(uid: "no", .init(track: nil, version: nil, reason: .noPlayableCopy))
+        #expect(cache.verdict(uid: "yes") != nil && cache.verdict(uid: "no") != nil)
+        clock = clock.addingTimeInterval(7 * 3600)
+        #expect(cache.verdict(uid: "yes") != nil && cache.verdict(uid: "no") == nil, "after seven hours the no-copy answer is asked again, the found copy is kept")
+        clock = clock.addingTimeInterval(18 * 3600)
+        #expect(cache.verdict(uid: "yes") == nil)
+    }
+
+    @Test func aPreviewLooksAtMoreSongsThanItShowsButNeverAWholeCatalogue() {
+        #expect(MusicAvailabilityPolicy.candidatePool(forVisible: 5) == 12 && MusicAvailabilityPolicy.candidatePool(forVisible: 10) == 17)
+        #expect(MusicAvailabilityPolicy.candidatePool(forVisible: 50) == 75)
+    }
 }

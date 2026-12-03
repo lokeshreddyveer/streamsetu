@@ -187,7 +187,7 @@ struct MusicArtistPillBar: View {
     let active: MusicArtistPill
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        MusicHorizontalScroll {
             HStack(spacing: MusicSpace.xs) {
                 ForEach(pills, id: \.self) { p in
                     MusicChip(title: MusicArtistWording.pillTitle(p, view: view), selected: active == p) { state.pill = p }

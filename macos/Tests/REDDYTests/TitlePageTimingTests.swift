@@ -96,7 +96,7 @@ import AppKit
 
     /// Screenshots of the page in three themes and three sizes (the dialog size for a 1100x800 window, for the smallest window 1024x680, and a narrow 720x560 page).
     @Test func shots() async throws {
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion"); ThemeStore.current = .obsidian }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion"); ThemeStore.current = .obsidian }
         let sizes: [(String, CGSize)] = [("1004", TitlePageLogic.dialogSize(window: CGSize(width: 1100, height: 800))), ("928", TitlePageLogic.dialogSize(window: CGSize(width: 1024, height: 680))), ("720", CGSize(width: 720, height: 560))]
         for theme in [AppTheme.cinematic, .liquidGlass, .dracula] {
             let w = try TitlePageFixture.world()
@@ -120,7 +120,7 @@ import AppKit
 
     /// The metadata hub's logo and next-episode time. The hub is one shared instance bound to the first container made in the process, so run this alone (--filter hubShots).
     @Test func hubShots() async throws {
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion") }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion") }
         let size = TitlePageLogic.dialogSize(window: CGSize(width: 1100, height: 800))
         let hubbed = try TitlePageFixture.world(hub: true)
         _ = try await settle(Self.env(MovieDetailView(movie: hubbed.movie), hubbed), size: size, name: "shot-movie-logo-1004")

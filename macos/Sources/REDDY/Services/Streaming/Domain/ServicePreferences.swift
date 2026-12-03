@@ -51,10 +51,10 @@ struct ServicePreferences: Equatable, Codable, Sendable {
         return p
     }
 
-    static func load(from defaults: UserDefaults = .standard, available: [ProviderID] = standardAvailable) -> ServicePreferences {
+    static func load(from defaults: UserDefaults = .app, available: [ProviderID] = standardAvailable) -> ServicePreferences {
         decode(defaults.data(forKey: defaultsKey), available: available)
     }
-    func save(to defaults: UserDefaults = .standard) { defaults.set(encoded(), forKey: Self.defaultsKey) }
+    func save(to defaults: UserDefaults = .app) { defaults.set(encoded(), forKey: Self.defaultsKey) }
 
     /// Drops unknown, unavailable and duplicate ids; caps recents.
     mutating func sanitize(available: [ProviderID] = standardAvailable) {
@@ -108,10 +108,10 @@ extension ServicePreferences {
     /// On: a service keeps playing when another destination shows (as far as WebKit allows without a visible page; see the Settings caption).
     /// Off: the previous behaviour, a switch pauses.
     static let keepPlayingDefaultsKey = "streaming.servicePreferences.keepPlayingInBackground"
-    static func keepsPlayingInBackground(_ defaults: UserDefaults = .standard) -> Bool {
+    static func keepsPlayingInBackground(_ defaults: UserDefaults = .app) -> Bool {
         defaults.object(forKey: keepPlayingDefaultsKey) as? Bool ?? true
     }
-    static func setKeepsPlayingInBackground(_ on: Bool, in defaults: UserDefaults = .standard) {
+    static func setKeepsPlayingInBackground(_ on: Bool, in defaults: UserDefaults = .app) {
         defaults.set(on, forKey: keepPlayingDefaultsKey)
     }
 }

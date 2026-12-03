@@ -119,7 +119,7 @@ final class MusicListeningModes {
 
     init() { mode = Self.stored }
 
-    nonisolated static var stored: MusicListeningMode { MusicListeningMode(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .standard }
+    nonisolated static var stored: MusicListeningMode { MusicListeningMode(rawValue: UserDefaults.app.string(forKey: key) ?? "") ?? .standard }
     nonisolated static var profile: MusicModeProfile { .of(stored) }
 
     /// What the person had before the mode changed it, so ending the mode puts it back.
@@ -130,7 +130,7 @@ final class MusicListeningModes {
         let old = MusicModeProfile.of(mode)
         if mode != .standard { restore(hub: hub) }
         mode = new
-        UserDefaults.standard.set(new.rawValue, forKey: Self.key)
+        UserDefaults.app.set(new.rawValue, forKey: Self.key)
         let p = MusicModeProfile.of(new)
         guard new != .standard else { MusicDebugLog.log("mode", "back to normal"); return }
         _ = old
@@ -142,7 +142,7 @@ final class MusicListeningModes {
         if p.forcesEndlessPlayback { player.setAutoplay(true) }
         if p.privateListening { MusicPrivateListening.shared.isOn = true }
         if p.practiceTools {
-            UserDefaults.standard.set(5, forKey: MusicSeekPrefs.backKey); UserDefaults.standard.set(5, forKey: MusicSeekPrefs.forwardKey)
+            UserDefaults.app.set(5, forKey: MusicSeekPrefs.backKey); UserDefaults.app.set(5, forKey: MusicSeekPrefs.forwardKey)
             MusicChromeState.shared.marksOpen = true
         }
         if let s = p.opensSection { hub.nav.select(s) }
@@ -156,16 +156,16 @@ final class MusicListeningModes {
 
     private func saveBackup(hub: MusicHub) {
         let b = Backup(shuffle: hub.player.shuffle, endless: hub.library.settings.endlessPlayback, privateOn: MusicPrivateListening.shared.isOn, tempo: 1,
-                       seekBack: UserDefaults.standard.integer(forKey: MusicSeekPrefs.backKey), seekForward: UserDefaults.standard.integer(forKey: MusicSeekPrefs.forwardKey))
-        if let d = try? JSONEncoder().encode(b) { UserDefaults.standard.set(d, forKey: Self.backupKey) }
+                       seekBack: UserDefaults.app.integer(forKey: MusicSeekPrefs.backKey), seekForward: UserDefaults.app.integer(forKey: MusicSeekPrefs.forwardKey))
+        if let d = try? JSONEncoder().encode(b) { UserDefaults.app.set(d, forKey: Self.backupKey) }
     }
 
     private func restore(hub: MusicHub) {
-        guard let d = UserDefaults.standard.data(forKey: Self.backupKey), let b = try? JSONDecoder().decode(Backup.self, from: d) else { return }
+        guard let d = UserDefaults.app.data(forKey: Self.backupKey), let b = try? JSONDecoder().decode(Backup.self, from: d) else { return }
         hub.player.setAutoplay(b.endless)
         MusicPrivateListening.shared.isOn = b.privateOn
-        UserDefaults.standard.set(b.seekBack, forKey: MusicSeekPrefs.backKey); UserDefaults.standard.set(b.seekForward, forKey: MusicSeekPrefs.forwardKey)
-        UserDefaults.standard.removeObject(forKey: Self.backupKey)
+        UserDefaults.app.set(b.seekBack, forKey: MusicSeekPrefs.backKey); UserDefaults.app.set(b.seekForward, forKey: MusicSeekPrefs.forwardKey)
+        UserDefaults.app.removeObject(forKey: Self.backupKey)
         hub.player.modeChangedSignalPath()
     }
 }

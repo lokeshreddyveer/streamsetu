@@ -148,7 +148,7 @@ final class SpellingIndex: @unchecked Sendable {
 /// The last few searches on a screen, newest first, kept on this device.
 struct RecentSearches {
     let scope: String
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     static let limit = 8
 
     private var key: String { "recentSearches.\(scope)" }

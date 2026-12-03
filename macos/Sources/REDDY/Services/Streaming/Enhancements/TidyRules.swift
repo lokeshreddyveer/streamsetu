@@ -99,7 +99,7 @@ final class TidyStore {
     /// For tests: the store this one reads, to open a second store on the same preferences.
     var testDefaults: UserDefaults { defaults }
     private(set) var revision = 0
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     static func enabledKey(_ id: ProviderID) -> String { "tidy.enabled.\(id.rawValue)" }
     static func hiddenKey(_ id: ProviderID) -> String { "tidy.hidden.\(id.rawValue)" }

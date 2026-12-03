@@ -72,7 +72,7 @@ struct MusicHomeTrackRow: View {
                     .frame(width: MusicTokens.hitTarget, height: MusicTokens.hitTarget).contentShape(Rectangle())
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .accessibilityLabel(Localized.string("More actions for %@", track.title)).atlas("control.music.homeTopTrackMore")
+            .accessibilityLabel(Localized.string("More actions for %@", track.shownTitle)).atlas("control.music.homeTopTrackMore")
         }
         .padding(.horizontal, MusicSpace.xs)
         .frame(height: MusicHomeLayout.rowHeight)

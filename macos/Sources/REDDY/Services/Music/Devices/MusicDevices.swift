@@ -25,7 +25,7 @@ final class MusicDevices {
     private(set) var allowControl: Bool
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(player: any MusicRemoteControllable, store: any MusicRemoteSecretStore = MusicRemoteKeychain(), defaults: UserDefaults = .standard) {
+    init(player: any MusicRemoteControllable, store: any MusicRemoteSecretStore = MusicRemoteKeychain(), defaults: UserDefaults = .app) {
         let paired = MusicPairedDevices(store: store)
         let name = Self.defaultName()
         self.paired = paired

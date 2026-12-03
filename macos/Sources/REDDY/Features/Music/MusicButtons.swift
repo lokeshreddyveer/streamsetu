@@ -66,9 +66,9 @@ enum MusicButtonMetrics {
 
     static func meetsHitTarget(_ size: MusicButtonSize, minimum: CGFloat) -> Bool { height(size, minimum: minimum) >= minimum }
 
-    /// The pill buttons: the accent ones, the glass ones, chips and the round icon discs. Quiet text and plain icon buttons keep the small corner.
+    /// Only the strong accent actions are pills. Everything else (secondary actions, chips, icon buttons, destructive) is quiet: transparent at rest, the small corner, a neutral wash on hover.
     static func usesCapsule(_ variant: MusicButtonVariant) -> Bool {
-        switch variant { case .primary, .hero, .secondary, .chip, .glassIcon, .destructive: true; case .tertiary, .icon: false }
+        switch variant { case .primary, .hero: true; case .secondary, .chip, .glassIcon, .destructive, .tertiary, .icon: false }
     }
 
     static func corner(_ variant: MusicButtonVariant, size: MusicButtonSize) -> CGFloat { size.corner }
@@ -90,8 +90,8 @@ enum MusicButtonLogic {
         }
     }
 
-    /// Glass: a translucent disc or pill with a hairline edge and a soft lift on hover (secondary, chips at rest, round icon buttons).
-    static func isGlass(_ variant: MusicButtonVariant) -> Bool { variant == .secondary || variant == .glassIcon }
+    /// No variant is glass any more: no blur, no hairline, no lift. The quiet variants show a neutral wash on hover instead.
+    static func isGlass(_ variant: MusicButtonVariant) -> Bool { false }
 
     /// A chosen chip is TONAL, not filled: a tint of the accent, an accent edge and a check (see `MusicChip`), with the label in the normal text colour. A solid accent
     /// block on every chosen chip shouted over the content it filters, and its contrast depended on the accent; the tint keeps the label readable on any theme.
@@ -100,10 +100,10 @@ enum MusicButtonLogic {
     /// The tint of the accent behind a chosen chip, by state.
     static func tonalOpacity(_ state: MusicButtonState) -> Double {
         switch state {
-        case .rest: 0.18
-        case .hover: 0.26
-        case .pressed: 0.34
-        case .disabled: 0.1
+        case .rest: 0.1
+        case .hover: 0.14
+        case .pressed: 0.2
+        case .disabled: 0.06
         }
     }
 
@@ -181,8 +181,6 @@ private struct MusicButtonBody: View {
     /// The glow of a filled button and the lift of a glass one. Both are theme colours (the accent, the app background), never fixed black or white.
     private var shadow: (color: Color, radius: CGFloat, y: CGFloat) {
         guard state != .disabled else { return (.clear, 0, 0) }
-        if filled { return (accent.opacity(state == .hover ? 0.46 : state == .pressed ? 0.16 : 0.28), state == .hover ? 18 : 11, state == .pressed ? 2 : 5) }
-        if MusicButtonLogic.isGlass(variant) { return (ColorTokens.background.opacity(state == .hover ? 0.55 : 0.3), state == .hover ? 12 : 6, state == .hover ? 4 : 2) }
         return (.clear, 0, 0)
     }
 
@@ -190,9 +188,8 @@ private struct MusicButtonBody: View {
         if filled { return accent.opacity(MusicButtonLogic.fillOpacity(state)) }
         if tonal { return accent.opacity(MusicButtonLogic.tonalOpacity(state)) }
         switch variant {
-        case .destructive: return ColorTokens.danger.opacity(state == .hover ? 0.2 : state == .pressed ? 0.28 : 0.12)
-        case .secondary, .chip, .glassIcon: return ColorTokens.elevated.opacity(variant == .chip ? 1 : (state == .hover ? 0.78 : 0.58))
-        case .tertiary, .icon, .primary, .hero: return .clear
+        case .destructive: return state == .hover ? ColorTokens.danger.opacity(0.12) : state == .pressed ? ColorTokens.danger.opacity(0.18) : .clear
+        case .secondary, .chip, .glassIcon, .tertiary, .icon, .primary, .hero: return .clear
         }
     }
 
@@ -223,8 +220,6 @@ private struct MusicButtonBody: View {
     private var edge: Color? {
         guard !filled else { return nil }
         switch variant {
-        case .secondary, .glassIcon: return state == .hover || state == .pressed ? ColorTokens.lineStrong : ColorTokens.line
-        case .chip: return tonal ? accent.opacity(state == .disabled ? 0.3 : 0.65) : (state == .hover || state == .pressed ? ColorTokens.lineStrong : ColorTokens.line)
         default: return nil
         }
     }
@@ -242,16 +237,9 @@ private struct MusicButtonBody: View {
                     // Glass: a blur of what is behind, under the tinted fill.
                     if MusicButtonLogic.isGlass(variant) { shape.fill(.ultraThinMaterial) }
                     shape.fill(fill)
-                    // A filled button is a soft vertical gradient (lighter at the top), the way a lit surface reads.
-                    if filled { shape.fill(LinearGradient(colors: [Color.white.opacity(state == .pressed ? 0.04 : 0.2), Color.white.opacity(0)], startPoint: .top, endPoint: .center)) }
                 }
             }
             .overlay { shape.fill(wash).allowsHitTesting(false) }
-            // The specular rim: a bright hairline along the top edge that fades down the sides.
-            .overlay {
-                if filled { shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.5), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
-                else if MusicButtonLogic.isGlass(variant) { shape.strokeBorder(LinearGradient(colors: [ColorTokens.lineStrong, ColorTokens.line.opacity(0.5)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
-            }
             .shadow(color: shadow.color, radius: shadow.radius, y: shadow.y)
             .overlay { if let edge, !MusicButtonLogic.isGlass(variant) { shape.strokeBorder(edge, lineWidth: 1).allowsHitTesting(false) } }
             .musicContrastBorder(cornerRadius: size.corner, always: false)

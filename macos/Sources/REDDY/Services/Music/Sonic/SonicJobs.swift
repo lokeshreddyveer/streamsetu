@@ -47,7 +47,7 @@ actor SonicStore {
 actor SonicJobs {
     static let shared = SonicJobs()
     static let enabledKey = "music.sonic.enabled"
-    static var isEnabled: Bool { get { UserDefaults.standard.bool(forKey: enabledKey) } set { UserDefaults.standard.set(newValue, forKey: enabledKey) } }
+    static var isEnabled: Bool { get { UserDefaults.app.bool(forKey: enabledKey) } set { UserDefaults.app.set(newValue, forKey: enabledKey) } }
 
     struct Status: Equatable, Sendable { var running = false; var done = 0; var total = 0; var waiting = false }
     private(set) var status = Status()

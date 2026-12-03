@@ -21,7 +21,7 @@ struct MusicMetadataSettingsSection: View {
                            detail: "Photos, posters and covers, found by name and title only.",
                            info: "Photos of people, film posters and album covers from Wikipedia, Wikidata, TMDB, IMDb, Deezer, Apple Music and JioSaavn. Only names and titles are sent, never what you play.",
                            isOn: Binding(get: { _ = revision; return MusicEntityArtwork.onlineEnabled },
-                                         set: { UserDefaults.standard.set($0, forKey: MusicEntityArtwork.onlineKey); revision += 1 }))
+                                         set: { UserDefaults.app.set($0, forKey: MusicEntityArtwork.onlineKey); revision += 1 }))
         }
     }
 }

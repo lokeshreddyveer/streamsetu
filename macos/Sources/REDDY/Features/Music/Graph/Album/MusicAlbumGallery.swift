@@ -141,7 +141,7 @@ struct MusicAlbumCoverViewer: View {
                 .id(pages[current].id)
             }
             if pages.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
+                MusicHorizontalScroll {
                     LazyHStack(spacing: MusicSpace.xs) {
                         ForEach(Array(pages.enumerated()), id: \.element.id) { i, p in
                             Button { index = i; zoom = 1 } label: {

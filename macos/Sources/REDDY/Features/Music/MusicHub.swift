@@ -2,16 +2,16 @@ import Foundation
 import SwiftUI
 import Observation
 
-/// The top-level places in Music. Listen Now (`home`), Explore, Recently Added, Search, Library and Radio are the main six; Downloads, Devices, Listen Together and
+/// The top-level places in Music. Listen Now (`home`), Explore, Podcasts, Search, Library and Radio are the main six; Downloads, Devices, Listen Together and
 /// Settings sit in the sidebar's quiet "More" group (see `MusicSection.group`).
 enum MusicSection: String, CaseIterable, Identifiable, Sendable {
-    case home, explore, recentlyAdded, search, library, radio, downloads, devices, room, settings
+    case home, explore, podcasts, search, library, radio, downloads, devices, room, settings
     var id: String { rawValue }
     var title: String {
         switch self {
         case .home: Localized.string("Listen Now")
         case .explore: Localized.string("Explore")
-        case .recentlyAdded: Localized.string("Recently Added")
+        case .podcasts: Localized.string("Podcasts")
         case .search: Localized.string("Search")
         case .library: Localized.string("Your Library")
         case .radio: Localized.string("Radio")
@@ -23,7 +23,7 @@ enum MusicSection: String, CaseIterable, Identifiable, Sendable {
     }
     var symbol: String {
         switch self {
-        case .home: "play.circle"; case .explore: "safari"; case .recentlyAdded: "clock.badge.checkmark"; case .search: "magnifyingglass"; case .library: "heart.text.square"
+        case .home: "play.circle"; case .explore: "safari"; case .podcasts: "mic"; case .search: "magnifyingglass"; case .library: "heart.text.square"
         case .radio: "dot.radiowaves.left.and.right"
         case .downloads: "arrow.down.circle"; case .devices: "hifispeaker.2"; case .room: "person.2.wave.2"; case .settings: "gearshape"
         }
@@ -55,7 +55,6 @@ final class MusicHub {
     /// Goes up each time the person presses the toolbar's Refresh. A page that really refetches (Listen Now) compares it with the last one it handled.
     @ObservationIgnored var userRefreshToken = 0
     /// Set by Library's "Recently added" link: the Recently Added page then shows the dated list of what was saved first, for as long as that section stays selected (MusicMainView clears it when another is chosen).
-    @ObservationIgnored var recentlyAddedLeadsWithLibrary = false
     /// A sidebar shortcut (Songs, Albums, Artists, Recently Added...) asks Your Library to show that tab; the page takes the request when it appears or changes.
     var libraryTabRequest: (tab: MusicLibraryTab, standalone: Bool)?
     /// The one list Your Library is showing on its own page (nil for the full library). The library page reports it; the sidebar lights that shortcut.
@@ -81,8 +80,8 @@ final class MusicHub {
     /// The full-window Now Playing is open.
     var expandedPlayer = false
     /// The player bar shows its compact form even when the window is wide.
-    var miniPlayer = UserDefaults.standard.bool(forKey: "music.bar.compact") {
-        didSet { if miniPlayer != oldValue { UserDefaults.standard.set(miniPlayer, forKey: "music.bar.compact") } }
+    var miniPlayer = UserDefaults.app.bool(forKey: "music.bar.compact") {
+        didSet { if miniPlayer != oldValue { UserDefaults.app.set(miniPlayer, forKey: "music.bar.compact") } }
     }
     @ObservationIgnored private var attached = false
     /// True while the app is locked or a Kids profile is on. Nothing in Music talks to the network, listens for other devices or plays.
@@ -90,7 +89,7 @@ final class MusicHub {
 
     static var supportDirectory: URL { MusicStorage.root }
 
-    init(directory: URL = MusicHub.supportDirectory, defaults: UserDefaults = .standard) {
+    init(directory: URL = MusicHub.supportDirectory, defaults: UserDefaults = .app) {
         let registry = MusicRegistry(defaults: defaults)
         let library = MusicLibrary(directory: directory)
         let resolver = MusicStreamResolver(registry: registry)
@@ -98,7 +97,7 @@ final class MusicHub {
         self.registry = registry
         self.library = library
         self.resolver = resolver
-        let player = MusicPlayer(resolver: resolver, library: library)
+        let player = MusicPlayer(resolver: resolver, library: library, stateDirectory: directory)
         self.player = player
         self.sleepTimer = MusicSleepTimer(player: player)
         self.room = MusicRoomSession(player: player, hasAudioSource: { !registry.audio.isEmpty })
@@ -273,7 +272,6 @@ final class MusicHub {
     func wipeAll() async {
         for item in downloads.items { downloads.remove(item.id) }
         library.clearAll(keepSettings: true)
-        MusicRecentlyAddedVisit.forget()
         MusicNativeNames.shared.reset()
         MusicExploreSeeAll.shared.section = nil
         matchOverrides.resetAll()
@@ -355,6 +353,7 @@ final class MusicHub {
     /// `music.graph.pages` only decides whether a typed name is resolved first (`nameSearch`). `nameSearch` is the typed name when the artist came from a name search:
     /// the person page then shows its "Did you mean" row.
     func open(_ r: MusicRoute, nameSearch: String? = nil) {
+        if nav.section == .search, let item = MusicRecentlyViewed.Item.make(r) { searchModel.noteViewed(item, gated: gated) }
         // An album with no provider id has no page: every id-less album would resolve to the one shared "provider:" entity (another album's page).
         if case .album(let a) = r, !(!a.id.isEmpty && a.id != a.title) { MusicToasts.shared.show(Localized.string("This album has no page.")); return }
         // A page opened from the full-window player must be seen: the player steps aside (it never stops the music).
@@ -446,6 +445,9 @@ final class MusicHub {
 
     /// Opens a provider artist on the role the link is about (a singer credit opens the singer view, a composer credit the composer view), once the graph has
     /// (or has saved) the person; with no entity yet it opens the plain provider page.
+    /// Shows the Podcasts page inside Music (the Podcasts item of the sidebar). Used by every old way into the standalone Podcasts: the Navigate command, a link, a search result, a saved destination.
+    func openPodcasts() { if nav.section != .podcasts { nav.select(.podcasts) } }
+
     func openArtist(_ a: MusicArtist, role: MusicRole) {
         let key = "artist:\(a.providerID):\(a.id):\(a.id.isEmpty ? a.name : ""):\(role.rawValue)"
         guard openingKeys.insert(key).inserted else { return }

@@ -65,7 +65,7 @@ struct SourceHeaders: Sendable, Hashable {
 /// Where each playlist's headers are kept (preferences; thread-safe).
 final class SourceHeadersStore: @unchecked Sendable {
     private let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     private func key(_ id: UUID, _ part: String) -> String { "playlist.\(id.uuidString.lowercased()).\(part)" }
 

@@ -33,6 +33,14 @@ struct AudiusTrendingDiscoveryProvider: MusicMetadataProvider {
         }
     }
 
+    /// The artists of Audius's genre ranking (its users, most followed first as the service orders them).
+    static func artists(_ obj: Any?) -> [MusicArtist] {
+        ((obj as? [String: Any])?.array("data") ?? []).compactMap { d in
+            guard let id = d.str("id"), let name = d.str("name") ?? d.str("handle"), !name.isEmpty else { return nil }
+            return MusicArtist(id: id, providerID: "audius", name: name, thumbnails: sizes(d.dict("profile_picture")))
+        }
+    }
+
     private static func sizes(_ d: [String: Any]?) -> [MusicThumbnail] {
         guard let d else { return [] }
         return d.compactMap { k, v -> MusicThumbnail? in

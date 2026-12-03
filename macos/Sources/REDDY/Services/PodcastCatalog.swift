@@ -55,7 +55,7 @@ final class PodcastCatalogService: @unchecked Sendable {
         self.fixedRegion = region; self.directory = directory; self.now = now; self.fetch = fetch
     }
 
-    static var defaultDirectory: URL { FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("podcast-catalog", isDirectory: true) }
+    static var defaultDirectory: URL { StorageService.userCaches.appendingPathComponent("podcast-catalog", isDirectory: true) }
 
     /// The two-letter region of the system locale, lower case; "us" when there is none.
     static func region(_ locale: Locale = .current) -> String {

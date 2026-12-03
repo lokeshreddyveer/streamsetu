@@ -110,7 +110,7 @@ final class FileSourceStore: @unchecked Sendable {
     private let defaults: UserDefaults
     private let credentials: CredentialStore
     private static let key = "files.sources.v1"
-    init(defaults: UserDefaults = .standard, credentials: CredentialStore) { self.defaults = defaults; self.credentials = credentials }
+    init(defaults: UserDefaults = .app, credentials: CredentialStore) { self.defaults = defaults; self.credentials = credentials }
 
     func all() -> [FileSource] {
         guard let d = defaults.data(forKey: Self.key), let list = try? JSONDecoder().decode([FileSource].self, from: d) else { return [] }

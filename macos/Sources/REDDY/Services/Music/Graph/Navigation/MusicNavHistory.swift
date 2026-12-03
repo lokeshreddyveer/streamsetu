@@ -179,7 +179,7 @@ struct MusicNavHistory: Equatable, Sendable {
     init?(snapshot s: MusicSessionSnapshot) {
         var list: [MusicNavEntry] = []
         for e in s.entries.suffix(MusicSessionSnapshot.maxEntries) {
-            guard let section = MusicSection(rawValue: e.section), section != .settings else { continue }
+            guard let section = MusicSection.restoring(e.section), section != .settings else { continue }
             list.append(MusicNavEntry(section: section, stack: e.stack.compactMap { MusicRoute(persisted: $0) }, memory: e.memory.bounded()))
         }
         guard !list.isEmpty else { return nil }

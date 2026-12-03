@@ -187,7 +187,8 @@ struct MusicCategoryPage: View {
 
     @ViewBuilder private func songs(_ list: [MusicTrack], key: String) -> some View {
         let open = expanded.contains(key)
-        MusicChartSongs(hub: hub, tracks: MusicCategoryLayout.shownSongs(list, expanded: open), chartID: "category:" + genre.id + ":" + key)
+        MusicChartSongs(hub: hub, tracks: open ? list : Array(list.prefix(MusicAvailabilityPolicy.candidatePool(forVisible: MusicCategoryLayout.songPreview))), chartID: "category:" + genre.id + ":" + key,
+                        capacity: open ? nil : MusicCategoryLayout.songPreview, continuousNumbers: true)
         if MusicCategoryLayout.showsMoreSongs(total: list.count, expanded: open) {
             Button(Localized.string("Show all %@ songs", "\(list.count)")) { expanded.insert(key) }
                 .buttonStyle(.plain).musicText(.caption).foregroundStyle(ColorTokens.textSecondary)

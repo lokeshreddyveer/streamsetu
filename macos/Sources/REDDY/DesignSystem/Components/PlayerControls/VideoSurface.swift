@@ -5,7 +5,11 @@ import AVKit
 /// Hosts the shared video layers. The same AVPlayer is reused for every channel; SwiftUI re-creating this view
 /// (navigation, resizing) only re-attaches a layer and never restarts playback.
 final class PlayerHostView: NSView {
-    private let avLayer = AVPlayerLayer()
+    /// The one video layer of the app's shared player. Handing the video to another view (window, bar, full screen) moves THIS layer to the new view; it is never
+    /// given a different player or none in between. A layer made fresh for each view, with the old one set to `player = nil`, left the player with no video layer for a
+    /// moment, and a paused video came back at the next key frame (a jump forward of up to a whole GOP, 5 s in the test clip).
+    private static let sharedAVLayer = AVPlayerLayer()
+    private var avLayer: AVPlayerLayer { Self.sharedAVLayer }
     private var mpvLayer: AVSampleBufferDisplayLayer?
     private var layoutSettings = VideoLayoutSettings()
     private var videoSize = CGSize.zero
@@ -17,7 +21,6 @@ final class PlayerHostView: NSView {
         layer?.backgroundColor = NSColor.black.cgColor
         layer?.masksToBounds = true            // zoomed / filled video is clipped to the player area
         avLayer.videoGravity = .resize         // the layer frame is computed by VideoLayoutCalculator
-        layer?.addSublayer(avLayer)
     }
     required init?(coder: NSCoder) { fatalError() }
 
@@ -27,6 +30,7 @@ final class PlayerHostView: NSView {
     }
 
     private func applyFrame() {
+        guard avLayer.superlayer === layer || mpvLayer != nil else { return }      // a view that does not hold the video must not move the layer
         let rect = VideoLayoutCalculator.videoRect(container: bounds.size, source: videoSize, settings: layoutSettings, backingScale: window?.backingScaleFactor ?? 2)
         // CALayer's origin is bottom-left; the calculator's is top-left.
         let flipped = CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)
@@ -39,9 +43,10 @@ final class PlayerHostView: NSView {
     /// Lets go of the shared layers so another view can take them. A libmpv display layer has one parent, and a second
     /// AVPlayerLayer on the same player would render a second copy of the video.
     func detach() {
-        guard avLayer.player != nil || mpvLayer != nil else { return }
+        let holdsAV = avLayer.superlayer === layer
+        guard holdsAV || mpvLayer != nil else { return }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        avLayer.player = nil
+        if holdsAV { avLayer.removeFromSuperlayer() }       // the layer keeps its player: the next view takes it as it is
         if let m = mpvLayer, m.superlayer === layer { m.removeFromSuperlayer() }
         mpvLayer = nil
         CATransaction.commit()
@@ -49,14 +54,20 @@ final class PlayerHostView: NSView {
 
     func configure(engine: PlaybackEngineKind, player: AVPlayer, mpv: AVSampleBufferDisplayLayer?, layout: VideoLayoutSettings, videoSize: CGSize) {
         mpv?.videoGravity = .resize
-        if avLayer.player !== player { avLayer.player = player; MainActor.assumeIsolated { PiPManager.shared.register(avLayer) } }
+        let moved = avLayer.superlayer !== layer
+        if moved { layer?.insertSublayer(avLayer, at: 0) }     // moved here from whichever view held it (a layer has one parent)
+        if avLayer.player !== player {
+            avLayer.player = player
+            MainActor.assumeIsolated { PiPManager.shared.register(avLayer) }
+        }
         avLayer.isHidden = engine != .avPlayer
         if let mpv, mpvLayer !== mpv {
             mpvLayer?.removeFromSuperlayer()
             layer?.addSublayer(mpv); mpvLayer = mpv
         }
         mpvLayer?.isHidden = engine != .mpv
-        if layoutSettings != layout || self.videoSize != videoSize { layoutSettings = layout; self.videoSize = videoSize; applyFrame() }
+        // A layer that has just moved here still has the previous view's frame: it is always laid out again, even when this view's own settings did not change.
+        if moved || layoutSettings != layout || self.videoSize != videoSize { layoutSettings = layout; self.videoSize = videoSize; applyFrame() }
     }
 }
 

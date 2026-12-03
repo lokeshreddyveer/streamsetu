@@ -5,9 +5,14 @@ import Foundation
 
 enum ExploreTab: String, CaseIterable, Codable, Sendable { case discover, charts, browse, worldwide }
 
-enum ExploreTimeWindow: String, CaseIterable, Codable, Sendable { case today, week, month }
+/// The periods a source can give a chart for (only the ones a source that serves the chart has are offered). `today` is a day's chart; `quarter` .. `allTime` are the longer ranges ListenBrainz keeps.
+enum ExploreTimeWindow: String, CaseIterable, Codable, Sendable {
+    case today, week, month, quarter, halfYear, year, allTime
+    /// The ranges longer than a month: their readings are compared month to month.
+    var isLong: Bool { switch self { case .quarter, .halfYear, .year, .allTime: true; default: false } }
+}
 
-enum ExploreChartType: String, CaseIterable, Codable, Sendable { case songs, albums, artists, videos }
+enum ExploreChartType: String, CaseIterable, Codable, Sendable { case songs, albums, artists, videos, playlists }
 
 struct ExploreSelection: Equatable, Hashable, Codable, Sendable {
     /// The most languages that can be chosen together: each one is a separate request, so the number is bounded.
@@ -22,16 +27,18 @@ struct ExploreSelection: Equatable, Hashable, Codable, Sendable {
     var type: ExploreChartType = .songs
     /// The id of a genre of the app's own taxonomy, or nil for every genre.
     var genre: String? = nil
+    /// The source the person chose for the chart (its provider id), or nil for automatic: the sources that serve the place, in the registry's order. A chosen source replaces the others.
+    var provider: String? = nil
 
     var isWorldwide: Bool { region.isEmpty }
     var hasLanguage: Bool { !languages.isEmpty }
     /// Anything other than the world, every language and every genre: what Reset takes back.
-    var isCustomised: Bool { !region.isEmpty || !languages.isEmpty || genre != nil }
+    var isCustomised: Bool { !region.isEmpty || !languages.isEmpty || genre != nil || provider != nil }
     var languageSet: [MusicLanguage] { languages.compactMap { MusicLanguage(rawValue: $0) } }
 
     init(tab: ExploreTab = .discover, region: String = MusicDiscoveryRegion.worldwide, languages: [String] = [], window: ExploreTimeWindow = .week,
-         type: ExploreChartType = .songs, genre: String? = nil) {
-        self.tab = tab; self.region = region; self.languages = languages; self.window = window; self.type = type; self.genre = genre
+         type: ExploreChartType = .songs, genre: String? = nil, provider: String? = nil) {
+        self.tab = tab; self.region = region; self.languages = languages; self.window = window; self.type = type; self.genre = genre; self.provider = provider
         self = normalized()
     }
 
@@ -46,6 +53,8 @@ struct ExploreSelection: Equatable, Hashable, Codable, Sendable {
         s.languages = Array(langs.prefix(Self.languageLimit))
         let g = genre?.trimmingCharacters(in: .whitespacesAndNewlines)
         s.genre = (g?.isEmpty ?? true) ? nil : g
+        let p = provider?.trimmingCharacters(in: .whitespacesAndNewlines)
+        s.provider = (p?.isEmpty ?? true) ? nil : p
         return s
     }
 
@@ -54,40 +63,6 @@ struct ExploreSelection: Equatable, Hashable, Codable, Sendable {
 
     /// Names a route for scroll restoration: the tab and the choices that change what the page holds. The window and type are part of it, the tab's scroll position is its own.
     var routeKey: String {
-        [tab.rawValue, region, languages.joined(separator: ","), window.rawValue, type.rawValue, genre ?? ""].joined(separator: "|")
-    }
-}
-
-/// `streamsetu://explore?tab=charts&region=in&lang=telugu,tamil&window=week&type=songs&genre=...`: a selection as a link and back. Only ids travel (a country code, language
-/// values, enum values, a genre id), so a link made on one Mac opens the same view on another.
-enum ExploreDeepLink {
-    static let scheme = "streamsetu"
-    static let host = "explore"
-
-    static func url(for selection: ExploreSelection) -> URL {
-        let s = selection.normalized()
-        var c = URLComponents()
-        c.scheme = scheme; c.host = host
-        var items = [URLQueryItem(name: "tab", value: s.tab.rawValue)]
-        if !s.region.isEmpty { items.append(URLQueryItem(name: "region", value: s.region)) }
-        if !s.languages.isEmpty { items.append(URLQueryItem(name: "lang", value: s.languages.joined(separator: ","))) }
-        if s.window != .week { items.append(URLQueryItem(name: "window", value: s.window.rawValue)) }
-        if s.type != .songs { items.append(URLQueryItem(name: "type", value: s.type.rawValue)) }
-        if let g = s.genre { items.append(URLQueryItem(name: "genre", value: g)) }
-        c.queryItems = items
-        return c.url ?? URL(string: "\(scheme)://\(host)")!
-    }
-
-    /// The selection a link names; nil when it is not an Explore link. A value that does not belong (an unknown language, a bad country) is dropped, never guessed at.
-    static func selection(from url: URL) -> ExploreSelection? {
-        guard url.scheme?.lowercased() == scheme, url.host?.lowercased() == host,
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
-        func value(_ name: String) -> String? { items.first { $0.name == name }?.value }
-        return ExploreSelection(tab: value("tab").flatMap(ExploreTab.init(rawValue:)) ?? .discover,
-                                region: value("region") ?? MusicDiscoveryRegion.worldwide,
-                                languages: (value("lang") ?? "").split(separator: ",").map(String.init),
-                                window: value("window").flatMap(ExploreTimeWindow.init(rawValue:)) ?? .week,
-                                type: value("type").flatMap(ExploreChartType.init(rawValue:)) ?? .songs,
-                                genre: value("genre"))
+        [tab.rawValue, region, languages.joined(separator: ","), window.rawValue, type.rawValue, genre ?? "", provider ?? ""].joined(separator: "|")
     }
 }

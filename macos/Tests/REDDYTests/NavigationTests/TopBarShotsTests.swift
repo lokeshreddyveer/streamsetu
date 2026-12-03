@@ -95,7 +95,7 @@ import AppKit
             ThemeStore.current = theme
             let t = theme.rawValue.replacingOccurrences(of: " ", with: "-")
             for w: CGFloat in [1024, 1280, 1728] {
-                for (name, dest, inBar) in [("A", TopLevelDestination.streamSetu, true), ("B-hulu", .service(.hulu), true), ("B-unpinned-peacock", .service(.peacock), true), ("podcasts", .podcasts, true)] {
+                for (name, dest, inBar) in [("A", TopLevelDestination.streamSetu, true), ("B-hulu", .service(.hulu), true), ("B-unpinned-peacock", .service(.peacock), true), ("music", .music, true)] {
                     var nav = ServicesNavigationBinding()
                     nav.pinned = [.netflix, .hulu, .youtube, .hbomax, .disneyplus, .primevideo, .appletv]
                     if case .service(let s) = dest { nav.active = s }

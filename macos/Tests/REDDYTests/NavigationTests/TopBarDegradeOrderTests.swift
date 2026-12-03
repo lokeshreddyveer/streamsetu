@@ -18,7 +18,7 @@ import AppKit
     private func modes(_ m: TabBarMode) -> TopBarTabModes { var t = TopBarTabModes(); NavTab.baseTabs.forEach { t.set(m, for: $0) }; return t }
     private var configs: [(String, TopBarTabModes)] {
         var a = TopBarTabModes(); a.set(.iconOnly, for: .home); a.set(.nameOnly, for: .movies); a.set(.iconOnly, for: .guide)
-        var b = TopBarTabModes(); b.set(.nameOnly, for: .liveTV); b.set(.nameOnly, for: .series); b.set(.nameOnly, for: .podcasts)
+        var b = TopBarTabModes(); b.set(.nameOnly, for: .liveTV); b.set(.nameOnly, for: .series); b.set(.nameOnly, for: .guide)
         return [("default", TopBarTabModes()), ("icons", modes(.iconOnly)), ("names", modes(.nameOnly)), ("mixedA", a), ("mixedB", b)]
     }
     private let sweep: [CGFloat] = stride(from: 1024, through: 2400, by: 4).map { CGFloat($0) }
@@ -32,7 +32,7 @@ import AppKit
 
     @Test func at1512WithElevenPinsTheTabsShowTheirNames() {
         let row = TopBarMenuRow.make(for: state(1512, modes: TopBarTabModes(), pins: 11))
-        #expect(row.leading.count == 6 && row.leading.allSatisfy { !$0.compact && $0.glyph != nil })
+        #expect(row.leading.count == 5 && row.leading.allSatisfy { !$0.compact && $0.glyph != nil })
         #expect(row.pinned.count + row.overflow.count == 11 && !row.pinned.isEmpty)
         #expect(row.width <= budget(row, 1512) + 0.5)
     }
@@ -81,7 +81,7 @@ import AppKit
                     #expect(row.pinned.isEmpty)
                     for i in first..<row.leading.count { #expect(row.leading[i].compact, "\(name) w=\(w): right of a dropped name") }
                     // the requested modes really did not fit with zero pins
-                    var requested = row; requested.leading = TopBarItem.nativeItems(destination: .streamSetu, tab: .movies, modes: t, includesPodcasts: true, tabPadding: row.tabPadding, budget: nil)
+                    var requested = row; requested.leading = TopBarItem.nativeItems(destination: .streamSetu, tab: .movies, modes: t, tabPadding: row.tabPadding, budget: nil)
                     requested.pinned = []
                     #expect(requested.width > budget(row, w) + 0.5, "\(name) w=\(w): names dropped although the requested modes fit")
                 }
@@ -110,14 +110,14 @@ import AppKit
         }
     }
 
-    @Test func neverOverlapsSearchAndProfileAndKeepsAllSix() async {
+    @Test func neverOverlapsSearchAndProfileAndKeepsAllFive() async {
         await HeavyTestSlot.shared.acquire(); defer { Task { await HeavyTestSlot.shared.release() } }      // one heavy test at a time (see HeavyTestSlot)
         for (name, t) in configs {
             for pins in [0, 3, 7, 12] {
                 await Task.yield()
                 for w in sweep {
                     let row = TopBarMenuRow.make(for: state(w, modes: t, pins: pins))
-                    #expect(row.leading.count == 6 && row.items.last?.kind == .servicesMenu)
+                    #expect(row.leading.count == 5 && row.items.last?.kind == .servicesMenu)
                     #expect(row.width <= budget(row, w) + 0.5, "\(name) pins=\(pins) w=\(w)")
                 }
             }

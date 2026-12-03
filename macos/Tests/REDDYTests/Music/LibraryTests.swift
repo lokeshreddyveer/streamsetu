@@ -64,7 +64,9 @@ struct LibraryTests {
 
     @Test func sameIDDifferentProviderIsDistinct() {
         let a = lib(tempDir())
-        a.toggleLike(track("1", provider: "audius")); a.toggleLike(track("1", provider: "jiosaavn"))
+        // the same id under two sources is two songs of the library; only when the recording is also the same (same title, artists and length) is it one favourite (see ExploreIntegrationTests)
+        var other = track("1", provider: "jiosaavn"); other.title = "A different song"
+        a.toggleLike(track("1", provider: "audius")); a.toggleLike(other)
         #expect(a.liked.count == 2)
         a.clearAll()
     }

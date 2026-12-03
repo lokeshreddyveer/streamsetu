@@ -41,17 +41,17 @@ struct MusicFirstSeenLog: Sendable {
 
     // MARK: storage (this device only)
     private static let storeKey = "music.firstSeen.v1"
-    static func load(_ defaults: UserDefaults = .standard) -> MusicFirstSeenLog {
+    static func load(_ defaults: UserDefaults = .app) -> MusicFirstSeenLog {
         guard let data = defaults.data(forKey: storeKey), let m = try? JSONDecoder().decode([String: Date].self, from: data) else { return MusicFirstSeenLog() }
         return MusicFirstSeenLog(seen: m)
     }
     /// Writes what a page has just shown to disk for the next visit. A page that grouped by an earlier read of the log keeps that read: this never changes it.
-    static func recordShown(_ items: [MusicBrowseItem], now: Date, defaults: UserDefaults = .standard) {
+    static func recordShown(_ items: [MusicBrowseItem], now: Date, defaults: UserDefaults = .app) {
         var log = load(defaults)
         log.record(items, now: now)
         log.save(defaults)
     }
-    func save(_ defaults: UserDefaults = .standard) {
+    func save(_ defaults: UserDefaults = .app) {
         if let data = try? JSONEncoder().encode(seen) { defaults.set(data, forKey: Self.storeKey) }
     }
 }

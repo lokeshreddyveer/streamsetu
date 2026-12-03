@@ -185,7 +185,7 @@ final class AppSettings {
 
     static func clamp(_ v: Double, _ r: ClosedRange<Double>) -> Double { min(r.upperBound, max(r.lowerBound, v.isFinite ? v : r.lowerBound)) }
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         d = defaults
         SettingsMigrator.migrate(defaults)
         func get<T: RawRepresentable>(_ k: String, _ def: T) -> T where T.RawValue == String {

@@ -103,9 +103,9 @@ struct SearchResultsPage: View {
                         if model.searched { Text("\(model.count(t))").font(Typography.caption).monospacedDigit().foregroundStyle(ColorTokens.textTertiary) }
                     }
                     .padding(.horizontal, 11).frame(height: 28)
-                    .foregroundStyle(model.tab == t ? accent : ColorTokens.textSecondary)
-                    .background(model.tab == t ? Color.white.opacity(0.07) : .clear, in: Capsule())
-                    .contentShape(Capsule())
+                    .foregroundStyle(model.tab == t ? ColorTokens.textPrimary : ColorTokens.textSecondary)
+                    .overlay(alignment: .bottom) { Rectangle().fill(model.tab == t ? accent : Color.clear).frame(height: 2).padding(.horizontal, 11) }
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(model.tab == t ? .isSelected : []).atlas("screen.searchResults")
             }

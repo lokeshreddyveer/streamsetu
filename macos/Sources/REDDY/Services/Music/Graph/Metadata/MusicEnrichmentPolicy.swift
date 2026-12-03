@@ -50,7 +50,7 @@ final class MusicMetadataSwitches: @unchecked Sendable {
     private let defaults: UserDefaults
     private let lock = NSLock()
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     private func map() -> [String: Bool] {
         guard let d = defaults.data(forKey: Self.key), let m = try? JSONDecoder().decode([String: Bool].self, from: d) else { return [:] }

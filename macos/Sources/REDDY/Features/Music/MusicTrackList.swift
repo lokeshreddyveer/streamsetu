@@ -29,6 +29,8 @@ struct MusicTrackList: View {
     var presorted = false
     /// How each row is drawn. Standard rows are the full song rows; compact and table rows are denser.
     var rowStyle: MusicTrackRowStyle = .standard
+    /// A heading row (rank, title, album, length) above the rows, laid out by the same rules as the rows so each heading sits over its column. For ranked chart lists.
+    var showsColumnHeader = false
     /// Lets a page drive picking from its own header: true starts it, false ends it, and ending it inside the list writes false back.
     var selecting: Binding<Bool>?
     var removeLabel = Localized.string("Remove from This Playlist")
@@ -83,6 +85,10 @@ struct MusicTrackList: View {
                 } else {
                     LazyVStack(spacing: 2) {
                         if rowStyle == .table { MusicLibraryTableHeader(columns: denseColumns) }
+                        else if showsColumnHeader, numbered {
+                            let c = columns.effective(width: width)
+                            MusicRankedColumnHeader(showsArtist: c.has(.artist) && snap.cells.artist, showsAlbum: c.has(.album) && snap.cells.album, showsLength: c.has(.duration) && snap.cells.duration)
+                        }
                         ForEach(snap.indexed, id: \.element.uid) { i, t in
                             row(t, at: i, list: list, cells: snap.cells)
                                 .id(t.uid)
@@ -99,7 +105,7 @@ struct MusicTrackList: View {
             })
             .onAppear {
                 if let key = listKey, !presorted { ordering = MusicOrderingMemory.load(key) }
-                if showsAlbumByDefault, UserDefaults.standard.stringArray(forKey: MusicTrackColumns.key) == nil { columns.shown.insert(.album) }
+                if showsAlbumByDefault, UserDefaults.app.stringArray(forKey: MusicTrackColumns.key) == nil { columns.shown.insert(.album) }
                 if selecting?.wrappedValue == true, !selection.active { selection.enter() }
                 publish(list: list, proxy: proxy)
             }

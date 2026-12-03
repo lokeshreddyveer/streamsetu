@@ -219,10 +219,9 @@ struct MusicNewReleasesLiveTests {
         var lists: [[MusicAlbum]] = []
         for l in langs { lists.append(await hub.freshReleases(for: l)) }
         let pool = MusicFreshPool.merge(lists)
-        print("LIVE recently added pool: \(lists.map(\.count)) -> \(pool.count); window \(MusicFreshPool.defaultWindow(pool))")
+        print("LIVE new releases pool: \(lists.map(\.count)) -> \(pool.count); window \(MusicFreshPool.defaultWindow(pool))")
         #expect(lists.allSatisfy { !$0.isEmpty } && pool.count >= 10)
         #expect(Set(pool.map(NewLive.key)).count == pool.count)
-        #expect(pool.allSatisfy { !MusicRecentlyAddedPage.isFuture($0.releaseDate, now: Date()) || true })
         let ends = pool.map { MusicReleaseDate.sortKey($0.releaseDate).0 }
         #expect(ends == ends.sorted(by: >))
     }

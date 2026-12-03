@@ -136,18 +136,22 @@ private struct MusicRailRowBody: View {
     var body: some View {
         configuration.label
             .fontWeight(selected ? .semibold : .regular)
-            .foregroundStyle(ColorTokens.textPrimary)
-            .background(selected ? ColorTokens.elevated : (hovering || configuration.isPressed ? ColorTokens.elevated.opacity(0.6) : Color.clear), in: shape)
-            .overlay(alignment: .leading) {
+            .foregroundStyle(selected ? ColorTokens.textPrimary : ColorTokens.textSecondary)
+            .background {
                 if selected {
-                    Capsule().fill(accent).frame(width: MusicSettingsLayout.accentBarWidth, height: MusicSpace.lg)
-                        .padding(.leading, MusicSpace.xxs / 2).accessibilityHidden(true)
+                    shape.fill(LinearGradient(colors: [accent.opacity(0.26), accent.opacity(0.09)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .overlay(shape.strokeBorder(accent.opacity(0.38), lineWidth: 0.75))
+                        .shadow(color: accent.opacity(0.22), radius: 8, y: 2)
+                } else if hovering || configuration.isPressed {
+                    shape.fill(ColorTokens.elevated.opacity(0.7))
                 }
             }
             .modifier(MusicSettingsKeyRing(cornerRadius: MusicTokens.radiusRow))
             .musicContrastBorder(cornerRadius: MusicTokens.radiusRow, always: false)
             .contentShape(shape)
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(MusicMotion.animation(.hover, reduce: BrandMotion.reduced(systemReduceMotion)), value: hovering)
+            .animation(MusicMotion.animation(.hover, reduce: BrandMotion.reduced(systemReduceMotion)), value: selected)
             .onHover { hovering = $0 }
     }
 }

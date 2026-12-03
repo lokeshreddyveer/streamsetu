@@ -3,7 +3,7 @@ import Foundation
 extension MusicCatalogRuntime {
     /// Called once by `MusicBuiltIns.register`. Builds the matcher over the registry's enabled audio and catalogue sources.
     @MainActor
-    func install(registry: MusicRegistry, library: MusicLibrary?, store: MusicCanonicalStore = .shared, defaults: UserDefaults = .standard) {
+    func install(registry: MusicRegistry, library: MusicLibrary?, store: MusicCanonicalStore = .shared, defaults: UserDefaults = .app) {
         let env = MusicCatalogMatcher.Environment(
             audio: { await MainActor.run { registry.audio } },
             catalogue: { await MainActor.run {

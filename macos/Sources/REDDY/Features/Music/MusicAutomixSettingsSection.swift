@@ -64,7 +64,7 @@ struct MusicAutomixSettingsSection: View {
         return MusicSettingsGroup(title: "Equalizer", footer: "Seven bands, a bass and treble pad, sixteen presets and stereo widening. Also in the sliders button in the player bar.") {
             MusicSettingsRow(title: "Equalizer") {
                 HStack(spacing: Spacing.sm) {
-                    Toggle("Equalizer", isOn: Binding(get: { eq.enabled }, set: { on in var s = player.equalizer; s.enabled = on; try? player.setEqualizer(s) })).toggleStyle(.switch).atlas("control.music.settingsAutomixEqualizer")
+                    Toggle("Equalizer", isOn: Binding(get: { eq.enabled }, set: { on in var s = player.equalizer; s.enabled = on; try? player.setEqualizer(s) })).toggleStyle(SettingsSwitchStyle()).atlas("control.music.settingsAutomixEqualizer")
                     Button("Open") { showEqualizer = true }.musicButton().accessibilityLabel(Text("Open the equalizer"))
                         .popover(isPresented: $showEqualizer, arrowEdge: .bottom) { MusicEqualizerView(hub: hub) }.atlas("control.music.settingsAutomixOpenTheEqualizer")
                 }

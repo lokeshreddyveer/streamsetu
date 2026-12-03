@@ -53,6 +53,7 @@ final class MusicLibrary {
     private(set) var followedRevision = 0
     private(set) var albumsRevision = 0
     private(set) var additionsRevision = 0
+    private(set) var pinsRevision = 0
 
     private(set) var liked: [MusicTrack] { didSet { likedStore.save(liked); likedRevision &+= 1 } }
     private(set) var playlists: [LocalPlaylist] { didSet { playlistsStore.save(playlists); playlistsRevision &+= 1 } }
@@ -63,6 +64,9 @@ final class MusicLibrary {
     /// When each like, follow and saved album happened ("kind|key" to the time), kept from now on. Older items have no date; none is invented for them.
     private(set) var additions: [String: Date] { didSet { additionsStore.save(additions); additionsRevision &+= 1 } }
 
+    /// What the person pinned to the top of Your Library, in their own order ("kind|key"). Pinning is its own list: it never likes, follows, saves or downloads anything.
+    private(set) var pins: [String] { didSet { pinsStore.save(pins); pinsRevision &+= 1 } }
+    @ObservationIgnored private let pinsStore: MusicJSONStore<[String]>
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let settingsStore: MusicJSONStore<MusicSettings>
     @ObservationIgnored private let likedStore: MusicJSONStore<[MusicTrack]>
@@ -93,6 +97,8 @@ final class MusicLibrary {
         let blacklistStore = MusicJSONStore<[String]>(url: file("blacklist"), debounce: debounce)
         let additionsStore = MusicJSONStore<[String: Date]>(url: file("additions"), debounce: debounce)
         let resumeStore = MusicJSONStore<[String: MusicResumePoint]>(url: file("resume"), debounce: debounce)
+        let pinsStore = MusicJSONStore<[String]>(url: file("pins"), debounce: debounce)
+        self.pinsStore = pinsStore
         self.settingsStore = settingsStore; self.likedStore = likedStore; self.playlistsStore = playlistsStore
         self.historyStore = historyStore; self.artistsStore = artistsStore; self.albumsStore = albumsStore
         self.blacklistStore = blacklistStore; self.additionsStore = additionsStore; self.resumeStore = resumeStore
@@ -106,6 +112,7 @@ final class MusicLibrary {
         savedAlbums = Self.dedupe(albumsStore.load() ?? [], key: \.uid)
         blacklist = Set(blacklistStore.load() ?? [])
         additions = additionsStore.load() ?? [:]
+        pins = Self.dedupe(pinsStore.load() ?? [], key: { $0 })
         resumePoints = MusicResumeRules.pruned(resumeStore.load() ?? [:])
     }
 
@@ -159,7 +166,20 @@ final class MusicLibrary {
 
     // MARK: Likes
 
-    func isLiked(_ t: MusicTrack) -> Bool { liked.contains { $0.uid == t.uid } }
+    /// A liked song is liked wherever the same recording appears: a copy from another source (a chart row, a catalogue copy) is the same favourite when the recording is the same (same title, artists, version and length,
+    /// or the same recording code). Another version (a remix, a live take) is not: it stays its own song.
+    func isLiked(_ t: MusicTrack) -> Bool { liked.contains { $0.uid == t.uid } || !equivalentLiked(to: t).isEmpty }
+
+    @ObservationIgnored private var likedIndex: (revision: Int, byTitle: [String: [MusicTrack]])?
+
+    /// The liked songs that are this recording under another source's id, found by the song's title key (one dictionary read, rebuilt only when the likes change).
+    private func equivalentLiked(to t: MusicTrack) -> [MusicTrack] {
+        if likedIndex?.revision != likedRevision {
+            likedIndex = (likedRevision, Dictionary(grouping: liked, by: { MusicSongIdentity.titleKey($0.title, artists: $0.artists.map(\.name)) }))
+        }
+        let key = MusicSongIdentity.titleKey(t.title, artists: t.artists.map(\.name))
+        return (likedIndex?.byTitle[key] ?? []).filter { $0.uid != t.uid && MusicSongIdentity.sameSong($0, t) }
+    }
 
     /// When something was added, if the time was kept.
     func addedAt(_ kind: MusicAdditionKind, _ key: String) -> Date? { additions[MusicRecentlyAdded.storageKey(kind, key)] }
@@ -167,7 +187,12 @@ final class MusicLibrary {
     private func noteRemoved(_ kind: MusicAdditionKind, _ key: String) { additions[MusicRecentlyAdded.storageKey(kind, key)] = nil }
 
     func toggleLike(_ t: MusicTrack) {
-        if let i = liked.firstIndex(where: { $0.uid == t.uid }) { liked.remove(at: i); noteRemoved(.song, t.uid) } else { liked.insert(t, at: 0); noteAdded(.song, t.uid) }
+        if isLiked(t) {
+            // un-liking takes away every copy of this recording that was liked, so it does not stay liked under another source's id
+            let gone = Set(liked.filter { $0.uid == t.uid }.map(\.uid) + equivalentLiked(to: t).map(\.uid))
+            liked.removeAll { gone.contains($0.uid) }
+            for uid in gone { noteRemoved(.song, uid) }
+        } else { liked.insert(t, at: 0); noteAdded(.song, t.uid) }
         Task { await MusicRecommenderRuntime.shared.historyChanged() }
     }
 
@@ -241,6 +266,26 @@ final class MusicLibrary {
         history.insert(PlayRecord(track: t, at: Date(), playedMs: max(0, playedMs)), at: 0)
         if history.count > Self.historyLimit { history.removeLast(history.count - Self.historyLimit) }
     }
+
+    /// Takes the given plays out of the history (each matched by its recording and its moment). Nothing else is touched: a saved song, a favorite, a download, a playlist entry or an album stays.
+    func removeHistory(_ plays: [PlayRecord]) {
+        guard !plays.isEmpty else { return }
+        let gone = Set(plays.map { Self.playKey($0) })
+        history.removeAll { gone.contains(Self.playKey($0)) }
+    }
+    /// Forgets the whole listening history. Saved songs, favorites, downloads, playlists and albums are not touched.
+    // MARK: pins
+
+    func isPinned(_ kind: MusicAdditionKind, _ key: String) -> Bool { pins.contains(MusicLibraryPins.key(kind, key)) }
+    func togglePin(_ kind: MusicAdditionKind, _ key: String) {
+        let k = MusicLibraryPins.key(kind, key)
+        if let i = pins.firstIndex(of: k) { pins.remove(at: i) } else { pins.append(k) }
+    }
+    func movePins(from source: IndexSet, to destination: Int) { pins = Self.moved(pins, from: source, to: destination) }
+    func unpin(_ key: String) { pins.removeAll { $0 == key } }
+
+    func clearHistory() { if !history.isEmpty { history = [] } }
+    private static func playKey(_ r: PlayRecord) -> String { r.track.uid + "|" + String(r.at.timeIntervalSince1970) }
 
     /// The history in local day buckets (Today, Yesterday, weekdays, Last week, months). Row indices refer to the full history.
     func historyBuckets(filter: String = "", now: Date = Date(), calendar: Calendar = .current) -> [MusicHistoryBucket] {
@@ -363,7 +408,7 @@ final class MusicLibrary {
     /// Writes everything queued right now. Used before quitting and by tests.
     func flush() {
         settingsStore.flush(); likedStore.flush(); playlistsStore.flush(); historyStore.flush()
-        artistsStore.flush(); albumsStore.flush(); blacklistStore.flush(); additionsStore.flush(); resumeStore.flush()
+        artistsStore.flush(); albumsStore.flush(); pinsStore.flush(); blacklistStore.flush(); additionsStore.flush(); resumeStore.flush()
     }
 
     /// Privacy wipe: deletes every file and empties memory. `keepSettings` leaves the settings file alone.
@@ -372,6 +417,7 @@ final class MusicLibrary {
         if !keepSettings { settings = MusicSettings() }
         likedStore.delete(); playlistsStore.delete(); historyStore.delete()
         artistsStore.delete(); albumsStore.delete(); blacklistStore.delete()
+        pins = []; pinsStore.delete()
         additions = [:]; additionsStore.delete()   // the dates things were added go with them
         if !keepSettings { settingsStore.delete() }
     }

@@ -15,6 +15,58 @@ extension MusicTokens {
     static let settingsGroupSpacing: CGFloat = MusicSpace.xxl
 }
 
+/// Puts a hairline between the rows of a group (not above the first or below the last), whatever mix of views the group holds.
+struct SettingsRowDividers<Content: View>: View {
+    var inset: CGFloat = 0
+    @ViewBuilder var content: Content
+    var body: some View { _VariadicView.Tree(DividedLayout(inset: inset)) { content } }
+
+    private struct DividedLayout: _VariadicView_UnaryViewRoot {
+        let inset: CGFloat
+        @ViewBuilder func body(children: _VariadicView.Children) -> some View {
+            let last = children.last?.id
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(children) { child in
+                    child
+                    if child.id != last {
+                        Rectangle().fill(ColorTokens.line.opacity(0.55)).frame(height: 0.5).padding(.leading, inset).accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The surface every settings group sits on: a faint lift from top to bottom, a bright hairline along the top edge and a soft edge, so a group reads as one object resting on the page.
+struct SettingsCardSurface: ViewModifier {
+    @Environment(\.reddyAccent) private var accent
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MusicTokens.radiusCard, style: .continuous)
+        content
+            .background(
+                shape.fill(LinearGradient(colors: [ColorTokens.elevated.opacity(0.78), ColorTokens.elevated.opacity(0.46)], startPoint: .top, endPoint: .bottom))
+                    .overlay(shape.fill(RadialGradient(colors: [accent.opacity(0.07), .clear], center: .topLeading, startRadius: 0, endRadius: 320)))
+            )
+            .overlay(shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.13), ColorTokens.line.opacity(0.5), ColorTokens.line.opacity(0.3)], startPoint: .top, endPoint: .bottom), lineWidth: 0.75))
+            .shadow(color: Color.black.opacity(0.22), radius: 10, y: 4)
+    }
+}
+
+extension View { func settingsCardSurface() -> some View { modifier(SettingsCardSurface()) } }
+
+/// A small heading: a short accent bar, then the name in capitals with a little tracking.
+struct SettingsHeading: View {
+    let title: String
+    @Environment(\.reddyAccent) private var accent
+    var body: some View {
+        HStack(spacing: MusicSpace.xs) {
+            Capsule().fill(LinearGradient(colors: [accent, accent.opacity(0.35)], startPoint: .top, endPoint: .bottom)).frame(width: 3, height: 14).accessibilityHidden(true)
+            Text(title.loc).font(.system(size: 13, weight: .semibold)).tracking(0.6).textCase(.uppercase).foregroundStyle(ColorTokens.textPrimary)
+                .lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+        }
+    }
+}
+
 /// A named group: the heading above its rows, an optional count line ("5 of 11 on") under it and an optional footer under the rows.
 struct MusicSettingsGroup<Content: View>: View {
     let title: String
@@ -24,21 +76,46 @@ struct MusicSettingsGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: MusicSettingsLayout.headingGap) {
-            Text(title.loc).musicScaledText(.section).foregroundStyle(ColorTokens.textPrimary)
-                .lineLimit(2).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            if let count { Text(verbatim: count).musicScaledText(.caption).foregroundStyle(ColorTokens.textSecondary) }
-            // The rows sit together on one quiet card, so a group reads as one thing and the page as a short list of cards (as in System Settings).
-            VStack(alignment: .leading, spacing: MusicSettingsLayout.rowSpacing) { content }
-                .padding(.horizontal, MusicSpace.md).padding(.vertical, MusicSpace.xs)
+            HStack(alignment: .firstTextBaseline) {
+                SettingsHeading(title: title)
+                Spacer(minLength: MusicSpace.sm)
+                if let count { Text(verbatim: count).musicScaledText(.caption).foregroundStyle(ColorTokens.textSecondary).padding(.horizontal, 8).padding(.vertical, 2).background(ColorTokens.elevated.opacity(0.7), in: Capsule()) }
+            }
+            // The rows sit together on one card with a hairline between them.
+            SettingsRowDividers { content }
+                .padding(.horizontal, MusicSpace.md).padding(.vertical, MusicSpace.xxs)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ColorTokens.elevated.opacity(0.55), in: RoundedRectangle(cornerRadius: MusicTokens.radiusCard, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: MusicTokens.radiusCard, style: .continuous).strokeBorder(ColorTokens.line.opacity(0.6), lineWidth: 0.5))
+                .settingsCardSurface()
             if let footer {
                 Text(footer.loc).musicScaledText(.caption).foregroundStyle(ColorTokens.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: MusicTokens.noteMaxWidth, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: MusicTokens.noteMaxWidth, alignment: .leading).padding(.horizontal, MusicSpace.xxs)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The switch of every settings row: a rounded track that fills with the accent, and a knob that springs across.
+struct SettingsSwitchStyle: ToggleStyle {
+    @Environment(\.reddyAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+                Capsule()
+                    .fill(configuration.isOn ? AnyShapeStyle(LinearGradient(colors: [accent, accent.opacity(0.72)], startPoint: .top, endPoint: .bottom)) : AnyShapeStyle(ColorTokens.line.opacity(0.9)))
+                    .overlay(Capsule().strokeBorder(Color.white.opacity(configuration.isOn ? 0.22 : 0.08), lineWidth: 0.5))
+                Circle().fill(Color.white).padding(2.5).shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+            }
+            .frame(width: 40, height: 24)
+            .shadow(color: configuration.isOn ? accent.opacity(0.35) : .clear, radius: 6)
+            .opacity(enabled ? 1 : 0.45)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.72), value: configuration.isOn)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 
@@ -96,7 +173,7 @@ struct MusicToggleRow: View {
 
     var body: some View {
         MusicSettingsRow(title: title, atlas: atlas, detail: detail, info: info) {
-            Toggle(title.loc, isOn: $isOn).toggleStyle(.switch).padding(.leading, MusicSettingsLayout.toggleGap)
+            Toggle(title.loc, isOn: $isOn).toggleStyle(SettingsSwitchStyle()).padding(.leading, MusicSettingsLayout.toggleGap)
         }
     }
 }
@@ -420,5 +497,23 @@ enum MusicOrderLogic {
         let item = out.remove(at: from)
         out.insert(item, at: to)
         return out
+    }
+}
+
+/// A rounded tile holding an icon: filled with the accent when it marks the page that is open, a quiet well otherwise.
+struct SettingsIconTile: View {
+    let symbol: String
+    var size: CGFloat = 28
+    var active = true
+    @Environment(\.reddyAccent) private var accent
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(active ? ColorTokens.onAccent(accent) : ColorTokens.textSecondary)
+            .frame(width: size, height: size)
+            .background(shape.fill(active ? AnyShapeStyle(LinearGradient(colors: [accent, accent.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing)) : AnyShapeStyle(ColorTokens.elevated.opacity(0.8))))
+            .overlay(shape.strokeBorder(Color.white.opacity(active ? 0.28 : 0.06), lineWidth: 0.5))
+            .shadow(color: active ? accent.opacity(0.35) : .clear, radius: size * 0.18, y: 1)
+            .accessibilityHidden(true)
     }
 }

@@ -201,6 +201,7 @@ struct MusicLibraryChips: View {
             HStack(spacing: MusicSpace.xs) {
                 if !filter.trimmedQuery.isEmpty { chip(Localized.string("Matching “%@”", filter.trimmedQuery)) { filter.query = "" } }
                 if let s = filter.source { chip(Localized.string("Source: %@", MusicLibraryNames.provider(s, hub: hub))) { filter.source = nil } }
+                if let sc = filter.scope, let t = MusicLibraryScopes.title(tab, raw: sc) { chip(t) { filter.scope = nil } }
                 if sortActive { chip(Localized.string("Sorted: %@", reversed ? sort.reversedTitle : sort.title), remove: onResetSort) }
                 if filter.isActive {
                     Button("Clear filters") { filter = MusicLibraryFilterState() }.musicButton(.tertiary, size: .compact, accentText: true)

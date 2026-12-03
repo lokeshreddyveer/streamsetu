@@ -123,7 +123,8 @@ final class MusicAssistantBridge: MusicAssistantHandling {
         switch id {
         case "listen_now": .home
         case "explore": .explore
-        case "recently_added": .recentlyAdded
+        case "recently_added", "latest_releases", "new_releases": .explore      // the retired page: new releases are in Explore
+        case "podcasts": .podcasts
         case "search": .search
         case "library": .library
         case "radio": .radio

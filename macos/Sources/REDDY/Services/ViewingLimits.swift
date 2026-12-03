@@ -43,7 +43,7 @@ struct ViewingLimits: @unchecked Sendable {
     private let defaults: UserDefaults
     private let calendar: Calendar
 
-    init(defaults: UserDefaults = .standard, calendar: Calendar = .current) { self.defaults = defaults; self.calendar = calendar }
+    init(defaults: UserDefaults = .app, calendar: Calendar = .current) { self.defaults = defaults; self.calendar = calendar }
 
     private func limitKey(_ id: String) -> String { "viewingLimit.\(id)" }
     private func usageKey(_ id: String) -> String { "viewingUsed.\(id)" }

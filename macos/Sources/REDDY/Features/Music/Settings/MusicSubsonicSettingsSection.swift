@@ -102,7 +102,7 @@ final class SubsonicFields {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let http: MusicHTTP
 
-    init(defaults: UserDefaults = .standard, http: MusicHTTP = MusicHTTP()) { self.defaults = defaults; self.http = http }
+    init(defaults: UserDefaults = .app, http: MusicHTTP = MusicHTTP()) { self.defaults = defaults; self.http = http }
 
     func load() {
         servers = SubsonicServers.load(defaults)

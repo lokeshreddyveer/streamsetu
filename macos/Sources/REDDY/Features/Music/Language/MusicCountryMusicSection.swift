@@ -52,8 +52,9 @@ struct MusicCountryMusicSection: View {
         if !languages.isEmpty {
             VStack(alignment: .leading, spacing: MusicSpace.lg) {
                 VStack(alignment: .leading, spacing: MusicSpace.xs) {
-                    MusicSectionTitle(title: Localized.string("Music of %@", MusicDiscoveryRegion.name(region)))
-                    ScrollView(.horizontal, showsIndicators: false) {
+                    MusicSectionTitle(title: Localized.string("Music in the languages of %@", MusicDiscoveryRegion.name(region)))
+                    Text(Localized.string("A language does not say where music is from: songs in these languages are not necessarily made in %@.", MusicDiscoveryRegion.name(region))).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
+                    MusicHorizontalScroll {
                         HStack(spacing: MusicSpace.xs) {
                             ForEach(languages, id: \.self) { l in
                                 Button { hub.open(.genre(MusicBrowseGenre(id: MusicLanguageLayout.routeID(l), name: l.displayName))) } label: { Text(verbatim: l.displayName).musicText(.caption) }

@@ -20,6 +20,11 @@ final class MusicPersonPlayback {
     @ObservationIgnored private var prefetchFinished = false
     /// Counts row plays, so a slow earlier tap never replaces a later one and a repeated tap queues the rest once.
     @ObservationIgnored private var songPlayGeneration = 0
+    /// Counts plays started from this page, so an earlier press that is still resolving never starts over a later one.
+    @ObservationIgnored private var playGeneration = 0
+    private struct PressKey: Hashable { let source: MusicPersonPlaySource; let shuffle: Bool }
+    /// The press that has not started playing yet, so an identical repeat is recognised.
+    @ObservationIgnored private var starting: PressKey?
 
     init(hub: MusicHub, person: MusicEntityID, graph: any MusicGraphStoring) { self.hub = hub; self.person = person; self.graph = graph }
 
@@ -43,8 +48,42 @@ final class MusicPersonPlayback {
                 if preferred == nil { self?.providerArtist = (pid, aid) }
                 if let tracks = try? await MusicStreamResolver.withDeadline(8, { try await provider.artistTopTracks(id: aid) }), !tracks.isEmpty { self?.fallback = tracks; return }
             }
+            // A person the graph knows only by name has no provider id, and neither do its recordings. A provider's artist of the same name is used only when the graph's own songs of this
+            // person agree with what that artist is known for (`MusicPersonNameMatch`): two artists can share a name. The match is held for this page only (it is not saved as an identity and
+            // does not offer Follow), and an ambiguous or unconfirmed name plays nothing.
+            if let found = await Self.providerArtist(named: person, hub: hub, graph: graph) { self?.fallback = found }
         }
     }
+
+    /// Top tracks of the one provider artist that the graph's evidence confirms for this person; nil when none does or the name is ambiguous.
+    private nonisolated static func providerArtist(named person: MusicEntityID, hub: MusicHub, graph: any MusicGraphStoring) async -> [MusicTrack]? {
+        guard let name = (try? await graph.entity(person))?.name, !name.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let known = await knownTitles(of: person, graph: graph)
+        guard !known.isEmpty else { return nil }            // nothing to confirm a name against: a name alone is not an identity
+        let providers = await MainActor.run { hub.registry.metadata }
+        for provider in providers where provider.capabilities.contains(.artists) {
+            if Task.isCancelled { return nil }
+            guard let page = try? await MusicStreamResolver.withDeadline(8, { try await provider.searchArtists(name, page: nil) }) else { continue }
+            var candidates: [MusicPersonNameMatch.Candidate] = []
+            for hit in page.items where !hit.id.isEmpty && MusicRelatedMatch.nameScore(name, hit.name) >= MusicRelatedMatch.accept && candidates.count < MusicPersonNameMatch.maxCandidates {
+                guard let tracks = try? await MusicStreamResolver.withDeadline(8, { try await provider.artistTopTracks(id: hit.id) }), !tracks.isEmpty else { continue }
+                candidates.append(.init(providerID: provider.info.id, artistID: hit.id, tracks: tracks))
+            }
+            if let chosen = MusicPersonNameMatch.choose(candidates, knownTitles: known) { return chosen.tracks }
+        }
+        return nil
+    }
+
+    /// Titles of the recordings and albums the graph credits to this person (at most `MusicPersonNameMatch.maxKnown`), folded for comparison.
+    private nonisolated static func knownTitles(of person: MusicEntityID, graph: any MusicGraphStoring) async -> Set<String> {
+        guard let edges = try? await graph.edges(of: person, predicate: .performedBy, direction: .incoming, limit: MusicPersonNameMatch.maxKnown) else { return [] }
+        var out = Set<String>()
+        for e in edges.prefix(MusicPersonNameMatch.maxKnown) {
+            if let n = (try? await graph.entity(e.subject))?.name { let f = MusicPersonNameMatch.fold(n); if !f.isEmpty { out.insert(f) } }
+        }
+        return out
+    }
+
     /// The first call always looks; a retry looks again only when the earlier look has finished without finding a provider artist.
     nonisolated static func shouldPrefetch(started: Bool, retry: Bool, hasProviderArtist: Bool, finished: Bool) -> Bool {
         !started || (retry && !hasProviderArtist && finished)
@@ -116,11 +155,117 @@ final class MusicPersonPlayback {
     // MARK: actions
 
     func play(_ source: MusicPersonPlaySource, shuffle: Bool) async {
-        guard !busy else { return }
-        busy = true; defer { busy = false }
-        let list = await tracks(for: source)
-        guard !list.isEmpty else { MusicToasts.shared.show(MusicPersonWording.nothingToPlay); return }
+        // The same press repeated while it is still starting changes nothing; a different one (Shuffle after Play, another set) takes over from the earlier one.
+        let key = PressKey(source: source, shuffle: shuffle)
+        guard starting != key else { return }
+        starting = key
+        busy = true
+        let hint = pendingHint()
+        defer { hint.cancel(); if starting == key { starting = nil; busy = false } }
+        // Explicit playback starts from the first playable recording; the rest of the list follows while it plays (see `startProgressively`).
+        switch source {
+        case .songs(let ids):
+            if await startProgressively(ids, shuffle: shuffle, cap: MusicPersonPlaySource.maxSongs, onStart: { [weak self] in hint.cancel(); self?.busy = false; if self?.starting == key { self?.starting = nil } }) { return }
+        case .albums(let ids):
+            let list = await tracks(forAlbums: ids)
+            if !list.isEmpty { begin(list, shuffle: shuffle); return }
+        case .providerArtist: break
+        }
+        // The provider's own top tracks stand in when the graph gives none. If they are still being looked up, wait for that one lookup instead of reporting "nothing".
+        if allowsProviderFallback {
+            if fallback.isEmpty, let lookup = prefetch { await lookup.value }
+            if !fallback.isEmpty { begin(fallback, shuffle: shuffle); return }
+        }
+        MusicToasts.shared.show(MusicPersonWording.nothingToPlay)
+    }
+
+    private func begin(_ list: [MusicTrack], shuffle: Bool) {
+        playGeneration += 1
         if shuffle { hub.playShuffled(list, sourceName: sourceName) } else { hub.play(list, at: 0, sourceName: sourceName) }
+    }
+
+    /// A press that is still working after a moment says so, so it is never mistaken for a press that did nothing.
+    private func pendingHint() -> Task<Void, Never> {
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            if !Task.isCancelled { MusicToasts.shared.show(MusicPersonWording.starting) }
+        }
+    }
+
+    /// Recordings resolved one provider lookup each, five at a time, reported as each one finishes: `(position, track or nil when it has no playable form)`.
+    private func resolutions(of ids: [MusicEntityID]) -> AsyncStream<(Int, MusicTrack?)> {
+        let hub = self.hub, graph = self.graph
+        return AsyncStream { continuation in
+            let work = Task {
+                await withTaskGroup(of: (Int, MusicTrack?).self) { group in
+                    var next = 0, inFlight = 0
+                    func launch(_ i: Int) {
+                        let id = ids[i]
+                        group.addTask {
+                            for uid in MusicProviderUID.uids(in: (try? await graph.externalIDs(of: id)) ?? []) {
+                                guard let (pid, tid) = MusicProviderUID.split(uid), let provider = await hub.registry.metadataProvider(id: pid) else { continue }
+                                if let t = try? await MusicStreamResolver.withDeadline(8, { try await provider.track(id: tid) }) { return (i, t) }
+                            }
+                            return (i, nil)
+                        }
+                    }
+                    while next < ids.count && inFlight < 5 { launch(next); next += 1; inFlight += 1 }
+                    for await r in group {
+                        inFlight -= 1
+                        continuation.yield(r)
+                        if next < ids.count && !Task.isCancelled { launch(next); next += 1; inFlight += 1 }
+                    }
+                }
+                continuation.finish()
+            }
+            continuation.onTermination = { _ in work.cancel() }
+        }
+    }
+
+    /// Plays or shuffles recordings without waiting for all of them: playback starts as soon as the first ones, in list order, are known (one for Play; a few for Shuffle so the
+    /// engine still has something to choose an opener from), and the rest join the playing list as they resolve, through the same `extendContext` a long chart uses.
+    /// A newer press (or any other play from this page) makes this one stop. Returns false when none of the recordings could be played.
+    private func startProgressively(_ ids: [MusicEntityID], shuffle: Bool, cap: Int, onStart: () -> Void) async -> Bool {
+        let list = Array(ids.prefix(cap))
+        guard !list.isEmpty else { return false }
+        playGeneration += 1
+        let generation = playGeneration
+        let wanted = shuffle ? min(8, list.count) : 1
+        var found: [Int: MusicTrack?] = [:]
+        var firstAt: Date?
+        var started = false
+        var consumed = 0                 // how many positions, from the front, were in what started
+        var playing = Set<String>()
+        func prefix() -> (tracks: [MusicTrack], count: Int) {
+            var out: [MusicTrack] = [], n = 0
+            while n < list.count, let r = found[n] { if let t = r { out.append(t) }; n += 1 }
+            return (out, n)
+        }
+        for await (i, t) in resolutions(of: list) {
+            guard generation == playGeneration else { return started }
+            found[i] = .some(t)
+            if t != nil, firstAt == nil { firstAt = Date() }
+            guard !started else { continue }
+            let head = prefix()
+            let waited = firstAt.map { Date().timeIntervalSince($0) > 1.2 } ?? false
+            if !head.tracks.isEmpty, head.tracks.count >= wanted || waited || head.count == list.count {
+                started = true; consumed = head.count; playing = Set(head.tracks.map(\.uid))
+                begin(head.tracks, shuffle: shuffle)
+                playGeneration = generation          // `begin` counts as a play of its own; this one is still the current
+                onStart()
+            }
+        }
+        guard generation == playGeneration else { return started }
+        if !started {
+            let head = prefix()
+            guard !head.tracks.isEmpty else { return false }
+            begin(head.tracks, shuffle: shuffle); playGeneration = generation; onStart()
+            return true
+        }
+        let rest = (consumed..<list.count).compactMap { found[$0] ?? nil }.filter { !playing.contains($0.uid) }
+        // Only while this list is still the one in the queue: the person may have started something else meanwhile.
+        if !rest.isEmpty, hub.player.queue.contains(where: { playing.contains($0.uid) }) { hub.player.extendContext(rest, shuffled: shuffle) }
+        return true
     }
 
     func radio(_ source: MusicPersonPlaySource) async {
@@ -150,11 +295,15 @@ final class MusicPersonPlayback {
 
     /// Plays or shuffles a bounded set of recordings through the same player calls every other page uses. The caller bounds the set (`MusicArtistPlayCap`); this cuts at the cap again.
     func playSet(_ ids: [MusicEntityID], shuffle: Bool) async {
-        guard !busy, !ids.isEmpty else { return }
-        busy = true; defer { busy = false }
-        let list = await tracks(forSongs: ids, limit: MusicArtistPlayCap.songs)
-        guard !list.isEmpty else { MusicToasts.shared.show(MusicPersonWording.nothingToPlay); return }
-        if shuffle { hub.playShuffled(list, sourceName: sourceName) } else { hub.play(list, at: 0, sourceName: sourceName) }
+        guard !ids.isEmpty else { return }
+        let key = PressKey(source: .songs(ids), shuffle: shuffle)
+        guard starting != key else { return }
+        starting = key
+        busy = true
+        let hint = pendingHint()
+        defer { hint.cancel(); if starting == key { starting = nil; busy = false } }
+        if await startProgressively(ids, shuffle: shuffle, cap: MusicArtistPlayCap.songs, onStart: { [weak self] in hint.cancel(); self?.busy = false; if self?.starting == key { self?.starting = nil } }) { return }
+        MusicToasts.shared.show(MusicPersonWording.nothingToPlay)
     }
 
     /// A new playlist of a bounded set of recordings (at most `MusicArtistPlayCap.songs`), each resolved through its own provider like every other play.

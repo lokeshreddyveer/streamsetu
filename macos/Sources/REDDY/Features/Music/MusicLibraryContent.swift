@@ -12,6 +12,8 @@ struct MusicLibraryCollection<Item: Sendable, Card: View, Row: View>: View {
     let owner: String
     let artworkClass: MusicArtworkClass
     let thumbs: (Item) -> [MusicThumbnail]
+    /// A heading above the first row of each group (the first letter of a name), for lists and compact lists only.
+    var section: ((Item) -> String)? = nil
     @ViewBuilder var card: (Item) -> Card
     @ViewBuilder var row: (Item, Bool) -> Row
     @State private var seen = MusicVisibleRows()
@@ -28,6 +30,10 @@ struct MusicLibraryCollection<Item: Sendable, Card: View, Row: View>: View {
             } else {
                 LazyVStack(spacing: MusicSpace.xxs) {
                     ForEach(numbered) { n in
+                        if let section, n.index == 0 || section(items[n.index - 1]) != section(n.item) {
+                            Text(verbatim: section(n.item)).musicText(.caption).foregroundStyle(ColorTokens.textTertiary).padding(.top, MusicSpace.sm).padding(.leading, MusicSpace.sm)
+                                .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+                        }
                         row(n.item, mode == .compact).onAppear { note(n.index) }
                     }
                 }
@@ -66,6 +72,7 @@ struct MusicLibraryEntityRow: View {
     /// A playlist's song covers: its picture is a local 2x2 of the distinct ones (or the first alone) instead of the first song's cover.
     var members: [[MusicThumbnail]]?
     let hub: MusicHub
+    var remove: (label: String, action: () -> Void)? = nil
     let action: () -> Void
     @State private var hovering = false
 
@@ -100,47 +107,20 @@ struct MusicLibraryEntityRow: View {
                 Button("Shuffle", systemImage: "shuffle") { Task { await MusicEntityActions.play(entity, shuffle: true, hub: hub) } }.atlas("control.music.libraryEntityShuffle")
                 Button("Add to Queue", systemImage: "text.badge.plus") { Task { await MusicEntityActions.addToQueue(entity, hub: hub) } }.atlas("control.music.libraryEntityQueue")
             }
+            if let entity, let t = MusicLibraryPins.target(entity) {
+                let on = hub.library.isPinned(t.kind, t.key)
+                Button(on ? Localized.string("Unpin from Your Library") : Localized.string("Pin to Your Library"), systemImage: on ? "pin.slash" : "pin") { hub.library.togglePin(t.kind, t.key) }.atlas("control.music.libraryPin")
+            }
+            if let remove {
+                Divider()
+                Button(remove.label, systemImage: "trash", role: .destructive, action: remove.action).atlas("control.music.historyRemove")
+            }
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: [title, subtitle].filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default, action)
         .atlasCovers("control.music.libraryRow")
-    }
-}
-
-/// The listening history as rows in time order, grouped by day, with the first page shown and a button for the next. One row per play, so the
-/// same song can appear many times: rows are identified by position.
-struct MusicLibraryHistoryList: View {
-    let records: [PlayRecord]
-    let mode: MusicLibraryViewMode
-    let groupByDay: Bool
-    let hub: MusicHub
-    @State private var pages = 1
-
-    var body: some View {
-        let count = MusicLibraryHistoryPaging.visible(total: records.count, pages: pages)
-        let slice = Array(records.prefix(count))
-        let queue = slice.map(\.track)
-        let dates = slice.map(\.at)
-        LazyVStack(alignment: .leading, spacing: MusicSpace.xxs) {
-            ForEach(slice.indices, id: \.self) { i in
-                if groupByDay, MusicLibraryHistoryDays.startsDay(i, dates: dates) {
-                    Text(verbatim: MusicHistoryLogic.dayLabel(dates[i])).musicText(.caption).foregroundStyle(ColorTokens.textTertiary)
-                        .padding(.top, MusicSpace.sm).accessibilityAddTraits(.isHeader)
-                }
-                if mode == .compact {
-                    MusicLibraryDenseRow(track: slice[i].track, index: i, queue: queue, hub: hub, style: .compact, columns: MusicTrackColumns(shown: [.artist, .duration]))
-                } else {
-                    MusicTrackRow(track: slice[i].track, index: nil, queue: queue, hub: hub)
-                }
-            }
-            if count < records.count {
-                Button { pages += 1 } label: { Text(verbatim: Localized.string("Show more (%d of %d)", count, records.count)) }
-                    .musicButton(.secondary, size: .compact).frame(maxWidth: .infinity).padding(.top, MusicSpace.sm)
-                    .accessibilityLabel("Show more history").atlas("control.music.libraryShowMore")
-            }
-        }
     }
 }
 
@@ -173,7 +153,7 @@ struct MusicLibraryEmptyView: View {
 
     private var copy: (title: String, message: String) {
         switch tab {
-        case .songs: (Localized.string("Your library is empty"), Localized.string("Songs you like, playlists you make and music you bring in show up here."))
+        case .overview, .songs: (Localized.string("Your library is empty"), Localized.string("Songs you like, playlists you make and music you bring in show up here."))
         case .albums: (Localized.string("No saved albums yet"), Localized.string("Save an album from its page and it will be kept here."))
         case .artists: (Localized.string("No followed artists yet"), Localized.string("Follow an artist from their page to find them here."))
         case .playlists: (Localized.string("No playlists yet"), Localized.string("Make a playlist, or bring ones you already have."))

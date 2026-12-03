@@ -85,7 +85,7 @@ final class MusicTrackMarkStore {
     private(set) var marks: [String: MusicTrackMark]
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         marks = (defaults.data(forKey: Self.key)).flatMap { try? JSONDecoder().decode([String: MusicTrackMark].self, from: $0) } ?? [:]
     }

@@ -7,10 +7,10 @@ enum MusicMotionPrefs {
     static let cellularKey = "music.motionArtwork.cellular"
     static let coverMotionKey = "music.coverMotion"
 
-    static func isOn(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: motionKey) as? Bool ?? false }
-    static func overCellular(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: cellularKey) as? Bool ?? false }
+    static func isOn(_ d: UserDefaults = .app) -> Bool { d.object(forKey: motionKey) as? Bool ?? false }
+    static func overCellular(_ d: UserDefaults = .app) -> Bool { d.object(forKey: cellularKey) as? Bool ?? false }
     /// The zero-network slow drift on a cover. It only ever runs while a song plays on screen.
-    static func coverMotionOn(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: coverMotionKey) as? Bool ?? true }
+    static func coverMotionOn(_ d: UserDefaults = .app) -> Bool { d.object(forKey: coverMotionKey) as? Bool ?? true }
 
     /// A looping clip is read again on every loop of a long song, so on a metered connection it needs its own yes.
     static func mayFetch(enabled: Bool, metered: Bool, cellularAllowed: Bool) -> Bool { enabled && (!metered || cellularAllowed) }

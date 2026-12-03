@@ -80,7 +80,7 @@ final class MusicScrobbleConfigStore {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var saveTask: Task<Void, Never>?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         config = MusicScrobbleConfig.decode(defaults.data(forKey: Self.defaultsKey))
     }

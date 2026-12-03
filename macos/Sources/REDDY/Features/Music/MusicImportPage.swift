@@ -174,11 +174,9 @@ struct MusicImportPage: View {
         let initial: ImportTier = job.count(.check) > 0 ? .check : job.count(.missing) > 0 ? .missing : .matched
         let rows = job.rows(in: tab)
         return VStack(alignment: .leading, spacing: 12) {
-            Picker("Show", selection: $tab) {
-                Text("To check (\(job.count(.check)))").tag(ImportTier.check)
-                Text("Not found (\(job.count(.missing)))").tag(ImportTier.missing)
-                Text("Matched (\(job.count(.matched)))").tag(ImportTier.matched)
-            }.pickerStyle(.segmented).labelsHidden().atlas("control.music.importShow")
+            ExploreSegmented(items: [ImportTier.check, .missing, .matched], selection: tab, title: { t in
+                switch t { case .check: "To check (\(job.count(.check)))"; case .missing: "Not found (\(job.count(.missing)))"; default: "Matched (\(job.count(.matched)))" }
+            }, select: { tab = $0 }).atlas("control.music.importShow")
             LazyVStack(alignment: .leading, spacing: 8) {
                 ForEach(rows) { r in reviewRow(r) }
                 if rows.isEmpty { Text("Nothing here.").font(Typography.caption).foregroundStyle(ColorTokens.textTertiary) }
@@ -291,7 +289,7 @@ private struct ChangePicker: View {
                         Button { job.choose(row.key, t); close() } label: {
                             HStack(spacing: 8) {
                                 MusicArtwork(t.thumbnails, size: 34, corner: 4)
-                                VStack(alignment: .leading, spacing: 0) { Text(t.title).font(Typography.rowMedium).lineLimit(1); Text(t.displayArtistLine).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1) }
+                                VStack(alignment: .leading, spacing: 0) { Text(t.shownTitle).font(Typography.rowMedium).lineLimit(1); Text(t.displayArtistLine).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1) }
                                 Spacer()
                             }.contentShape(Rectangle())
                         }.buttonStyle(.plain).atlas("control.music.importChangepickerbodyButton")

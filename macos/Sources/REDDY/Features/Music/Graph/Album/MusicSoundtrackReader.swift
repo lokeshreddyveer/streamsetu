@@ -114,10 +114,10 @@ struct MusicSoundtrackReader: Sendable {
         var members = [id]
         var owners = [id]
         if id.kind == .release {
-            let parents = await edges(id, .editionOf, .outgoing, limit: 4).map(\.object)
+            let parents = await edges(id, .editionOf, .outgoing, limit: 4).filter(Self.acceptsEdition).map(\.object)
             for p in parents where !members.contains(p) { members.append(p); owners.append(p) }
         } else if id.kind == .album {
-            let editions = await edges(id, .editionOf, .incoming, limit: 12).map(\.subject)
+            let editions = await edges(id, .editionOf, .incoming, limit: 12).filter(Self.acceptsEdition).map(\.subject)
             for e in editions where !members.contains(e) { members.append(e); owners.append(e) }
         }
         return MusicSoundtrackFamily(id: id, members: members, trackOwners: owners)
@@ -134,6 +134,12 @@ struct MusicSoundtrackReader: Sendable {
         }
         guard let best, let film = await filmRef(best.object, status: best.status, confidence: best.confidence) else { return nil }
         return film
+    }
+
+    /// An edition link is kept when a source stated it or it was matched with the artist and a second signal. A link found by title alone (what an older version of the matcher stored as a 0.6 "probable")
+    /// is ignored, so another artist's album of the same name never lends its credits or songs: only this read changes, nothing stored is cleared.
+    static func acceptsEdition(_ e: MusicEdge) -> Bool {
+        !e.tombstone && e.status != .conflicted && (e.status == .verified || e.confidence >= MusicMergeRule.mergeThreshold)
     }
 
     static func acceptsFilmLink(_ e: MusicEdge) -> Bool {

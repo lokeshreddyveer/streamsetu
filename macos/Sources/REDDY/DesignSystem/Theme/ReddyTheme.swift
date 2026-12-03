@@ -14,6 +14,7 @@ struct ReddyThemeModifier: ViewModifier {
             .font(Typography.body)
             .foregroundStyle(ColorTokens.textPrimary)
             .scrollIndicators(.hidden)          // scrolling stays available by wheel, trackpad and keyboard
+            .defaultAppStorage(.app)            // @AppStorage reads the same preferences as everything else (a throwaway suite while isolated)
     }
 }
 

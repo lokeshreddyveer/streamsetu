@@ -19,7 +19,7 @@ struct MusicLibraryHealthSheet: View {
     @State private var progress: MusicLibraryHealth.Progress?
     @State private var task: Task<Void, Never>?
     @State private var readOnly = MusicCollectionSafety.isReadOnly()
-    @State private var template = UserDefaults.standard.string(forKey: "music.collection.renameTemplate") ?? MusicRenameTemplate.defaultTemplate
+    @State private var template = UserDefaults.app.string(forKey: "music.collection.renameTemplate") ?? MusicRenameTemplate.defaultTemplate
     @State private var plan: (moves: [MusicRenameTemplate.Move], skipped: Int)?
     @State private var records = MusicChangeJournal.shared.all
     @State private var locks = Array(MusicCollectionSafety.locks()).sorted()
@@ -58,7 +58,7 @@ struct MusicLibraryHealthSheet: View {
 
     private var safetyRow: some View {
         MusicSheetCard {
-            Toggle(isOn: Binding(get: { readOnly }, set: { v in readOnly = v; UserDefaults.standard.set(v, forKey: MusicCollectionSafety.readOnlyKey) })) {
+            Toggle(isOn: Binding(get: { readOnly }, set: { v in readOnly = v; UserDefaults.app.set(v, forKey: MusicCollectionSafety.readOnlyKey) })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(Localized.string("Read-only collection")).font(Typography.bodyMedium)
                     Text(Localized.string(readOnly ? "Music will not change any of your files. Turn this off to write tags or rename files; each change is backed up first and can be undone."
@@ -199,7 +199,7 @@ struct MusicLibraryHealthSheet: View {
     private func shortPath(_ p: String) -> String { p.split(separator: "/").suffix(3).joined(separator: "/") }
 
     private func preview() {
-        UserDefaults.standard.set(template, forKey: "music.collection.renameTemplate")
+        UserDefaults.app.set(template, forKey: "music.collection.renameTemplate")
         let t = template.trimmingCharacters(in: .whitespaces).isEmpty ? MusicRenameTemplate.defaultTemplate : template
         Task { @MainActor in
             let index = await LocalLibraryStore.shared.currentIndex()

@@ -233,7 +233,16 @@ struct MusicCardGrid<Content: View>: View {
 enum MusicPlaylistCaption {
     static func line(_ p: MusicPlaylist) -> String {
         if let n = p.trackCount, n > 0 { return Localized.plural(n, one: "%@ song", other: "%@ songs") }
-        let text = MusicSourceText.clean(p.summary) ?? ""
+        let text = withoutViewCounts(MusicSourceText.clean(p.summary) ?? "")
         return text.isEmpty ? Localized.string("Playlist") : text
+    }
+
+    /// A source's caption without its view count ("Maker • 43M views" is the maker): how often something was watched is not what a playlist card is for.
+    static func withoutViewCounts(_ text: String) -> String {
+        let parts = text.components(separatedBy: CharacterSet(charactersIn: "•·|"))
+        let kept = parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { part in
+            !part.isEmpty && part.range(of: #"^[\d.,]+\s?[KMBkmb]?\s+(views?|plays?|listens?|watching)$"#, options: [.regularExpression, .caseInsensitive]) == nil
+        }
+        return kept.joined(separator: " • ")
     }
 }

@@ -41,7 +41,7 @@ final class MusicRegistry {
     private(set) var changeLog: [MusicRegistryChange]
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         enabled = Set(defaults.stringArray(forKey: "music.enabled") ?? [])
         activeMetadataID = defaults.string(forKey: "music.activeMetadata")
@@ -119,6 +119,13 @@ final class MusicRegistry {
     static func isDiscovery(_ id: String) -> Bool { id.hasPrefix("discover-") }
     var metadata: [any MusicMetadataProvider] { all.filter { enabled.contains($0.id) && !Self.isDiscovery($0.id) }.compactMap { $0 as? any MusicMetadataProvider } }
     var discovery: [any MusicMetadataProvider] { all.filter { enabled.contains($0.id) && Self.isDiscovery($0.id) }.compactMap { $0 as? any MusicMetadataProvider } }
+    /// The source a page that must SEARCH (a language's songs, albums, artists and playlists) asks: the active one when it can, otherwise the first source that is on and can. A source that only describes
+    /// charts (the Spotify embeds) cannot search, and a page built on it would be empty.
+    var searchableMetadata: (any MusicMetadataProvider)? {
+        let need: MusicCapabilities = [.search, .tracks, .albums, .artists, .playlists]
+        if let a = activeMetadata, a.capabilities.isSuperset(of: need) { return a }
+        return metadata.first { $0.capabilities.isSuperset(of: need) } ?? activeMetadata
+    }
     var activeMetadata: (any MusicMetadataProvider)? { metadata.first { $0.id == activeMetadataID } ?? metadata.first }
     var audio: [any MusicAudioProvider] { audioOrder.compactMap { id in all.first { $0.id == id && enabled.contains(id) } as? any MusicAudioProvider } }
     var lyrics: [any MusicLyricsProvider] { lyricsOrder.compactMap { id in all.first { $0.id == id && enabled.contains(id) } as? any MusicLyricsProvider } }

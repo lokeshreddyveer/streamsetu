@@ -43,15 +43,13 @@ struct DeezerDiscoveryProvider: MusicMetadataProvider, MusicRegionalDiscovery, M
     /// Deezer's own genres whose charts Explore lists, by Deezer's genre id. The genre's name is read from Deezer when the shelf loads, so a wrong id can never carry another genre's name.
     static let chartGenreIDs: [Int] = [132, 116, 152, 113, 165, 85, 106, 466, 144, 129, 84, 98, 464, 169, 153, 197, 81, 173]
 
-    enum GenreChartKind: String, Sendable { case albums, artists }
-
-    /// The worldwide chart of one genre: the genre's name and its top albums or artists.
-    func genreChart(_ genreID: Int, kind: GenreChartKind) async throws -> (name: String, items: [MusicBrowseItem]) {
+    /// The worldwide top albums of one genre: the genre's name and its albums. (Deezer's artist chart answers the same worldwide list for every genre, measured, so a genre's artists are never read from it.)
+    func genreAlbums(_ genreID: Int) async throws -> (name: String, items: [MusicBrowseItem]) {
         async let info = try? get("genre/\(genreID)")
-        async let chart = try? get("chart/\(genreID)/\(kind.rawValue)", ["limit": "25"])
+        async let chart = try? get("chart/\(genreID)/albums", ["limit": "25"])
         let (i, c) = await (info, chart)
         let name = (i?["name"] as? String) ?? ""
-        let items: [MusicBrowseItem] = kind == .albums ? Self.albums(c).map { .album($0) } : Self.artists(c).map { .artist($0) }
+        let items: [MusicBrowseItem] = Self.albums(c).map { .album($0) }
         guard !name.isEmpty, !items.isEmpty else { throw MusicError.notFound }
         return (name, items)
     }

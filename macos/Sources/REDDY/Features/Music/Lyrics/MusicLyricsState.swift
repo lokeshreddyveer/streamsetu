@@ -11,11 +11,11 @@ enum MusicLyricsPrefs {
     static let alignmentKey = "music.lyrics.alignment"
     static let textSteps: [Double] = [0.85, 1, 1.15, 1.3, 1.5]
 
-    static var blurEnabled: Bool { UserDefaults.standard.object(forKey: blurKey) as? Bool ?? true }
-    static var textStep: Int { min(textSteps.count - 1, max(0, UserDefaults.standard.object(forKey: textStepKey) as? Int ?? 1)) }
+    static var blurEnabled: Bool { UserDefaults.app.object(forKey: blurKey) as? Bool ?? true }
+    static var textStep: Int { min(textSteps.count - 1, max(0, UserDefaults.app.object(forKey: textStepKey) as? Int ?? 1)) }
 
     /// The language lyric translations are asked for; empty follows the system.
-    static var translationLanguage: String { UserDefaults.standard.string(forKey: translationLanguageKey) ?? "" }
+    static var translationLanguage: String { UserDefaults.app.string(forKey: translationLanguageKey) ?? "" }
     static func effectiveTranslationLanguage(_ stored: String = translationLanguage) -> String {
         stored.isEmpty ? (Locale.current.language.languageCode?.identifier ?? "en") : stored
     }
@@ -25,7 +25,7 @@ enum MusicLyricsPrefs {
 enum MusicLyricsAlignment: Int, CaseIterable, Sendable {
     case automatic = 0, start, center, end
 
-    static var saved: MusicLyricsAlignment { MusicLyricsAlignment(rawValue: UserDefaults.standard.object(forKey: MusicLyricsPrefs.alignmentKey) as? Int ?? 0) ?? .automatic }
+    static var saved: MusicLyricsAlignment { MusicLyricsAlignment(rawValue: UserDefaults.app.object(forKey: MusicLyricsPrefs.alignmentKey) as? Int ?? 0) ?? .automatic }
     var next: MusicLyricsAlignment { MusicLyricsAlignment(rawValue: (rawValue + 1) % Self.allCases.count) ?? .automatic }
     var symbol: String {
         switch self {

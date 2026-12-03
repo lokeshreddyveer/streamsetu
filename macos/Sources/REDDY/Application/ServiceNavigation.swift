@@ -7,14 +7,12 @@ import Observation
 /// Which top-level destination is showing: the app's own screens (Home, Live TV, Movies, Series, TV Guide, held by `AppRouter.tab`) or one service.
 enum TopLevelDestination: Equatable, Sendable {
     case streamSetu
-    /// StreamSetu's own Podcasts screen (a native destination without a sidebar). It is not an `AppTab`: the five tabs keep their meaning.
-    case podcasts
     /// StreamSetu's own Music screen (a native destination with its own sidebar inside the page).
     case music
     case service(ProviderID)
 
-    var rawValue: String { switch self { case .streamSetu: "streamSetu"; case .podcasts: "podcasts"; case .music: "music"; case .service(let s): "service." + s.rawValue } }
-    /// StreamSetu's own screens (a tab or Podcasts), as opposed to a service's website.
+    var rawValue: String { switch self { case .streamSetu: "streamSetu"; case .music: "music"; case .service(let s): "service." + s.rawValue } }
+    /// StreamSetu's own screens (a tab or Music, which holds Podcasts), as opposed to a service's website.
     var isNative: Bool { if case .service = self { false } else { true } }
 }
 
@@ -22,23 +20,25 @@ enum TopLevelDestination: Equatable, Sendable {
 /// while a service is active.
 struct DestinationState: Equatable, Sendable {
     private(set) var active: TopLevelDestination = .streamSetu
-    /// The native destination to return to from a service (`.streamSetu` means the last tab, which `AppRouter.tab` holds; `.podcasts` means Podcasts).
+    /// The native destination to return to from a service (`.streamSetu` means the last tab, which `AppRouter.tab` holds; `.music` means Music).
     private(set) var lastNative: TopLevelDestination = .streamSetu
     let capabilities: ServiceCapabilities
+    /// True when the stored or received destination was the retired standalone Podcasts: it is now Music, and the shell then opens Podcasts inside it.
+    private(set) var opensPodcastsInMusic = false
 
     init(capabilities: ServiceCapabilities = .current) { self.capabilities = capabilities }
 
     /// Decodes a stored or received destination. Anything unknown, or a service this platform does not have, becomes StreamSetu.
     init(rawValue: String?, capabilities: ServiceCapabilities = .current) {
         self.capabilities = capabilities
-        if rawValue == "podcasts" { active = .podcasts; lastNative = .podcasts }
+        if rawValue == "podcasts" { active = .music; lastNative = .music; opensPodcastsInMusic = true }
         else if rawValue == "music" { active = .music; lastNative = .music }
         else if let raw = rawValue, raw.hasPrefix("service."), let s = ProviderID(rawValue: String(raw.dropFirst(8))), capabilities.allows(s) { active = .service(s) }
     }
 
-    /// StreamSetu's own screens are showing (a tab or Podcasts): the bottom player and the assistant belong to them (derived, never stored separately).
+    /// StreamSetu's own screens are showing (a tab or Music): the bottom player and the assistant belong to them (derived, never stored separately).
     var navExpanded: Bool { active.isNative }
-    /// The sidebar and the five tabs' screens are showing (not Podcasts, which has its own layout).
+    /// The sidebar and the five tabs' screens are showing (not Music, which has its own layout).
     var showsTabs: Bool { active == .streamSetu }
     var activeService: ProviderID? { if case .service(let s) = active { s } else { nil } }
 
@@ -48,9 +48,8 @@ struct DestinationState: Equatable, Sendable {
         if active.isNative { lastNative = active }
         active = .service(service); return true
     }
-    /// Native navigation to a tab (or any native screen other than Podcasts).
+    /// Native navigation to a tab.
     mutating func selectStreamSetu() { active = .streamSetu; lastNative = .streamSetu }
-    mutating func selectPodcasts() { active = .podcasts; lastNative = .podcasts }
     mutating func selectMusic() { active = .music; lastNative = .music }
     /// Leaving a service: back to the native destination that was open before it.
     mutating func returnFromService() { guard activeService != nil else { return }; active = lastNative }
@@ -122,18 +121,20 @@ final class ServiceNavigation {
     /// Restored or received destination text: only valid, enabled destinations take effect.
     @discardableResult func restore(_ raw: String?) -> Bool {
         let d = DestinationState(rawValue: raw, capabilities: state.capabilities)
+        if d.opensPodcastsInMusic { return selectPodcasts() }          // the retired standalone Podcasts: Music, on its Podcasts page
         guard let s = d.activeService else { return false }
         return select(s)
     }
 
-    /// Opens Podcasts in the main window. Refused while the app is locked or a Kids profile is in use. A service that was showing stops first.
+    /// Opens Podcasts, which now lives inside Music: Music is selected in the top bar and Podcasts in its sidebar. Refused while the app is locked or a Kids profile is in use. A service that was
+    /// showing stops first. Every old way in (the Navigate command, a link, a search result, a saved destination) comes here.
     @discardableResult func selectPodcasts() -> Bool {
-        guard podcastsAllowed else { return false }
-        let previous = state.activeService
-        state.selectPodcasts()
-        if let previous { resolve(previous)?.serviceBecameHidden() }
+        guard podcastsAllowed, selectMusic() else { return false }
+        onShowPodcastsInMusic?()
         return true
     }
+    /// Set by the Music shell: shows the Podcasts page inside Music.
+    @ObservationIgnored var onShowPodcastsInMusic: (() -> Void)?
 
     /// Opens Music in the main window. Refused while the app is locked or a Kids profile is in use. A service that was showing stops first.
     @discardableResult func selectMusic() -> Bool {
@@ -144,19 +145,17 @@ final class ServiceNavigation {
         return true
     }
 
-    /// From a service back to where StreamSetu was (the last tab, or Podcasts). Does nothing when no service shows.
+    /// From a service back to where StreamSetu was (the last tab, or Music). Does nothing when no service shows.
     func returnToStreamSetu() {
         guard let previous = state.activeService else { return }
         state.returnFromService()
         resolve(previous)?.serviceBecameHidden()
     }
 
-    /// A profile switch to Kids while Podcasts is open: leave it (nothing else changes).
-    func enforcePodcastsRule() { if state.active == .podcasts, !podcastsAllowed { leaveForTab() } }
     /// The same for Music.
     func enforceMusicRule() { if state.active == .music, !musicAllowed { leaveForTab() } }
 
-    /// Native navigation (a tab, a title, a search result, a link) always leaves a service or Podcasts first.
+    /// Native navigation (a tab, a title, a search result, a link) always leaves a service or Music first.
     func leaveForTab() {
         guard state.active != .streamSetu else { return }
         let previous = state.activeService

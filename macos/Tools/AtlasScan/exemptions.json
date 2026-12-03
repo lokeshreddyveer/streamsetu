@@ -1,5 +1,5 @@
 {
-  "approvedCount": 116,
+  "approvedCount": 119,
   "exemptions": [
     {
       "file": "macos/Sources/REDDY/Application/RootView.swift",
@@ -696,6 +696,24 @@
       "kind": "Button",
       "reason": "a shared link helper: every caller passes its own control id to .atlas(atlas)",
       "symbol": "MusicHomeExploreMore.link"
+    },
+    {
+      "file": "macos/Sources/REDDY/Features/Music/Settings/MusicSettingsComponents.swift",
+      "kind": "Button",
+      "reason": "the drawn track and knob of a switch style: every Toggle it styles is marked where it is used",
+      "symbol": "SettingsSwitchStyle.makeBody"
+    },
+    {
+      "file": "macos/Sources/REDDY/Features/Music/Settings/MusicSettingsComponents.swift",
+      "kind": "Toggle",
+      "reason": "the accessibility form of the same switch style, which stands for the Toggle marked where it is used",
+      "symbol": "SettingsSwitchStyle.makeBody"
+    },
+    {
+      "file": "macos/Sources/REDDY/Features/Settings/Views/SettingsView.swift",
+      "kind": "Button",
+      "reason": "one row of the Settings sidebar; it opens the page it names (same pages as the former tab strip)",
+      "symbol": "SettingsRailRow.body"
     }
   ]
 }

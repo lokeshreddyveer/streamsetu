@@ -35,11 +35,19 @@ struct MusicHomeHeader: View {
     let onRefresh: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// One pass that stops at the limit: a lazy filter would run this closure again on every index step, and a closure that remembers what it has seen gives a different answer the second time.
+    private static func recentTracks(hub: MusicHub, now: Date) -> [MusicTrack] {
+        var seen = Set<String>(), out: [MusicTrack] = []
+        for r in MusicTasteReset.visible(hub.library.history) where HomeTaste.shapesTaste(r, now: now) && !hub.library.isBlacklisted(r.track) && seen.insert(r.track.uid).inserted {
+            out.append(r.track); if out.count == MusicLibrary.recentLimit { break }
+        }
+        return out
+    }
+
     var body: some View {
         // The same plays Continue listening uses: a reset of recommendations starts "Play recent" fresh too, and a podcast episode or a skipped second is not a recent song.
         let now = Date()
-        var seenRecent = Set<String>()
-        let recent = Array(MusicTasteReset.visible(hub.library.history).lazy.filter { HomeTaste.shapesTaste($0, now: now) && !hub.library.isBlacklisted($0.track) && seenRecent.insert($0.track.uid).inserted }.prefix(MusicLibrary.recentLimit).map(\.track))
+        let recent = Self.recentTracks(hub: hub, now: now)
         let liked = hub.library.liked.filter { !hub.library.isBlacklisted($0) }
         let current = hub.player.current
         let canRadio = current.map { hub.registry.provider(id: $0.providerID) is any MusicMetadataProvider } ?? false
@@ -59,7 +67,7 @@ struct MusicHomeHeader: View {
                 .atlas("control.music.homeRefresh")
                 Spacer(minLength: 0)
             }
-            ScrollView(.horizontal) {
+            MusicHorizontalScroll {
                 HStack(spacing: MusicSpace.xs) {
                     ForEach(actions, id: \.self) { action in
                         Button { run(action, recent: recent, liked: liked, current: current) } label: { Label(title(action), systemImage: symbol(action)) }
@@ -126,7 +134,7 @@ struct MusicHomeWelcomeCard: View {
             Text(verbatim: Localized.string("Start with music you will like")).musicText(.section).accessibilityAddTraits(.isHeader)
             Text(verbatim: Localized.string("Play a few songs and this page turns into yours: mixes, new releases from artists you play, and a front page that changes every visit."))
                 .musicText(.body).foregroundStyle(ColorTokens.textSecondary).fixedSize(horizontal: false, vertical: true)
-            ScrollView(.horizontal) {
+            MusicHorizontalScroll {
                 HStack(spacing: MusicSpace.xs) {
                     Button { MusicDebugLog.log("home", "welcome: explore charts"); hub.nav.select(.explore) } label: { Label(Localized.string("Explore charts"), systemImage: "chart.bar") }
                         .musicButton(.primary).atlas("control.music.homeWelcomeExplore")
@@ -153,7 +161,7 @@ struct MusicHomeExploreMore: View {
     var body: some View {
         VStack(alignment: .leading, spacing: MusicSpace.xs) {
             MusicSectionTitle(title: Localized.string("Explore more"))
-            ScrollView(.horizontal) {
+            MusicHorizontalScroll {
                 HStack(spacing: MusicSpace.xs) {
                     link(Localized.string("Explore"), "safari", .explore, "control.music.homeMoreExplore")
                     link(Localized.string("Radio"), "dot.radiowaves.left.and.right", .radio, "control.music.homeMoreRadio")

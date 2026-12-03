@@ -88,25 +88,28 @@ import Foundation
     }
 
     @Test func theNavigationDelegateRecordsABlockedMainFrameHost() async throws {
-        ServiceDiagnostics.shared.clearAll(); defer { ServiceDiagnostics.shared.clearAll() }
+        // This test's own diagnostics store: the app-wide one is also written by every other service test running at the same moment, so asserting that it holds nothing for another service was never reliable in a parallel run.
+        let diagnostics = ServiceDiagnostics()
         let rig = try await ServiceWebModelTests.Rig(.hulu); defer { rig.finish() }
+        rig.model.diagnostics = diagnostics
         rig.show(); _ = await ServiceTestSupport.until { rig.model.phase == .ready }
         rig.model.load(rig.server.url("/redirect-out"))
         #expect(await ServiceTestSupport.until { rig.model.blockedLinkHost == "localhost" })
-        let e = ServiceDiagnostics.shared.entries(for: .hulu)
+        let e = diagnostics.entries(for: .hulu)
         #expect(e.contains(.init(host: "localhost", kind: .blocked)))
         #expect(!String(describing: e).contains("redirect-out"))
-        #expect(ServiceDiagnostics.shared.entries(for: .youtube).isEmpty)
+        #expect(diagnostics.entries(for: .youtube).isEmpty)
     }
 
     @Test func theDelegateRecordsAnOffSiteNewWindowHostOnly() async throws {
-        ServiceDiagnostics.shared.clearAll(); defer { ServiceDiagnostics.shared.clearAll() }
+        let diagnostics = ServiceDiagnostics()   // this test's own store (see the test above)
         let rig = try await ServiceWebModelTests.Rig(.hulu); defer { rig.finish() }
+        rig.model.diagnostics = diagnostics
         rig.show(); _ = await ServiceTestSupport.until { rig.model.phase == .ready }
         rig.model.load(rig.server.url("/popup")); _ = await ServiceTestSupport.until { rig.title == "popup" }
         _ = try? await rig.model.webView?.evaluateJavaScript("document.getElementById('x').click()")
         #expect(await ServiceTestSupport.until { rig.model.blockedLinkHost == "localhost" })
-        let e = ServiceDiagnostics.shared.entries(for: .hulu)
+        let e = diagnostics.entries(for: .hulu)
         // WebKit asks the navigation policy first (recorded as blocked); createWebView records popupRefused when it is reached
         #expect(e.contains { $0.host == "localhost" && ($0.kind == .blocked || $0.kind == .popupRefused) })
         #expect(!String(describing: e).contains("popup"))

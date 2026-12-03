@@ -51,7 +51,7 @@ final class MusicScrobbler {
     @ObservationIgnored private weak var player: MusicPlayer?
     @ObservationIgnored private var tickTask: Task<Void, Never>?
 
-    init(registry: MusicRegistry, library: MusicLibrary, defaults: UserDefaults = .standard,
+    init(registry: MusicRegistry, library: MusicLibrary, defaults: UserDefaults = .app,
          lastFM: LastFMClient = LastFMClient(), listenBrainz: ListenBrainzClient = ListenBrainzClient(),
          now: @escaping @Sendable () -> Date = { Date() },
          sleep: @escaping @Sendable (TimeInterval) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1_000_000_000)) }) {

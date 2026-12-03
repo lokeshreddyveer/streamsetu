@@ -45,7 +45,7 @@ struct ExplorePins: Equatable, Codable, Sendable {
 // UserDefaults is documented as thread-safe; the type is not marked Sendable by the SDK.
 struct ExplorePinStore: @unchecked Sendable {
     static let key = "music.explore.pins"
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
 
     func load() -> ExplorePins {
         guard let data = defaults.data(forKey: Self.key), let pins = try? JSONDecoder().decode(ExplorePins.self, from: data) else { return ExplorePins() }

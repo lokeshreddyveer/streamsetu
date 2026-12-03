@@ -1,4 +1,5 @@
 import Foundation
+import os
 import CryptoKit
 
 /// The pixel sizes covers are stored at, so one download serves every row and card that needs "about this big".
@@ -21,15 +22,25 @@ final class MusicArtworkMemory: @unchecked Sendable {
     private final class Box { let image: MusicDecodedImage; init(_ i: MusicDecodedImage) { image = i } }
     private let cache = NSCache<NSString, Box>()
 
+    /// Plain counts of what this tier did, for the cache-effectiveness diagnostics and for tests: bounded (five integers), in memory only, nothing is sent or stored anywhere.
+    struct Stats: Equatable, Sendable { var hits = 0, misses = 0, inserts = 0, clears = 0 }
+    private let counts = OSAllocatedUnfairLock(initialState: Stats())
+    var stats: Stats { counts.withLock { $0 } }
+
     init(costLimit: Int = 64 * 1024 * 1024) { cache.totalCostLimit = costLimit }
 
     static func key(url: String, bucket: Int) -> NSString { "\(bucket)|\(url)" as NSString }
 
-    func image(url: String, bucket: Int) -> MusicDecodedImage? { cache.object(forKey: Self.key(url: url, bucket: bucket))?.image }
+    func image(url: String, bucket: Int) -> MusicDecodedImage? {
+        let found = cache.object(forKey: Self.key(url: url, bucket: bucket))?.image
+        counts.withLock { if found != nil { $0.hits += 1 } else { $0.misses += 1 } }
+        return found
+    }
     func insert(_ image: MusicDecodedImage, url: String, bucket: Int) {
         cache.setObject(Box(image), forKey: Self.key(url: url, bucket: bucket), cost: image.cost)
+        counts.withLock { $0.inserts += 1 }
     }
-    func removeAll() { cache.removeAllObjects() }
+    func removeAll() { cache.removeAllObjects(); counts.withLock { $0.clears += 1 } }
 }
 
 /// Encoded covers on disk. Least recently used files go first once the folder is over its cap; "used" is the file's modification date, bumped on every read.

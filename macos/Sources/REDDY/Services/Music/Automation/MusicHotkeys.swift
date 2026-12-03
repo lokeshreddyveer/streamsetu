@@ -53,8 +53,8 @@ final class MusicHotkeys {
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored weak var hub: MusicHub?
 
-    init() { bindings = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([MusicAutomationKey].self, from: $0) } ?? [] }
-    private func save() { if let d = try? JSONEncoder().encode(bindings) { UserDefaults.standard.set(d, forKey: Self.key) } }
+    init() { bindings = UserDefaults.app.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([MusicAutomationKey].self, from: $0) } ?? [] }
+    private func save() { if let d = try? JSONEncoder().encode(bindings) { UserDefaults.app.set(d, forKey: Self.key) } }
 
     func start(hub: MusicHub) {
         self.hub = hub

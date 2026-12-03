@@ -60,7 +60,9 @@ enum MusicMenuLogic {
         if c.canHideRecommendation, !c.linksOnly { out.append(.hideRecommendation) }
         if !c.isLocal { out.append(.chooseSource); out.append(.neverPlay) }
         if let l = c.hostRemoveLabel, !c.linksOnly { out.append(.hostRemove(l)) }
-        if c.removableFromPlayingPlaylist { out.append(.removeFromThisPlaylist) }
+        // On a playlist's own page the list offers "Remove from This Playlist" and the playing playlist offers it too: one entry is enough when both say the same thing.
+        let alreadyOffered = !c.linksOnly && c.hostRemoveLabel == Localized.string("Remove from This Playlist")
+        if c.removableFromPlayingPlaylist, !alreadyOffered { out.append(.removeFromThisPlaylist) }
         return out
     }
 
@@ -91,7 +93,7 @@ enum MusicMenuLogic {
         var out: [CardItem] = []
         let collection = c.kind != .artist
         if collection { out.append(.playAndShuffle) } else { out.append(.playArtist) }
-        if c.kind == .playlist { out.append(c.isPinned ? .unpin : .pin) }
+        out.append(c.isPinned ? .unpin : .pin)
         if collection { out.append(.playNext); out.append(.addToQueue) }
         if !c.isLocal, !c.isOnRepeat { out.append(.startRadio) }
         if collection, !c.isOnRepeat { out.append(.saveToPlaylist) }
@@ -440,10 +442,11 @@ struct MusicCardMenuContent: View {
 
     private var context: MusicMenuLogic.CardContext {
         let hasArtist = MusicEntityActions.artistRoute(entity, hub: hub) != nil
+        let pinned = MusicLibraryPins.target(entity).map { hub.library.isPinned($0.kind, $0.key) } ?? false
         switch item {
-        case .album(let a): return MusicMenuLogic.CardContext(kind: .album, isLocal: item.isLocal, libraryState: hub.library.isSaved(a) ? .savedLocally : .notSaved, hasArtist: hasArtist)
-        case .playlist: return MusicMenuLogic.CardContext(kind: .playlist, isLocal: item.isLocal)
-        case .artist: return MusicMenuLogic.CardContext(kind: .artist, isLocal: item.isLocal)
+        case .album(let a): return MusicMenuLogic.CardContext(kind: .album, isLocal: item.isLocal, isPinned: pinned, libraryState: hub.library.isSaved(a) ? .savedLocally : .notSaved, hasArtist: hasArtist)
+        case .playlist: return MusicMenuLogic.CardContext(kind: .playlist, isLocal: item.isLocal, isPinned: pinned)
+        case .artist: return MusicMenuLogic.CardContext(kind: .artist, isLocal: item.isLocal, isPinned: pinned)
         }
     }
 
@@ -457,7 +460,10 @@ struct MusicCardMenuContent: View {
             Button("Play", systemImage: "play.fill") { Task { await MusicEntityActions.play(entity, hub: hub) } }.atlas("control.music.songMenusPlay")
             Button("Shuffle", systemImage: "shuffle") { Task { await MusicEntityActions.play(entity, shuffle: true, hub: hub) } }.atlas("control.music.songMenusShuffle")
         case .playArtist: Button("Play", systemImage: "play.fill") { Task { await MusicEntityActions.play(entity, hub: hub) } }.atlas("control.music.songMenusPlay")
-        case .pin, .unpin: EmptyView()
+        case .pin, .unpin:
+            if let t = MusicLibraryPins.target(entity) {
+                Button(i == .pin ? Localized.string("Pin to Your Library") : Localized.string("Unpin from Your Library"), systemImage: i == .pin ? "pin" : "pin.slash") { hub.library.togglePin(t.kind, t.key) }.atlas("control.music.libraryPin")
+            }
         case .playNext: Button("Play Next", systemImage: "text.insert") { Task { await MusicEntityActions.playNext(entity, hub: hub) } }.atlas("control.music.songMenusPlayNext")
         case .addToQueue: Button("Add to Queue", systemImage: "text.append") { Task { await MusicEntityActions.addToQueue(entity, hub: hub) } }.atlas("control.music.songMenusAddToQueue")
         case .startRadio: Button("Start Radio", systemImage: "dot.radiowaves.left.and.right") { Task { await MusicEntityActions.startRadio(entity, hub: hub) } }.atlas("control.music.songMenusStartRadio")

@@ -389,7 +389,7 @@ struct MusicRelatedAlbumRow: View {
                     else { Text(verbatim: "\(number)").musicText(.caption).foregroundStyle(ColorTokens.textTertiary).monospacedDigit() }
                 }
                 .frame(width: MusicSpace.lg)
-                Text(verbatim: track.title).musicText(isCurrent ? .card : .secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: track.shownTitle).musicText(isCurrent ? .card : .secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(isCurrent ? ColorTokens.accent : ColorTokens.textPrimary)
                 Spacer(minLength: 0)
                 let d = MusicInfoRows.duration(ms: track.durationMs)
@@ -398,7 +398,7 @@ struct MusicRelatedAlbumRow: View {
             .padding(.horizontal, MusicSpace.xs).frame(minHeight: MusicTokens.hitTarget).contentShape(Rectangle())
         }
         .buttonStyle(.plain).hoverHighlight()
-        .accessibilityLabel(Localized.string("Play %@", track.title)).accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityLabel(Localized.string("Play %@", track.shownTitle)).accessibilityAddTraits(isCurrent ? .isSelected : [])
         .atlas("control.music.relatedAlbumTrack")
     }
 }

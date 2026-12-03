@@ -77,9 +77,9 @@ struct GuideSettingsModel: Sendable {
     var worst: GuideFreshnessLevel { rows.filter(\.enabled).map(\.freshness.level).max() ?? .fresh }
 
     static let enrichmentKey = "guide.enrichment.enabled"       // default on
-    static func enrichmentEnabled(_ d: UserDefaults = .standard) -> Bool { d.object(forKey: enrichmentKey) as? Bool ?? true }
+    static func enrichmentEnabled(_ d: UserDefaults = .app) -> Bool { d.object(forKey: enrichmentKey) as? Bool ?? true }
 
-    static func load(db: DatabaseManager, defaults: UserDefaults = .standard, now: Date = Date()) throws -> GuideSettingsModel {
+    static func load(db: DatabaseManager, defaults: UserDefaults = .app, now: Date = Date()) throws -> GuideSettingsModel {
         try? SQLiteGuideRepository(db: db).ensureProviderRows(now: now)
         let rows = try SQLiteGuideRepository(db: db).diagnostics(now: now).map { d -> Row in
             let f = GuideDiagnosisAdvisor.freshness(d, now: now)

@@ -72,7 +72,7 @@ struct MusicDownloadsPage: View {
         return HStack(spacing: MusicSpace.sm) {
             MusicArtwork(track: t, size: MusicSpace.huge + MusicSpace.xxs, corner: MusicCorner.control)
             VStack(alignment: .leading, spacing: MusicSpace.xxs) {
-                Text(verbatim: t.title).musicText(.card).lineLimit(1)
+                Text(verbatim: t.shownTitle).musicText(.card).lineLimit(1)
                 Text(verbatim: t.displayArtistLine).musicText(.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
                 if status == .failed, let why = MusicDownloadStatus.reason(item.state) {
                     Text(verbatim: why).musicText(.caption).foregroundStyle(ColorTokens.danger).lineLimit(2)

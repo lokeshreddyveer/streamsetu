@@ -186,7 +186,7 @@ final class StandardCredentialStore: CredentialStore, @unchecked Sendable {
     private let defaults: UserDefaults
 
     init(keychain: (any KeychainStore)? = nil, local: LocalCredentialStore = LocalCredentialStore(),
-         stableIdentity: Bool = StandardCredentialStore.hasStableIdentity(), defaults: UserDefaults = .standard) {
+         stableIdentity: Bool = StandardCredentialStore.hasStableIdentity(), defaults: UserDefaults = .app) {
         self.keychain = keychain ?? KeychainManager(openAccess: !stableIdentity)
         self.local = local; self.stable = stableIdentity; self.defaults = defaults
     }

@@ -9,7 +9,7 @@ enum GuideReminderPermission: String, Sendable { case notDetermined, denied, all
 extension ReminderService {
     /// Minutes before the start; "Remind me" uses this. 5 by default.
     static let leadKey = "guide.reminder.leadMinutes"
-    static func leadTime(_ d: UserDefaults = .standard) -> TimeInterval { TimeInterval(max(1, min(30, d.object(forKey: leadKey) as? Int ?? 5)) * 60) }
+    static func leadTime(_ d: UserDefaults = .app) -> TimeInterval { TimeInterval(max(1, min(30, d.object(forKey: leadKey) as? Int ?? 5)) * 60) }
 
     private var liveCenter: UNUserNotificationCenter? {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app") ? UNUserNotificationCenter.current() : nil

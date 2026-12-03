@@ -75,7 +75,7 @@ struct MusicNowOnRadioCard: View {
     }
 
     private func chips(_ st: RadioStation) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        MusicHorizontalScroll {
             HStack(spacing: MusicSpace.xs) { ForEach(st.seeds) { RadioSeedChip(hub: hub, seed: $0) } }
         }
     }

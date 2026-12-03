@@ -88,22 +88,6 @@ import Testing
         MusicAlbum(id: id, providerID: "p", title: "Album " + id, thumbnails: art, releaseDate: date)
     }
 
-    @Test func aPreOrderNeverBeatsTheRealRecentAlbum() {
-        let out = MusicRecentlyAddedPage.newestReleased([album("pre", "2030-12-15"), album("out", "2027-01-02")], now: now)
-        #expect(out?.id == "out")
-    }
-
-    @Test func anArtistWithOnlyAFutureAlbumHasNone() {
-        let out = MusicRecentlyAddedPage.newestReleased([album("pre", "2030-12-15")], now: now)
-        #expect(out == nil)
-    }
-
-    @Test func aBareFutureYearIsInTheFuture() {
-        #expect(MusicRecentlyAddedPage.isFuture("2031", now: now))
-        #expect(MusicRecentlyAddedPage.isFuture("2027", now: now) == false)
-        #expect(MusicRecentlyAddedPage.isFuture(nil, now: now) == false)
-    }
-
     @Test func theTodayBucketIsGroupedLikeTheOthers() {
         var log = MusicFirstSeenLog()
         let item = MusicBrowseItem.album(album("x", "2027-01-02"))
@@ -204,7 +188,7 @@ import Testing
         let ids = all.map(\.id)
         #expect(Set(ids).count == ids.count)
         #expect(ids.contains("genre-albums-132"))
-        #expect(ids.contains("genre-artists-132"))
+        #expect(!ids.contains("genre-artists-132"), "Deezer has no artist chart per genre: the shelf would be the worldwide list under a genre's name")
         #expect(ids.contains("spotlight-korean"))
     }
 

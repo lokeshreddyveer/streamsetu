@@ -53,7 +53,7 @@ struct MusicLibraryLocalFolderView: View {
 
     private func crumbs(_ root: LocalFolderInfo) -> some View {
         let list = LocalFolderTree.breadcrumbs(rootName: root.name, path: path)
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return MusicHorizontalScroll {
             HStack(spacing: MusicSpace.xxs) {
                 if roots.count > 1 {
                     Button { rootID = nil; path = []; listing = nil } label: { Label(Localized.string("Folders"), systemImage: "folder") }

@@ -71,7 +71,7 @@ enum WeeklyDigestSchedule {
         return calendar.nextDate(after: date, matching: c, matchingPolicy: .nextTime) ?? date.addingTimeInterval(7 * 86400)
     }
 
-    static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: enabledKey) }
+    static func isEnabled(_ defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: enabledKey) }
 
     private static var center: UNUserNotificationCenter? {
         Bundle.main.bundleIdentifier != nil && Bundle.main.bundlePath.hasSuffix(".app") ? UNUserNotificationCenter.current() : nil

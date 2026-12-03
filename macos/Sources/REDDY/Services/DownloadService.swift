@@ -41,7 +41,7 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
         set { defaults.set(newValue, forKey: "downloads.deleteWatched") }
     }
 
-    init(db: DatabaseManager, catalog: SQLiteCatalogRepository, resolver: StreamResolver, defaults: UserDefaults = .standard, busy: @escaping @Sendable () async -> Bool) {
+    init(db: DatabaseManager, catalog: SQLiteCatalogRepository, resolver: StreamResolver, defaults: UserDefaults = .app, busy: @escaping @Sendable () async -> Bool) {
         self.db = db; self.catalog = catalog; self.resolver = resolver; self.defaults = defaults; self.busy = busy
         super.init()
         let config: URLSessionConfiguration

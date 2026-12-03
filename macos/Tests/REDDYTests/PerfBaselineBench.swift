@@ -199,7 +199,7 @@ extension Tag { @Tag static var perfBench: Self }
     // MARK: 5. tab switch: how many times heavy screens are rebuilt
     @Test func tabSwitch() async throws {
         let w = try Self.makeWorld(); _ = NSApplication.shared
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion") }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion") }
         let router = AppRouter(); router.navigate(.home, nil)
         let view = ContentRouter().environment(w.state).environment(router).environment(\.container, w.c).environment(\.artwork, w.artwork).environment(w.c.settings).reddyTheme(w.c.settings).background(ColorTokens.background)
         let size = CGSize(width: 1100, height: 760)
@@ -238,7 +238,7 @@ extension Tag { @Tag static var perfBench: Self }
     // MARK: 6. return to Movies/Series: retained model against a cleared one (old behaviour), same code, same build
     @Test func returnToTab() async throws {
         let w = try Self.makeWorld(); _ = NSApplication.shared
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion") }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion") }
         let router = AppRouter(); router.navigate(.home, nil)
         let view = ContentRouter().environment(w.state).environment(router).environment(\.container, w.c).environment(\.artwork, w.artwork).environment(w.c.settings).reddyTheme(w.c.settings).background(ColorTokens.background)
         let size = CGSize(width: 1100, height: 760)
@@ -275,7 +275,7 @@ extension Tag { @Tag static var perfBench: Self }
     // MARK: 7. Home first-frame tail (diagnosis aid; PERF_HOME_LOOPS visits of Home, each followed by Series)
     @Test func homeVisits() async throws {
         let w = try Self.makeWorld(); _ = NSApplication.shared
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion") }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion") }
         let router = AppRouter(); router.navigate(.series, nil)
         let view = ContentRouter().environment(w.state).environment(router).environment(\.container, w.c).environment(\.artwork, w.artwork).environment(w.c.settings).reddyTheme(w.c.settings).background(ColorTokens.background)
         let size = CGSize(width: 1100, height: 760)

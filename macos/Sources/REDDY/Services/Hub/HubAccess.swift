@@ -62,7 +62,7 @@ final class MemorySecretStore: HubSecretStore, @unchecked Sendable {
 
 final class KeychainSecretStore: HubSecretStore, @unchecked Sendable {
     private let service: String
-    init(service: String = "app.streamsetu.hub") { self.service = service }
+    init(service: String = "app.streamsetu.hub") { self.service = TestIsolation.isIsolated ? service + ".isolated-test" : service }
     private func query(_ account: String) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
@@ -90,7 +90,7 @@ struct HubAccess: @unchecked Sendable {
     let source: HubSource
     var secrets: any HubSecretStore
     var builtIn: @Sendable () -> String?
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     var now: @Sendable () -> Date = { Date() }
 
     static func accessKey(_ s: HubSource) -> String { "hub.\(s.rawValue).own" }
@@ -128,7 +128,7 @@ struct HubAccess: @unchecked Sendable {
 
 extension HubAccess {
     /// The access of a service as the app uses it: keys in the Keychain, the built-in key of this build (if any).
-    static func standard(_ s: HubSource, secrets: any HubSecretStore = KeychainSecretStore(), defaults: UserDefaults = .standard) -> HubAccess {
+    static func standard(_ s: HubSource, secrets: any HubSecretStore = KeychainSecretStore(), defaults: UserDefaults = .app) -> HubAccess {
         HubAccess(source: s, secrets: secrets, builtIn: { switch s { case .fanart: BuiltInFanart.token(); case .tvdb: BuiltInTVDB.token(); default: nil } }, defaults: defaults)
     }
 

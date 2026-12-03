@@ -217,11 +217,11 @@ private struct FilterChip: View {
         Button(action: action) {
             HStack(spacing: 5) {
                 Text(title)
-                if count > 0 { Text(count.formatted()).foregroundStyle(on ? .white.opacity(0.8) : ColorTokens.textTertiary) }
+                if count > 0 { Text(count.formatted()).foregroundStyle(on ? ColorTokens.onAccent(ColorTokens.accent).opacity(0.8) : ColorTokens.textTertiary) }
             }
             .font(Typography.captionMedium).padding(.horizontal, 11).frame(height: 26)
             .background(on ? ColorTokens.accent.opacity(0.9) : Color.white.opacity(0.06), in: Capsule())
-            .foregroundStyle(on ? .white : ColorTokens.textSecondary)
+            .foregroundStyle(on ? ColorTokens.onAccent(ColorTokens.accent) : ColorTokens.textSecondary)
         }.buttonStyle(.plain).animation(AnimationTokens.quick, value: on).atlas("control.commandCenter.filterChip")
     }
 }

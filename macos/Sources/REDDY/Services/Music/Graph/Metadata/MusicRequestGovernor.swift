@@ -32,6 +32,9 @@ struct MusicGovernedResponse: Sendable {
 /// - 429/503/timeouts: exponential back-off with jitter (honours Retry-After), up to `maxRetries`, counted toward the breaker
 /// - a global bound on requests in flight; stale-while-error through the `stale` closure
 actor MusicRequestGovernor {
+    /// The one governor of the app's metadata requests: every caller that talks to a shared host (MusicBrainz, Wikidata, ListenBrainz...) uses it, so a host's lane holds across the whole app.
+    static let shared = MusicRequestGovernor()
+
     struct Lane: Sendable {
         var minInterval: TimeInterval
         var maxConcurrent: Int
@@ -353,6 +356,10 @@ struct MusicGovernedTransport: MusicMetadataTransport {
     }
 
     func get(_ url: URL, query: [String: String], headers: [String: String]) async throws -> Data {
+        try await UIActivity.track { try await governedGet(url, query: query, headers: headers) }
+    }
+
+    private func governedGet(_ url: URL, query: [String: String], headers: [String: String]) async throws -> Data {
         let host = MusicRequestGovernor.laneKey(for: url.host ?? "")
         let key = url.absoluteString + "?" + query.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "&")
         let http = self.http, memory = self.memory

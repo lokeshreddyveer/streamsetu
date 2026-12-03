@@ -90,9 +90,9 @@ struct DiscoverFilter: Equatable {
 /// pickers and example searches can put those languages first. Only names of languages are stored, never titles.
 enum LibraryLanguageHint {
     private static let key = "library.languageHint"
-    static func remember(_ languages: [String], defaults: UserDefaults = .standard) {
+    static func remember(_ languages: [String], defaults: UserDefaults = .app) {
         guard !languages.isEmpty, defaults.stringArray(forKey: key) ?? [] != languages else { return }
         defaults.set(languages, forKey: key)
     }
-    static func read(defaults: UserDefaults = .standard) -> [String] { defaults.stringArray(forKey: key) ?? [] }
+    static func read(defaults: UserDefaults = .app) -> [String] { defaults.stringArray(forKey: key) ?? [] }
 }

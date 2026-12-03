@@ -76,8 +76,7 @@ struct MusicRecapView: View {
             HStack {
                 Text(Localized.string("Recap")).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Picker("", selection: $period) { Text(Localized.string("Month")).tag(MusicRecapPeriod.month); Text(Localized.string("Year")).tag(MusicRecapPeriod.year) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize().atlas("control.music.recapPeriod")
+                ExploreSegmented(items: [MusicRecapPeriod.month, .year], selection: period, title: { $0 == .month ? Localized.string("Month") : Localized.string("Year") }, select: { period = $0 }).atlas("control.music.recapPeriod")
             }
             HStack(spacing: 8) {
                 Button { step(-1) } label: { Image(systemName: "chevron.left") }.musicButton(.glassIcon, size: .compact)
@@ -166,7 +165,7 @@ struct MusicTasteGroup: View {
     private var prefs: MusicTastePrefs { store.prefs }
 
     var body: some View {
-        MusicSettingsGroup(title: "Listening and recommendations", footer: "What you choose here shapes Recently Added, Radio and autoplay. Songs in genres you marked not for me are left out of them.") {
+        MusicSettingsGroup(title: "Listening and recommendations", footer: "What you choose here shapes Radio and autoplay. Songs in genres you marked not for me are left out of them.") {
             MusicToggleRow(title: "Private listening", atlas: "control.music.settingsPrivateListening",
                            info: "While on, nothing you play is counted, kept in history, sent to a scrobbler or used for recommendations. It turns itself off when the app restarts.",
                            isOn: Binding(get: { privateMode.isOn }, set: { privateMode.isOn = $0 }))

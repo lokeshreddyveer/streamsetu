@@ -184,10 +184,10 @@ enum MusicThemeSettings {
     /// "Light around music videos": off until switched on.
     static let ambientLightKey = "music.ambientLight"
 
-    static func palette(_ d: UserDefaults = .standard) -> MusicPaletteChoice { d.string(forKey: paletteKey).flatMap(MusicPaletteChoice.init(rawValue:)) ?? .standard }
-    static func setPalette(_ p: MusicPaletteChoice, _ d: UserDefaults = .standard) { d.set(p.rawValue, forKey: paletteKey) }
-    static func pickedColor(_ d: UserDefaults = .standard) -> MusicRGB { d.string(forKey: pickedColorKey).flatMap { MusicOKLCH.rgb(hex: $0) } ?? MusicOKLCH.rgb(hex: defaultPicked) ?? MusicRGB(0.4, 0.31, 0.64) }
-    static func setPickedColor(_ c: MusicRGB, _ d: UserDefaults = .standard) { d.set(MusicOKLCH.hex(c), forKey: pickedColorKey) }
+    static func palette(_ d: UserDefaults = .app) -> MusicPaletteChoice { d.string(forKey: paletteKey).flatMap(MusicPaletteChoice.init(rawValue:)) ?? .standard }
+    static func setPalette(_ p: MusicPaletteChoice, _ d: UserDefaults = .app) { d.set(p.rawValue, forKey: paletteKey) }
+    static func pickedColor(_ d: UserDefaults = .app) -> MusicRGB { d.string(forKey: pickedColorKey).flatMap { MusicOKLCH.rgb(hex: $0) } ?? MusicOKLCH.rgb(hex: defaultPicked) ?? MusicRGB(0.4, 0.31, 0.64) }
+    static func setPickedColor(_ c: MusicRGB, _ d: UserDefaults = .app) { d.set(MusicOKLCH.hex(c), forKey: pickedColorKey) }
 
     /// The seed colour for a choice. Nil means "leave the theme alone" (standard, or a cover with no colour).
     static func seedColor(for choice: MusicPaletteChoice, cover: MusicRGB?, picked: MusicRGB, system: MusicRGB?) -> MusicRGB? {

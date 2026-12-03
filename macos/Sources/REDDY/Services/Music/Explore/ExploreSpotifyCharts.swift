@@ -4,9 +4,14 @@ import Foundation
 /// lists that were found and opened (the owner of each page is Spotify), and a file in the Music folder (`spotify-charts.json`, `{"in": "<list id>"}`, with "" for the world) that adds
 /// to it or replaces an entry. A country with no list here has no Spotify chart, and the page says so; nothing is guessed from another country.
 enum ExploreSpotifyCharts {
-    /// Found on open.spotify.com in November 2026 and read: "Top 50 - Global", "Top 50 - USA", "Top 50 - India", "Top 50 - Nigeria", "Top 50 - Vietnam", "Top 50 - Egypt". Keys are lower-case country codes.
+    /// Found on open.spotify.com in November 2026 and read; each page named itself "Top 50 - <country>" (the page's own title is what tied an id to its country, never a guess). Keys are lower-case country
+    /// codes, "" is the world.
     static let seeds: [String: String] = [
-        "": "37i9dQZEVXbMDoHDwVN2tF", "us": "37i9dQZEVXbLRQDuF5jeBp", "in": "37i9dQZEVXbLZ52XmnySJg", "ng": "37i9dQZEVXbKY7jLzlJ11V", "vn": "37i9dQZEVXbLdGSmz6xilI", "eg": "37i9dQZEVXbLn7RQmT5Xv2"]
+        "": "37i9dQZEVXbMDoHDwVN2tF", "us": "37i9dQZEVXbLRQDuF5jeBp", "in": "37i9dQZEVXbLZ52XmnySJg", "ng": "37i9dQZEVXbKY7jLzlJ11V", "vn": "37i9dQZEVXbLdGSmz6xilI", "eg": "37i9dQZEVXbLn7RQmT5Xv2",
+        "jp": "37i9dQZEVXbKXQ4mDTEBXq", "kr": "37i9dQZEVXbNxXF4SkHj9F", "br": "37i9dQZEVXbMXbN3EUUhlg", "mx": "37i9dQZEVXbO3qyFxbkOE1", "es": "37i9dQZEVXbNFJfN1Vw8d9", "de": "37i9dQZEVXbJiZcmkrIHGU",
+        "fr": "37i9dQZEVXbIPWwFssbupI", "it": "37i9dQZEVXbIQnj7RRhdSX", "gb": "37i9dQZEVXbLnolsZ8PSNw", "tr": "37i9dQZEVXbIVYVBNw9D5K", "id": "37i9dQZEVXbObFQZ3JLcXt", "sa": "37i9dQZEVXbLrQBcXqUtaC",
+        "th": "37i9dQZEVXbMnz8KIWsvf9", "au": "37i9dQZEVXbJPcfkRz0wJ0", "ca": "37i9dQZEVXbKj23U1GF4IR", "pe": "37i9dQZEVXbJfdy5b0KP7W", "my": "37i9dQZEVXbJlfUljuZExa", "ar": "37i9dQZEVXbMMy2roB9myp",
+        "cl": "37i9dQZEVXbL0GavIqMTeb", "tw": "37i9dQZEVXbMnZEatlMSiu"]
 
     static var overrideFile: URL { MusicStorage.root.appendingPathComponent("spotify-charts.json") }
 

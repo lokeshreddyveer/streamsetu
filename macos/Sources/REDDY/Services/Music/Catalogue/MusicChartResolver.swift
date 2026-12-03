@@ -76,6 +76,8 @@ struct MusicChartEntry: Identifiable, Equatable, Sendable {
     var version: MusicChartVersion?
     /// How long the last lookup took, in milliseconds.
     var elapsedMs = 0
+    /// When the lookup last finished (a temporary failure is looked up again after a short while; see `MusicAvailabilityPolicy`).
+    var settledAt: Date?
     /// The other copies of this song from the same chart (the same song as another video id); `original` is the preferred one.
     var alternates: [MusicTrack] = []
     var versionCount: Int { 1 + alternates.count }
@@ -100,9 +102,11 @@ struct MusicChartOutcome: Sendable, Equatable {
     var track: MusicTrack?
     var version: MusicChartVersion?
     var reason: MusicChartReason?
+    /// False when "no playable copy" only means the search could not run (no audio source was on, no source answered): that says nothing about the song, so it is not remembered.
+    var definite = true
     var isPlayable: Bool { track != nil }
-    /// A definite answer worth remembering for the day; a timeout, a lock or being offline is not.
-    var cacheable: Bool { track != nil || reason == .noPlayableCopy }
+    /// A definite answer worth remembering for the day; a timeout, a lock, being offline, or a search that could not run is not.
+    var cacheable: Bool { track != nil || (reason == .noPlayableCopy && definite) }
 }
 
 // MARK: pure rules
@@ -194,6 +198,8 @@ struct MusicChartDependencies: Sendable {
     /// The catalogue matcher's answer: the song with its verified copies (cached 30 days, a miss for a day).
     var twin: @Sendable (MusicTrack) async -> MusicCanonicalTrack? = { _ in nil }
     var verifyTwin: @Sendable (MusicTrack) async -> Bool = { _ in true }
+    /// After the twin search found nothing: true when the search really ran and found no copy; false when it could not run (no audio source on, no source answered). Only the first is a fact about the song.
+    var twinMissIsDefinite: @Sendable (MusicTrack) async -> Bool = { _ in true }
     /// Warms the first window of the top rows (the player's pre-resolver; read only).
     var prewarm: @Sendable ([MusicTrack]) async -> Void = { _ in }
 
@@ -202,6 +208,7 @@ struct MusicChartDependencies: Sendable {
         var d = MusicChartDependencies()
         d.catalogueEnabled = { runtime.isEnabled }
         d.twin = { t in await runtime.matcher?.twin(for: t) }
+        d.twinMissIsDefinite = { t in await runtime.matcher?.missIsDefinite(for: t) ?? false }
         d.providesAudio = { id in
             guard let m = runtime.matcher else { return false }
             return await m.environmentAudio().contains { $0.id == id }
@@ -225,6 +232,8 @@ struct MusicChartConfig: Sendable {
     /// Rows fed to a running queue in one go.
     var feedBatch = 3
     var feedLookahead = 6
+    /// Where equal lookups are shared. The app's resolver uses the one `MusicAvailabilityFlight.shared`, so every list in the app shares it; a config of its own (a test's) shares only among its own sessions.
+    var flight = MusicAvailabilityFlight()
 }
 
 // MARK: engine (one song)
@@ -256,7 +265,7 @@ struct MusicChartEngine: Sendable {
         guard catalogue else { return MusicChartOutcome(reason: .catalogueOff) }
         if Task.isCancelled { return MusicChartOutcome(reason: .timedOut) }
         // 3. The matcher's verified copies: official audio or Topic, the album track, a lyric video, an official video, then the rest.
-        guard let canon = await deps.twin(t) else { return MusicChartOutcome(reason: .noPlayableCopy) }
+        guard let canon = await deps.twin(t) else { return MusicChartOutcome(reason: .noPlayableCopy, definite: await deps.twinMissIsDefinite(t)) }
         for (twin, version) in MusicChartVersionRules.ordered(canon.twins) {
             if Task.isCancelled { return MusicChartOutcome(reason: .timedOut) }
             if avoid.contains(twin.uid) { continue }
@@ -291,6 +300,8 @@ final class MusicChartCache: @unchecked Sendable {
         var track: MusicTrack?
         var version: MusicChartVersion?
         var reason: MusicChartReason?
+        /// When the verdict was reached (older copies of the file have none).
+        var at: Date?
     }
     struct Chart: Codable, Sendable { var key: String; var savedAt: Date; var items: [String: Item] }
 
@@ -328,10 +339,49 @@ final class MusicChartCache: @unchecked Sendable {
             charts[k] = c
             dirty = true
             if charts.count > Self.maxCharts {
-                for old in charts.values.sorted(by: { $0.savedAt < $1.savedAt }).prefix(charts.count - Self.maxCharts) { charts[old.key] = nil }
+                for old in charts.values.filter({ $0.key != Self.poolKey }).sorted(by: { $0.savedAt < $1.savedAt }).prefix(charts.count - Self.maxCharts) { charts[old.key] = nil }
             }
         }
     }
+
+    // MARK: the verdict of a song, shared by every list
+
+    /// One pool of verdicts by song, outside any one chart: a song verified in one list is not verified again in another. A found copy stays good for a day, a definite "no copy" for six hours
+    /// (`MusicAvailabilityPolicy`); an answer that only says something went wrong (a timeout, offline) is never stored.
+    static let poolID = "_songs"
+    static let maxPool = 4000
+
+    func verdict(uid: String) -> Item? {
+        lock.withLock {
+            ensureLoaded()
+            guard let item = charts[Self.poolKey]?.items[uid], let at = item.at else { return nil }
+            let age = now().timeIntervalSince(at)
+            let limit = item.track != nil ? MusicAvailabilityPolicy.availableFor : MusicAvailabilityPolicy.unavailableFor
+            return age < limit ? item : nil
+        }
+    }
+
+    func rememberVerdict(uid: String, _ item: Item) {
+        lock.withLock {
+            ensureLoaded()
+            var c = charts[Self.poolKey] ?? Chart(key: Self.poolKey, savedAt: now(), items: [:])
+            var stamped = item; stamped.at = now()
+            c.items[uid] = stamped
+            c.savedAt = now()
+            if c.items.count > Self.maxPool {
+                for (k, v) in c.items.sorted(by: { ($0.value.at ?? .distantPast) < ($1.value.at ?? .distantPast) }).prefix(c.items.count - Self.maxPool) { c.items[k] = nil }
+            }
+            charts[Self.poolKey] = c
+            dirty = true
+        }
+    }
+
+    var poolCount: Int { lock.withLock { ensureLoaded(); return charts[Self.poolKey]?.items.count ?? 0 } }
+
+    func forgetVerdict(uid: String) {
+        lock.withLock { ensureLoaded(); if charts[Self.poolKey]?.items[uid] != nil { charts[Self.poolKey]?.items[uid] = nil; dirty = true } }
+    }
+    private static let poolKey = poolID
 
     func remove(chartID: String, uid: String) {
         lock.withLock {
@@ -341,6 +391,16 @@ final class MusicChartCache: @unchecked Sendable {
             charts[k]?.items[uid] = nil
             dirty = true
         }
+    }
+
+    /// Forgets every stored answer of the charts whose id starts with `prefix` (a test's own charts: they must not leave answers in the person's cache).
+    func discard(chartIDPrefix prefix: String) {
+        lock.withLock {
+            ensureLoaded()
+            for k in charts.keys where k.hasPrefix(prefix) { charts[k] = nil }
+            dirty = true
+        }
+        flush()
     }
 
     func clear() {
@@ -371,12 +431,52 @@ final class MusicChartCache: @unchecked Sendable {
     }
 }
 
+// MARK: availability policy and shared requests
+
+/// How long a verdict about a song is trusted, and when a failed lookup is tried again. A verdict is about the recording; a stream address (which expires sooner) is not part of it.
+enum MusicAvailabilityPolicy {
+    /// A copy that checked out stays good this long before it is checked again.
+    static let availableFor: TimeInterval = 24 * 3600
+    /// A definite "no playable copy" is trusted this long.
+    static let unavailableFor: TimeInterval = 6 * 3600
+    /// A temporary failure (a timeout, offline, a lock, a search that could not run) is looked up again after this long.
+    static let retryAfter: TimeInterval = 60
+
+    /// True for a reason that says something went wrong rather than something about the song.
+    static func isTemporary(_ r: MusicChartReason) -> Bool { r != .noPlayableCopy && r != .blocked }
+
+    /// How many songs a preview of `visible` rows looks at, so a song that cannot play is replaced by the next one in order. Never fewer than the shelf needs, never a whole catalogue.
+    static func candidatePool(forVisible visible: Int) -> Int { visible + max(7, visible / 2) }
+}
+
+/// One lookup per song at a time, whatever number of screens ask: a song listed on Discover, in a chart and on an artist page is looked up once, and the answer reaches all of them.
+actor MusicAvailabilityFlight {
+    static let shared = MusicAvailabilityFlight()
+    struct Stats: Sendable, Equatable { var started = 0; var shared = 0; var millis = 0 }
+    private var running: [String: Task<MusicChartOutcome, Never>] = [:]
+    private(set) var stats = Stats()
+
+    func run(key: String, _ work: @escaping @Sendable () async -> MusicChartOutcome) async -> MusicChartOutcome {
+        if let t = running[key] { stats.shared += 1; return await t.value }
+        stats.started += 1
+        let began = Date()
+        let t = Task { await work() }
+        running[key] = t
+        let out = await t.value
+        running[key] = nil
+        stats.millis += Int(Date().timeIntervalSince(began) * 1000)
+        return out
+    }
+
+    func resetStats() { stats = Stats() }
+}
+
 // MARK: the shared resolver
 
 /// One per app, owned by `MusicCatalogRuntime`. Hands out one session per chart and resolves plain lists for shelves.
 @MainActor
 final class MusicChartResolver {
-    var config = MusicChartConfig()
+    var config = MusicChartConfig(flight: .shared)
     private(set) var dependencies: MusicChartDependencies?
     let cache: MusicChartCache
     private var sessions: [String: MusicChartSession] = [:]
@@ -496,7 +596,31 @@ final class MusicChartSession {
     var unavailableCount: Int { entries.lazy.filter(\.isUnavailable).count }
     var resolvedCount: Int { entries.lazy.filter(\.isPlayable).count }
     var isResolving: Bool { entries.contains { !$0.isFinal } }
+
+    /// Returns when every row has a final answer, or the session is cancelled: the session's own completion signal, with no clock in it.
+    func awaitSettled() async {
+        guard isResolving else { return }
+        await withCheckedContinuation { settledWaiters.append($0) }
+    }
+    @ObservationIgnored private var settledWaiters: [CheckedContinuation<Void, Never>] = []
+    private func releaseSettledWaiters() { let w = settledWaiters; settledWaiters = []; for c in w { c.resume() } }
     var shownEntries: [MusicChartEntry] { showUnavailable ? entries : entries.filter { !$0.isUnavailable } }
+    /// A preview of `capacity` rows, published only from songs that are verified: the first `capacity` playable songs in the list's order, with a song that cannot play replaced by the next one. Rows appear
+    /// top to bottom as the ones above them are settled, so nothing is shown and then taken away, and what is shown does not move. Fewer than `capacity` only when fewer can play.
+    func published(capacity: Int) -> [MusicChartEntry] {
+        var out: [MusicChartEntry] = []
+        for e in entries {
+            if out.count >= capacity { break }
+            if e.isPlayable { out.append(e) }
+            else if e.isFinal { continue }
+            else { break }
+        }
+        return out
+    }
+    func publishedTracks(capacity: Int) -> [MusicTrack] { published(capacity: capacity).map(\.shown) }
+    /// True while a preview still waits for an answer that could change what it shows.
+    func isFilling(capacity: Int) -> Bool { published(capacity: capacity).count < capacity && isResolving }
+
     /// The rows to draw: the resolved track where there is one, the chart's own row while it resolves.
     var shownTracks: [MusicTrack] { shownEntries.map(\.shown) }
     /// Only the verified playable tracks, in chart order.
@@ -513,6 +637,8 @@ final class MusicChartSession {
     func update(tracks: [MusicTrack]) {
         var seen = Set(entries.flatMap { [$0.original.uid] + $0.alternates.map(\.uid) })
         let known = cache?.items(chartID: chartID) ?? [:]
+        let pool = cache
+
         // Later pages that repeat a song already shown join that row as another version.
         var fresh: [(position: Int, track: MusicTrack)] = []
         for (i, t) in tracks.enumerated() where seen.insert(t.uid).inserted {
@@ -522,7 +648,7 @@ final class MusicChartSession {
         for g in grouped.groups {
             var e = MusicChartEntry(rank: fresh[g.rank - 1].position, original: g.best.track)
             e.alternates = g.alternates.map(\.track)
-            if let c = known[g.best.track.uid] { apply(cached: c, to: &e) }
+            if let c = known[g.best.track.uid] ?? pool?.verdict(uid: g.best.track.uid) { apply(cached: c, to: &e) }
             entries.append(e)
             index(entries.count - 1)
         }
@@ -562,7 +688,17 @@ final class MusicChartSession {
     func start() {
         started = true
         active = true
+        retryTemporaryFailures()
         pump()
+    }
+
+    /// A row that failed for a temporary reason (a timeout, offline) is looked up again once a minute has passed: it was never a verdict about the song.
+    func retryTemporaryFailures(now: Date = Date()) {
+        for i in entries.indices {
+            guard case .unavailable(let r) = entries[i].state, MusicAvailabilityPolicy.isTemporary(r), r != .failedToPlay,
+                  let at = entries[i].settledAt, now.timeIntervalSince(at) >= MusicAvailabilityPolicy.retryAfter else { continue }
+            entries[i].state = .pending
+        }
     }
 
     /// The page was left: nothing more is asked, rows mid-lookup go back to waiting.
@@ -575,6 +711,7 @@ final class MusicChartSession {
         for i in entries.indices where entries[i].state == .resolving { entries[i].state = .pending }
         feed = nil
         cache?.flush()
+        releaseSettledWaiters()
     }
 
     /// The app became inactive or active again: background rows wait while inactive.
@@ -625,11 +762,12 @@ final class MusicChartSession {
         if let t = inflight[i] { return t }
         entries[i].state = .resolving
         let original = entries[i].original
-        let engine = self.engine
+        let engine = self.engine, flight = config.flight
         let skip = avoid
         let t = Task { [weak self] in
             let began = Date()
-            let out = await engine.resolve(original, avoid: skip)
+            // One lookup per song for the whole app: another list asking for the same song at the same time shares it.
+            let out = await UIActivity.asBackground { await UIActivity.track { await flight.run(key: original.uid + "|" + skip.sorted().joined(separator: ",")) { await engine.resolve(original, avoid: skip) } } }
             // The row may have been given another copy while this one was being looked up.
             guard let self, self.entries.indices.contains(i), self.entries[i].original.uid == original.uid else { return }
             self.finish(i, out, ms: Int(Date().timeIntervalSince(began) * 1000))
@@ -642,20 +780,27 @@ final class MusicChartSession {
         inflight[i] = nil
         guard entries.indices.contains(i) else { return }
         entries[i].elapsedMs = ms
+        entries[i].settledAt = Date()
         if Task.isCancelled, !out.isPlayable { if entries[i].state == .resolving { entries[i].state = .pending }; return }
         let uid = entries[i].original.uid
         if let t = out.track {
             entries[i].state = .playable; entries[i].resolved = t; entries[i].version = out.version
-            cache?.put(chartID: chartID, uid: uid, MusicChartCache.Item(track: t, version: out.version, reason: nil))
+            let item = MusicChartCache.Item(track: t, version: out.version, reason: nil)
+            cache?.put(chartID: chartID, uid: uid, item)
+            cache?.rememberVerdict(uid: uid, item)
         } else {
             let r = out.reason ?? .noPlayableCopy
             entries[i].state = .unavailable(r); entries[i].resolved = nil; entries[i].version = nil
-            if out.cacheable { cache?.put(chartID: chartID, uid: uid, MusicChartCache.Item(track: nil, version: nil, reason: r)) }
+            if out.cacheable {
+                let item = MusicChartCache.Item(track: nil, version: nil, reason: r)
+                cache?.put(chartID: chartID, uid: uid, item)
+                cache?.rememberVerdict(uid: uid, item)
+            }
         }
         index(i)
         warmTop()
         advanceFeed()
-        if !isResolving { cache?.flush() }
+        if !isResolving { cache?.flush(); releaseSettledWaiters() }
     }
 
     /// Hands the first window of the top rows to the player's pre-resolver, once.
@@ -695,6 +840,7 @@ final class MusicChartSession {
         failedAvoids[uid] = entries[i].shown.uid
         entries[i].state = .unavailable(.failedToPlay)
         cache?.remove(chartID: chartID, uid: entries[i].original.uid)
+        cache?.forgetVerdict(uid: entries[i].original.uid)
     }
 
     /// The mark on the player ended (the song played, or its time ran out): the copy may be chosen again and the row is looked up afresh.

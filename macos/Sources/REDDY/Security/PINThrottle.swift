@@ -9,7 +9,7 @@ struct PINThrottle: @unchecked Sendable {
     private let name: String
     private let now: () -> Date
 
-    init(name: String, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) { self.name = name; self.defaults = defaults; self.now = now }
+    init(name: String, defaults: UserDefaults = .app, now: @escaping () -> Date = Date.init) { self.name = name; self.defaults = defaults; self.now = now }
 
     private var failuresKey: String { "pinthrottle.failures." + name }
     private var untilKey: String { "pinthrottle.until." + name }

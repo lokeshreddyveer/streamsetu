@@ -11,7 +11,7 @@ final class ConnectionPacer: @unchecked Sendable {
     private var closedAt: [UUID: Date] = [:]
     private var gaps: [UUID: TimeInterval] = [:]
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     private func key(_ id: UUID) -> String { "pacer.gap.\(id.uuidString.lowercased())" }
 

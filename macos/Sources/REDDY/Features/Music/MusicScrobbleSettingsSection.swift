@@ -236,7 +236,7 @@ struct MusicScrobbleSettingsSection: View {
                 HStack(spacing: Spacing.sm) {
                     Picker("Field", selection: bind(\.field)) { ForEach(ScrobbleField.allCases, id: \.self) { Text(verbatim: $0.rawValue.capitalized).tag($0) } }
                         .labelsHidden().frame(width: MusicTokens.settingsControlWidth / 2).accessibilityLabel(Text(verbatim: Localized.string("Rule %d field", i + 1))).atlas("control.music.settingsScrobblingField")
-                    Toggle("On", isOn: bind(\.enabled)).toggleStyle(.switch).labelsHidden().accessibilityLabel(Text(verbatim: Localized.string("Rule %d on", i + 1))).atlas("control.music.settingsScrobblingOn")
+                    Toggle("On", isOn: bind(\.enabled)).toggleStyle(SettingsSwitchStyle()).labelsHidden().accessibilityLabel(Text(verbatim: Localized.string("Rule %d on", i + 1))).atlas("control.music.settingsScrobblingOn")
                     Button { if store.config.clean.rules.indices.contains(i) { store.config.clean.rules.remove(at: i) } } label: { Image(systemName: "xmark") }
                         .buttonStyle(.plain).foregroundStyle(ColorTokens.textTertiary).accessibilityLabel(Text(verbatim: Localized.string("Remove rule %d", i + 1))).atlas("control.music.settingsScrobblingMusicscrobblesettingssectionrulerowButton")
                 }

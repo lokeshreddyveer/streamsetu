@@ -7,20 +7,20 @@ enum PodcastPreferences {
     static let genresKey = "podcasts.pref.genres"
 
     /// The two-letter region chosen in setup (lower case), or nil to follow the system region.
-    static func region(_ d: UserDefaults = .standard) -> String? {
+    static func region(_ d: UserDefaults = .app) -> String? {
         guard let r = d.string(forKey: regionKey)?.lowercased(), r.count == 2, r.allSatisfy(\.isLetter) else { return nil }
         return r
     }
 
-    static func setRegion(_ code: String?, _ d: UserDefaults = .standard) {
+    static func setRegion(_ code: String?, _ d: UserDefaults = .app) {
         if let code, code.count == 2 { d.set(code.lowercased(), forKey: regionKey) } else { d.removeObject(forKey: regionKey) }
     }
 
-    static func genres(_ d: UserDefaults = .standard) -> [PodcastGenre] {
+    static func genres(_ d: UserDefaults = .app) -> [PodcastGenre] {
         ((d.array(forKey: genresKey) as? [Int]) ?? []).compactMap(PodcastGenre.init(rawValue:))
     }
 
-    static func setGenres(_ genres: [PodcastGenre], _ d: UserDefaults = .standard) {
+    static func setGenres(_ genres: [PodcastGenre], _ d: UserDefaults = .app) {
         if genres.isEmpty { d.removeObject(forKey: genresKey) } else { d.set(genres.map(\.rawValue), forKey: genresKey) }
     }
 }

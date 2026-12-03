@@ -161,7 +161,7 @@ private struct MusicTrackHeadline: View {
         HStack(spacing: MusicSpace.md) {
             MusicCoverImage(thumbs: track.thumbnails, size: 64, corner: MusicCorner.card)
             VStack(alignment: .leading, spacing: 2) {
-                Text(track.title).font(MusicTokens.rowTitle).lineLimit(2)
+                Text(track.shownTitle).font(MusicTokens.rowTitle).lineLimit(2)
                 Text(track.displayArtistLine).musicText(.secondary).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)

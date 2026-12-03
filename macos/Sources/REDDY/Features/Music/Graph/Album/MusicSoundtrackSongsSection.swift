@@ -20,7 +20,7 @@ struct MusicSoundtrackSongsSection: View {
             if page.rows.isEmpty, page.songsState == .idle || page.songsState == .loading {
                 VStack(spacing: MusicSpace.xxs) { ForEach(0..<6, id: \.self) { _ in MusicSkeletonRow() } }.accessibilityHidden(true)
             } else if page.rows.isEmpty, page.songsState == .failed {
-                MusicErrorState(title: Localized.string("Could not load the songs"), message: Localized.string("Check your connection and try again."),
+                MusicErrorState(title: Localized.string("Could not load the songs"), message: MusicNetwork.watch.isOnline ? Localized.string("They could not be read just now. Try again in a moment.") : Localized.string("Check your connection and try again."),
                                 retryTitle: Localized.string("Try again")) { page.retrySongs() }
             } else if page.rows.isEmpty, page.songsState == .empty {
                 // The source answered with no songs: usually the album is not sold in this country's store, which is not the same as a failed request.

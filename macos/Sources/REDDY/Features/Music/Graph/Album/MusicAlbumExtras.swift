@@ -68,10 +68,10 @@ struct MusicAlbumPrefs: Codable, Equatable, Sendable {
 
     private static let key = "music.album.prefs.v1"
     static func load() -> MusicAlbumPrefs {
-        guard let d = UserDefaults.standard.data(forKey: key), let p = try? JSONDecoder().decode(MusicAlbumPrefs.self, from: d) else { return MusicAlbumPrefs() }
+        guard let d = UserDefaults.app.data(forKey: key), let p = try? JSONDecoder().decode(MusicAlbumPrefs.self, from: d) else { return MusicAlbumPrefs() }
         return p
     }
-    func save() { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key) } }
+    func save() { if let d = try? JSONEncoder().encode(self) { UserDefaults.app.set(d, forKey: Self.key) } }
 
     func isHidden(_ id: MusicEntityID) -> Bool { hidden.contains(id.rawValue) }
     mutating func setHidden(_ id: MusicEntityID, _ on: Bool) {

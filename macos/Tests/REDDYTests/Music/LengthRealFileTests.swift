@@ -13,7 +13,8 @@ import AVFoundation
         return all.filter { $0.pathExtension == "m4a" && !$0.lastPathComponent.contains(".fixed") && !$0.lastPathComponent.hasPrefix("x_") && $0.lastPathComponent != "patched.m4a" }.sorted { $0.path < $1.path }
     }
 
-    @Test func aServedHeaderMeasuresTheRealLengthNotDouble() async throws {
+    @Test(.enabled(if: !Self.recordings().isEmpty, "needs the recorded fragmented MP4s the length work kept in the temporary folder (lenlive)"))
+    func aServedHeaderMeasuresTheRealLengthNotDouble() async throws {
         var checked = 0
         for url in Self.recordings().prefix(8) {
             let data = try Data(contentsOf: url)

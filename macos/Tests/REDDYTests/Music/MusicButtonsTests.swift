@@ -29,7 +29,7 @@ struct MusicButtonsTests {
     }
 
     @Test func onlyChipsAreCapsules() {
-        for v in MusicButtonVariant.allCases { #expect(MusicButtonMetrics.usesCapsule(v) == [.primary, .hero, .secondary, .chip, .glassIcon, .destructive].contains(v)) }
+        for v in MusicButtonVariant.allCases { #expect(MusicButtonMetrics.usesCapsule(v) == [.primary, .hero].contains(v)) }
         #expect(MusicButtonSize.regular.corner == MusicCorner.control)
         #expect(MusicButtonSize.large.corner == MusicCorner.controlLarge)
     }

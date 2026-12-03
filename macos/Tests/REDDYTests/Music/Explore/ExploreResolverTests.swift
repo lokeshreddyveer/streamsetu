@@ -137,23 +137,21 @@ struct ExploreResolverTests {
         #expect(plan("", window: .today).plans.first { $0.providerID == brainz }?.window == nil, "a window the source does not have is not claimed")
     }
 
-    @Test func untilTheGenreMappingExistsNoSourceIsClaimedToApplyAGenre() {
+    @Test func aGenreNoSourceCanCutToGivesNoListAndAReason() {
         let p = plan("", genre: "rock")
-        #expect(p.plans.allSatisfy { $0.genre == nil && $0.genreNotApplied }, "every source says the genre was not applied, none pretends")
+        #expect(p.plans.isEmpty && p.unavailable == .noSourceForGenre, "a genre of no source's taxonomy is applied by none, and no uncut chart is shown under its name")
         #expect(plan("").plans.allSatisfy { !$0.genreNotApplied }, "no genre chosen: nothing to disclose")
     }
 
-    @Test func aGenreIsPassedOnlyToASourceThatCanCutToItAndTheRestSaySo() {
-        let withGenre = ExploreCapabilityRegistry(capabilities: registry.capabilities.map { var c = $0; c.supportsGenre = c.providerID == deezer; return c })
-        let p = ExploreResolver.plan(for: ExploreSelection(region: "", genre: "rock"), registry: withGenre)
-        #expect(p.plans.first { $0.providerID == deezer }?.genre == "rock" && p.plans.first { $0.providerID == deezer }?.genreNotApplied == false)
-        let lb = p.plans.first { $0.providerID == brainz }
-        #expect(lb?.genre == nil && lb?.genreNotApplied == true)
+    @Test func aGenreIsPassedOnlyToTheSourceWhoseTaxonomyItBelongsTo() {
+        let p = plan("", genre: "deezer:132")
+        #expect(!p.plans.isEmpty && p.plans.allSatisfy { $0.providerID == DeezerDiscoveryProvider.id && $0.genre == "deezer:132" }, "only Deezer cuts to a Deezer genre; every other source is left out, not shown uncut")
+        #expect(plan("us", genre: "deezer:132").plans.isEmpty, "no source cuts a country's chart to a genre")
     }
 
     @Test func aLimitIsCappedByWhatTheSourceCanGive() {
-        let p = plan("us", limit: 100)
-        #expect(p.plans.first { $0.providerID == apple }?.limit == 50 && p.plans.first { $0.providerID == spotify }?.limit == 100)
+        let p = plan("us", limit: 500)
+        #expect(!p.plans.isEmpty && p.plans.allSatisfy { $0.limit == min(500, registry.capability($0.providerID)?.maxRows ?? 0) }, "each source is asked for no more than it gives")
     }
 
     @Test func manyLanguagesMakeOnePlanEachForTheirListsAndOneVerifyingPlanForTheRest() {

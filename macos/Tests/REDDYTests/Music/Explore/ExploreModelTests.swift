@@ -30,13 +30,14 @@ private extension ExploreListScope {
 struct ExploreModelTests {
     private struct Rig { let model: ExploreModel; let fetcher: ModelFetcher; let defaults: UserDefaults; let cleanup: () -> Void }
 
-    private func rig(region: String = "us") -> Rig {
+    private func rig(region: String = "us", enable extra: [String] = []) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("exploremodel-\(UUID().uuidString)", isDirectory: true)
         let suite = "exploremodel.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         hub.registry.setEnabled(true, id: ITunesChartsDiscoveryProvider.id)
+        for id in extra { hub.registry.setEnabled(true, id: id) }
         let fetcher = ModelFetcher()
         let model = ExploreModel(hub: hub, defaults: defaults, choice: MusicRegionChoice(defaults: defaults), fetcher: fetcher)
         return Rig(model: model, fetcher: fetcher, defaults: defaults) {
@@ -46,15 +47,16 @@ struct ExploreModelTests {
 
     private func settle(_ model: ExploreModel, timeout: TimeInterval = 5) async {
         let end = Date().addingTimeInterval(timeout)
-        while Date() < end, model.chart.isLoading || model.preview.isLoading { try? await Task.sleep(nanoseconds: 30_000_000) }
+        while Date() < end, model.chart.isLoading || model.preview.isLoading { try? await Task.sleep(nanoseconds: 3_000_000) }
     }
 
-    @Test func theChoiceIsRememberedAndTheCountryFollowsTheSharedOne() {
+    @Test func theChartsChoiceIsRemembered() {
         let r = rig(region: "in"); defer { r.cleanup() }
+        r.model.choose(tab: .charts)
         #expect(r.model.selection.region == "in")
-        r.model.choose(languages: ["telugu", "tamil"]); r.model.choose(type: .albums)
+        r.model.choose(chartMode: .language); r.model.choose(languages: ["telugu", "tamil"]); r.model.choose(type: .albums)
         let again = ExploreModel(hub: r.model.hub, defaults: r.defaults, choice: MusicRegionChoice(defaults: r.defaults), fetcher: r.fetcher)
-        #expect(again.selection.languages == ["telugu", "tamil"] && again.selection.type == .albums && again.selection.region == "in")
+        #expect(again.selection.languages == ["telugu", "tamil"] && again.selection.type == .albums && again.chartMode == .language)
     }
 
     @Test func aDamagedStoredChoiceGivesTheDefaults() {
@@ -74,17 +76,17 @@ struct ExploreModelTests {
 
     @Test func aQuickSecondChoiceIsTheOnlyOneShown() async {
         let r = rig(region: "us"); defer { r.cleanup() }
-        r.fetcher.delayFor = { $0.scope == .region("us") ? 0.6 : 0 }
+        r.fetcher.delayFor = { $0.scope == .region("us") ? 0.12 : 0 }
         r.model.choose(tab: .charts)
         r.model.choose(region: "gb")
         await settle(r.model, timeout: 6)
-        try? await Task.sleep(nanoseconds: 900_000_000)
+        try? await Task.sleep(nanoseconds: 180_000_000)   // longer than the earlier choice's answer takes
         #expect(r.model.chart.result?.primary?.scope == .region("gb"), "an answer for the earlier choice never replaces the later one")
     }
 
     @Test func aChoiceWithNoListOffersAlternativesAndAppliesNoneOnItsOwn() async {
-        let r = rig(region: "us"); defer { r.cleanup() }
-        r.model.choose(tab: .charts)
+        let r = rig(region: "us", enable: [DeezerDiscoveryProvider.id]); defer { r.cleanup() }
+        r.model.choose(tab: .charts); r.model.choose(chartMode: .language)
         r.model.choose(languages: ["telugu"]); await settle(r.model)
         let result = r.model.chart.result
         #expect(r.model.selection.languages == ["telugu"], "the choice stays what the person made it")

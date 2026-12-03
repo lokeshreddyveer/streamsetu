@@ -151,7 +151,7 @@ enum TabLabelMetrics {
 
 /// What the one row shows for a destination: the five tabs and the services, or (with a service showing) the collapsed StreamSetu item and the services. Pure, so the identifiers, labels and the selected item are table-tested.
 struct TopBarItem: Identifiable, Equatable {
-    enum Kind: Equatable { case tab(AppTab), podcasts, music, streamSetu, service(ExternalService), servicesMenu }
+    enum Kind: Equatable { case tab(AppTab), music, streamSetu, service(ExternalService), servicesMenu }
     var kind: Kind
     var title: String
     var identifier: String
@@ -168,8 +168,8 @@ struct TopBarItem: Identifiable, Equatable {
     var help: String? = nil
     var id: String { identifier }
     var isTab: Bool { if case .tab = kind { true } else { false } }
-    /// The native item this is (a tab or Podcasts), nil for the StreamSetu chip, a service or the Services button.
-    var nativeTab: NavTab? { switch kind { case .tab(let t): NavTab(t); case .podcasts: .podcasts; case .music: .music; default: nil } }
+    /// The native item this is (a tab or Music), nil for the StreamSetu chip, a service or the Services button.
+    var nativeTab: NavTab? { switch kind { case .tab(let t): NavTab(t); case .music: .music; default: nil } }
     var isService: Bool { if case .service = kind { true } else { false } }
 
     static let glyphWidth: CGFloat = 20
@@ -180,23 +180,21 @@ struct TopBarItem: Identifiable, Equatable {
         return TabLabelMetrics.textWidth(title) + (glyph == nil ? 0 : Self.glyphWidth) + 2 * tabPadding
     }
 
-    static let collapsedLabel = "StreamSetu, shows Home, Live TV, Movies, Series, TV Guide and Podcasts"
-    static let podcastsTitle = "Podcasts"
-    static let podcastsGlyph = "mic.fill"
+    static let collapsedLabel = "StreamSetu, shows Home, Live TV, Movies, Series and TV Guide"
 
     /// One native item in the requested mode. The full name is always the tooltip and the VoiceOver name, whatever is drawn.
     static func nativeItem(_ t: NavTab, mode: TabBarMode, selected: Bool) -> TopBarItem {
-        TopBarItem(kind: t.appTab.map { .tab($0) } ?? (t == .music ? .music : .podcasts), title: t.title, identifier: "tab." + t.title, label: mode == .iconOnly ? t.title : nil, selected: selected,
-                   atlas: t == .podcasts ? "screen.podcasts" : (t == .music ? "screen.destination.music" : nil), glyph: mode == .nameOnly ? nil : t.symbol, compact: mode == .iconOnly, help: t.title)
+        TopBarItem(kind: t.appTab.map { .tab($0) } ?? .music, title: t.title, identifier: "tab." + t.title, label: mode == .iconOnly ? t.title : nil, selected: selected,
+                   atlas: t == .music ? "screen.destination.music" : nil, glyph: mode == .nameOnly ? nil : t.symbol, compact: mode == .iconOnly, help: t.title)
     }
 
     /// The native items for a state, each in its requested mode. With a `budget` (the width the group may use), names drop to icon-only from the right-most
     /// item inward until the group fits; the result never wraps and an item never disappears. Pure.
-    static func nativeItems(destination: TopLevelDestination, tab: AppTab, modes: TopBarTabModes, includesPodcasts: Bool, includesMusic: Bool = false, tabPadding: CGFloat, budget: CGFloat?) -> [TopBarItem] {
-        let tabs = NavTab.allCases.filter { ($0 != .podcasts || includesPodcasts) && ($0 != .music || includesMusic) }
+    static func nativeItems(destination: TopLevelDestination, tab: AppTab, modes: TopBarTabModes, includesMusic: Bool = false, tabPadding: CGFloat, budget: CGFloat?) -> [TopBarItem] {
+        let tabs = NavTab.allCases.filter { $0 != .music || includesMusic }
         var effective = tabs.map { modes.mode($0) }
         func build() -> [TopBarItem] {
-            zip(tabs, effective).map { t, m in nativeItem(t, mode: m, selected: t == .podcasts ? destination == .podcasts : t == .music ? destination == .music : (destination == .streamSetu && t.appTab == tab)) }
+            zip(tabs, effective).map { t, m in nativeItem(t, mode: m, selected: t == .music ? destination == .music : (destination == .streamSetu && t.appTab == tab)) }
         }
         if let budget {
             // Names give way one item at a time, measured against the real width of each name (not a fixed breakpoint), so a longer translation or a wider font moves the point by itself.
@@ -212,9 +210,8 @@ struct TopBarItem: Identifiable, Equatable {
     }
 
     static func tabItems(destination: TopLevelDestination, tab: AppTab, modes: TopBarTabModes = TopBarTabModes()) -> [TopBarItem] {
-        nativeItems(destination: destination, tab: tab, modes: modes, includesPodcasts: false, tabPadding: 0, budget: nil)
+        nativeItems(destination: destination, tab: tab, modes: modes, tabPadding: 0, budget: nil)
     }
-    static func podcastsItem(selected: Bool, mode: TabBarMode = .iconAndName) -> TopBarItem { nativeItem(.podcasts, mode: mode, selected: selected) }
     static func streamSetuChip() -> TopBarItem {
         TopBarItem(kind: .streamSetu, title: "StreamSetu", identifier: "tab.StreamSetu", label: collapsedLabel, selected: false, atlas: "control.nav.streamsetu", glyph: "house.fill")
     }
@@ -244,7 +241,7 @@ enum ServiceChip {
 
 /// The single-row plan of the Services menu variant, from the real window width. Pure.
 ///
-/// State A (StreamSetu's own screens): Home, Live TV, Movies, Series, TV Guide and Podcasts in the mode each is set to (names by default), then the pinned
+/// State A (StreamSetu's own screens): Home, Live TV, Movies, Series, TV Guide and Music in the mode each is set to (names by default), then the pinned
 /// services as favicon-only chips, then Services. Pins overflow into the Services list first (from the end of the pinned order, as many as fit are kept);
 /// names drop to icons (right-most first) only when the tabs plus Services cannot fit even with no pins. State B (a service is open): one StreamSetu chip (no tabs), the open service expanded to favicon and name
 /// in its pinned place, the other pinned services as favicon-only chips, then Services. What does not fit goes to the Services list, from the
@@ -305,10 +302,10 @@ struct TopBarMenuRow: Equatable {
             // do not fit even with no pins do names give way to icons, right-most first (and then the pins stay in the list, so a wider window brings the
             // names back before any pin).
             let nav = state.servicesNav
-            leading = TopBarItem.nativeItems(destination: state.destination, tab: state.tab, modes: nav.tabModes, includesPodcasts: nav.podcastsAvailable, includesMusic: nav.musicAvailable, tabPadding: m.tabPadding, budget: nil)
+            leading = TopBarItem.nativeItems(destination: state.destination, tab: state.tab, modes: nav.tabModes, includesMusic: nav.musicAvailable, tabPadding: m.tabPadding, budget: nil)
             if leading.reduce(0, { $0 + $1.width(tabPadding: m.tabPadding) }) > nativeBudget {
                 dropped = true
-                leading = TopBarItem.nativeItems(destination: state.destination, tab: state.tab, modes: nav.tabModes, includesPodcasts: nav.podcastsAvailable, includesMusic: nav.musicAvailable, tabPadding: m.tabPadding, budget: nativeBudget)
+                leading = TopBarItem.nativeItems(destination: state.destination, tab: state.tab, modes: nav.tabModes, includesMusic: nav.musicAvailable, tabPadding: m.tabPadding, budget: nativeBudget)
             }
         } else {
             leading = [TopBarItem.streamSetuChip()]
@@ -352,7 +349,6 @@ struct ReddyTopBar: View {
     var onToggleAccount: () -> Void
     var onSelectService: (ExternalService) -> Void = { _ in }
     var onSelectStreamSetu: () -> Void = {}
-    var onSelectPodcasts: () -> Void = {}
     var onSelectMusic: () -> Void = {}
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.reddyAccent) private var accent
@@ -557,7 +553,6 @@ struct ReddyTopBar: View {
         switch item.kind {
         case .tab(let t): onSelectTab(t)
         case .streamSetu: onSelectStreamSetu()
-        case .podcasts: onSelectPodcasts()
         case .music: onSelectMusic()
         case .service(let s): onSelectService(s)
         case .servicesMenu: servicesOpen.toggle()

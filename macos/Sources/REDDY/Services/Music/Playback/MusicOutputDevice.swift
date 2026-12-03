@@ -80,7 +80,7 @@ final class MusicOutputDevices {
     @ObservationIgnored private var started = false
     @ObservationIgnored private var watcher: AnyObject?
 
-    init(defaults: UserDefaults = .standard, lister: (@MainActor () -> [MusicOutputDeviceInfo])? = nil) {
+    init(defaults: UserDefaults = .app, lister: (@MainActor () -> [MusicOutputDeviceInfo])? = nil) {
         self.defaults = defaults
         #if os(macOS)
         self.lister = lister ?? { MusicCoreAudioOutputs.list() }

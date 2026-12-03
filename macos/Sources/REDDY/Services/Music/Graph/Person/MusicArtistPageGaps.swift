@@ -132,7 +132,7 @@ final class MusicFavoriteArtists {
     @ObservationIgnored private var adoptedSignature: [String] = []
     @ObservationIgnored private var adoptedAt: Date?
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         favorites = MusicFavoriteArtistSet(ids: defaults.stringArray(forKey: Self.key) ?? [])
     }

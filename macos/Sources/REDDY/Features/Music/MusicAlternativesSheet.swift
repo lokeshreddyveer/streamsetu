@@ -41,7 +41,7 @@ struct MusicAlternativesSheet: View {
             MusicArtwork(track: track, size: 48, corner: 8)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Choose another audio source").font(Typography.title).accessibilityAddTraits(.isHeader)
-                Text(verbatim: "\(track.title) · \(track.displayArtistLine)").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
+                Text(verbatim: "\(track.shownTitle) · \(track.displayArtistLine)").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
             }
             Spacer(minLength: 0)
         }

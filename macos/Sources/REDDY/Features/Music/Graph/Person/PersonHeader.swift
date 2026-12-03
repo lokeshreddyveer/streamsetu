@@ -132,9 +132,9 @@ struct MusicPersonHeaderView: View {
     @ViewBuilder private func actions(_ source: MusicPersonPlaySource) -> some View {
         let name = header.names.display
         Button { Task { await playback.play(source, shuffle: false) } } label: { Label(MusicPersonWording.play, systemImage: "play.fill") }
-            .musicButton(.hero, size: .large).disabled(playback.busy).accessibilityLabel(MusicPersonWording.playLabel(name)).atlas("control.music.personPlay")
+            .musicButton(.hero, size: .large).accessibilityLabel(MusicPersonWording.playLabel(name)).atlas("control.music.personPlay")
         Button { Task { await playback.play(source, shuffle: true) } } label: { Label(MusicPersonWording.shuffle, systemImage: "shuffle") }
-            .musicButton(.secondary, size: .large).disabled(playback.busy).accessibilityLabel(MusicPersonWording.shuffleLabel(name)).atlas("control.music.personShuffle")
+            .musicButton(.secondary, size: .large).accessibilityLabel(MusicPersonWording.shuffleLabel(name)).atlas("control.music.personShuffle")
         if MusicPersonFollowRules.offersFollow(view: model.activeView), let artist = playback.followTarget(name: name, imageRef: model.snapshot?.imageRef) {
             let following = hub.library.isFollowing(artist)
             Button { MusicEntityActions.toggleFollow(artist, hub: hub) } label: { Text(verbatim: following ? MusicPersonWording.following : MusicPersonWording.follow) }

@@ -59,7 +59,21 @@ struct MusicArtworkSubject: Hashable, Sendable {
     }
 
     /// The cache and single-flight key: the id when there is one, else kind, folded name, year and creator.
+    /// Without a graph id it is still never the name alone when something stronger is known: the provider's own item id, or (for a person) the titles of the works they are credited on. Two people who share a
+    /// name, or two releases that share a title, therefore keep their own pictures. The key of earlier versions stays readable as `legacyKey` (a picture the person chose is looked up under both).
     var key: String {
+        if let id { return id.rawValue }
+        if let p = providerID, let item = providerItemID, !p.isEmpty, !item.isEmpty { return ["p", p, kind.slug, item].joined(separator: "|") }
+        var parts = [kind.slug, MusicArtworkMatch.key(name), year.map(String.init) ?? "", MusicArtworkMatch.key(creator ?? "")]
+        if isPersonLike {
+            let credited = works.map { MusicArtworkMatch.key($0) }.filter { !$0.isEmpty }.sorted()
+            if !credited.isEmpty { parts.append("w:" + credited.joined(separator: "+")) }
+        }
+        return parts.joined(separator: "|")
+    }
+
+    /// The key before the provider id and the credited works were part of it: only for finding a picture the person chose earlier.
+    var legacyKey: String {
         if let id { return id.rawValue }
         return [kind.slug, MusicArtworkMatch.key(name), year.map(String.init) ?? "", MusicArtworkMatch.key(creator ?? "")].joined(separator: "|")
     }

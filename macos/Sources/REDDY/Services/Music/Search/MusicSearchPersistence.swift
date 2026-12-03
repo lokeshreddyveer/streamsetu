@@ -14,6 +14,9 @@ enum MusicSearchPersistence {
         var kind: String
         var scope: String
         var savedAt: Date
+        /// Filters and the Shows/Episodes choice come back with the search. Older saves have neither.
+        var filters: MusicSearchFilters? = nil
+        var podcastKind: String? = nil
     }
 
     enum Decision: Equatable {
@@ -31,10 +34,10 @@ enum MusicSearchPersistence {
     }
 
     /// The state worth saving for the words and chips now on the page; nil for blank words (which means "forget").
-    static func state(query: String, kind: String, scope: String, now: Date) -> State? {
+    static func state(query: String, kind: String, scope: String, now: Date, filters: MusicSearchFilters? = nil, podcastKind: String? = nil) -> State? {
         let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
-        return State(query: String(q.prefix(200)), kind: kind, scope: scope, savedAt: now)
+        return State(query: String(q.prefix(200)), kind: kind, scope: scope, savedAt: now, filters: filters, podcastKind: podcastKind)
     }
 
     static func decide(saved: State?, gated: Bool, currentQuery: String, now: Date) -> Decision {
@@ -51,7 +54,7 @@ enum MusicSearchPersistence {
 /// (the key is listed in `MusicDefaultsKeys.activity`).
 struct MusicSearchPersistenceStore {
     static let key = "music.shell.searchState"
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
 
     func load() -> MusicSearchPersistence.State? {
         defaults.data(forKey: Self.key).flatMap { try? JSONDecoder().decode(MusicSearchPersistence.State.self, from: $0) }

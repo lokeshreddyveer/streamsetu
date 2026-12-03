@@ -153,7 +153,7 @@ private func freshDefaults() -> UserDefaults {
 
     @Test func optionalTabsAppearOnlyWhenTheyHaveSomething() {
         let base = MusicLibraryTabs.visible(hasPodcasts: false, localFilesOn: false)
-        #expect(base == [.songs, .albums, .artists, .playlists, .history])
+        #expect(base == [.overview, .artists, .albums, .songs, .playlists, .history])
         #expect(MusicLibraryTabs.visible(hasPodcasts: true, localFilesOn: true).contains(.podcasts))
         #expect(MusicLibraryTabs.visible(hasPodcasts: true, localFilesOn: true).contains(.local))
         #expect(MusicLibraryTabs.resolve(saved: .local, visible: base) == .songs)

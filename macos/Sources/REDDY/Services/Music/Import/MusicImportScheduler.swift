@@ -75,7 +75,7 @@ final class MusicImportScheduler {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private static let outcomesKey = "music.import.autoUpdate.outcomes"
 
-    init(environment: Environment? = nil, defaults: UserDefaults = .standard) {
+    init(environment: Environment? = nil, defaults: UserDefaults = .app) {
         self.env = environment
         self.defaults = defaults
         if let d = defaults.data(forKey: Self.outcomesKey), let o = try? JSONDecoder().decode([String: ImportUpdateOutcome].self, from: d) { outcomes = o }

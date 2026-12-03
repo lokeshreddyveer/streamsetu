@@ -90,7 +90,7 @@ enum MusicSnapshotRenderer {
         _ = NSApp.accessibilitySetOverrideValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
 
         let saved = (ThemeStore.current, ThemeStore.state.userAccent, ThemeStore.state.userContrast, ThemeStore.state.frostedOnly)
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults.app
         let savedStep = defaults.object(forKey: MusicTextStep.defaultsKey)
         ThemeStore.current = env.theme
         ThemeStore.state.userAccent = MusicSnapshotStyle.accent(named: env.accentName)

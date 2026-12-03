@@ -45,9 +45,9 @@ struct SubsonicTranscode: Equatable, Sendable {
         self.init(format: parts.first.flatMap { $0.isEmpty ? nil : $0 }, maxBitRate: parts.count > 1 ? Int(parts[1]) : nil)
     }
 
-    static func load(_ d: UserDefaults = .standard) -> SubsonicTranscode { SubsonicTranscode(stored: d.string(forKey: defaultsKey)) }
+    static func load(_ d: UserDefaults = .app) -> SubsonicTranscode { SubsonicTranscode(stored: d.string(forKey: defaultsKey)) }
 
-    func save(_ d: UserDefaults = .standard) {
+    func save(_ d: UserDefaults = .app) {
         if let s = stored { d.set(s, forKey: Self.defaultsKey) } else { d.removeObject(forKey: Self.defaultsKey) }
     }
 }

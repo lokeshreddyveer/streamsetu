@@ -82,7 +82,7 @@ final class MusicHiddenRecommendations {
     private(set) var set: MusicHiddenSet
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         if let d = defaults.data(forKey: Self.key), let s = try? JSONDecoder().decode(MusicHiddenSet.self, from: d) { set = s } else { set = MusicHiddenSet() }
     }

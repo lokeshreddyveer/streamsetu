@@ -499,7 +499,7 @@ final class MusicPlayer: RemoteCommandHandling {
         self.loudness = MusicLoudnessService(directory: dir)
         self.effectPresets = MusicEffectPresetStore(directory: dir)
         self.automix = MusicAutomixController(directory: dir)
-        if let v = UserDefaults.standard.object(forKey: Self.volumeKey) as? Float { volume = min(1, max(0, v)) }
+        if let v = UserDefaults.app.object(forKey: Self.volumeKey) as? Float { volume = min(1, max(0, v)) }
         mute.observe(volume)
         player.volume = MusicVolumeCurve.amplitude(slider: Double(volume))
         bindPlayer()
@@ -2862,7 +2862,7 @@ final class MusicPlayer: RemoteCommandHandling {
         volumeTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(MusicVolumeCurve.persistDelay * 1_000_000_000))
             guard !Task.isCancelled, let self else { return }
-            UserDefaults.standard.set(self.volume, forKey: Self.volumeKey)
+            UserDefaults.app.set(self.volume, forKey: Self.volumeKey)
         }
     }
 

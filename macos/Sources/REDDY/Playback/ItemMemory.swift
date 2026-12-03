@@ -18,7 +18,7 @@ struct ItemMemory: @unchecked Sendable {
     private static let enabledKey = "rememberPerTitle"
     private static let limit = 400
 
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     var enabled: Bool {
         get { defaults.object(forKey: Self.enabledKey) as? Bool ?? true }
@@ -44,7 +44,7 @@ struct ItemMemory: @unchecked Sendable {
 /// Where the opening of a series ends, learned from the person's own skip (a long jump forward early in an episode) and used for the rest of the series.
 struct IntroSkip: @unchecked Sendable {
     private let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     static let window: TimeInterval = 360        // the opening is looked for in the first six minutes
     static let minimumJump: TimeInterval = 30
@@ -68,7 +68,7 @@ struct IntroSkip: @unchecked Sendable {
 /// from the person's own jump near the end, which is used for the rest of the series.
 struct EpisodeMarks: @unchecked Sendable {
     private let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     static let recapWindow: TimeInterval = 480          // a recap is looked for in the first eight minutes
     static let creditsWindow: TimeInterval = 720        // a jump in the last twelve minutes can teach where the credits start

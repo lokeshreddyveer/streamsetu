@@ -57,7 +57,7 @@ import AppKit
     }
 
     @Test func homeOverPersonas() async throws {
-        UserDefaults.standard.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.standard.removeObject(forKey: "settings.reducemotion"); ThemeStore.current = .obsidian }
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion"); ThemeStore.current = .obsidian }
         let personas: [(String, String, Int)] = [("small-english", "english-small", 400), ("hindi-telugu", "telugu-hindi", 3000), ("korean-drama", "asian-drama", 2000), ("huge", "huge-200k", 25000), ("brand-new", "new-user", 410), ("no-artwork", "bare-library", 2000)]
         let only = ProcessInfo.processInfo.environment["PERSONA_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         for (tag, persona, cap) in personas where only == nil || only!.contains(tag) {

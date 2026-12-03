@@ -22,8 +22,6 @@ struct ShelfModeControl: View {
             segment(.allTime, "All time", spoken: "All time top")
             segment(.weekly, "This week", spoken: "Trending this week")
         }
-        .padding(2)
-        .background(Capsule().fill(Color.primary.opacity(0.08)))
         .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.86), value: mode)
         .fixedSize()
         .accessibilityElement(children: .contain)
@@ -40,8 +38,8 @@ struct ShelfModeControl: View {
             Text(label).font(.system(size: 12, weight: on ? .semibold : .medium)).lineLimit(1).fixedSize()
                 .foregroundStyle(on ? Color.primary : Color.primary.opacity(0.65))
                 .padding(.horizontal, 10).frame(minWidth: 64, minHeight: 26)
-                .background {
-                    if on { Capsule().fill(ColorTokens.accentDefault.opacity(0.30)).overlay(Capsule().strokeBorder(ColorTokens.accentDefault.opacity(0.9), lineWidth: 1)).matchedGeometryEffect(id: "selection", in: slide) }
+                .overlay(alignment: .bottom) {
+                    if on { Rectangle().fill(ColorTokens.accentDefault).frame(height: 2).padding(.horizontal, 10).matchedGeometryEffect(id: "selection", in: slide) }
                 }
                 .contentShape(Rectangle().inset(by: -9))          // hit slop: 44 pt target around the 26 pt segment
         }

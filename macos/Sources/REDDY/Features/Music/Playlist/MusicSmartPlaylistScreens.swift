@@ -19,7 +19,7 @@ struct MusicLibraryPlaylistToolsBar: View {
         let _ = book.revision
         HStack(spacing: MusicSpace.xs) {
             Label(Localized.string("Smart playlists"), systemImage: "wand.and.stars").musicText(.caption).foregroundStyle(ColorTokens.textTertiary).fixedSize()
-            ScrollView(.horizontal, showsIndicators: false) {
+            MusicHorizontalScroll {
                 HStack(spacing: MusicSpace.xxs) {
                     ForEach(book.lists) { l in
                         MusicChip(title: l.name, selected: false) { opened = l.id }

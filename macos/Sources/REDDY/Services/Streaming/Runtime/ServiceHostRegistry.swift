@@ -50,7 +50,7 @@ import WebKit
 
     init(registry: ProviderRegistry = .standard, budget: MemoryBudget = .standard, clock: @escaping () -> Date = { Date() },
          mediaProbe: ServiceMediaProbing? = nil, mediaScheduler: PollScheduling = TaskPollScheduler(),
-         ownership: AudioOwnership = AudioOwnership(), defaults: UserDefaults = .standard,
+         ownership: AudioOwnership = AudioOwnership(), defaults: UserDefaults = .app,
          makeModel: @escaping (ProviderDefinition) -> ServiceWebModel = { ServiceWebModel.forApp($0) }) {
         self.registry = registry; self.budget = budget; self.clock = clock; self.makeModel = makeModel
         self.mediaProbe = mediaProbe; self.mediaScheduler = mediaScheduler; self.ownership = ownership; self.defaults = defaults

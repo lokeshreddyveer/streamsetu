@@ -37,6 +37,12 @@ struct MusicAlbumTracksSection: View {
 
     private var hub: MusicHub { page.hub }
     private var liked: Set<String> { Set(hub.library.liked.map(\.uid)) }
+    /// The songs of this release the library holds: favorites, downloads and files on this Mac. Each is its own relationship; this is only where they meet.
+    private var savedUIDs: Set<String> {
+        let done = Set(hub.downloads.items.filter { $0.state == .done }.map(\.track.uid))
+        let local = Set(page.tracks.filter { $0.providerID == MusicStatsRules.localProviderID }.map(\.uid))
+        return Set(page.tracks.map(\.uid)).intersection(liked.union(done).union(local))
+    }
     private var played: Set<String> { Set(hub.library.history.filter { HomeTaste.counts($0) }.map(\.track.uid)) }
     private var isPlainView: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty && sort == .releaseOrder && filter == .all }
 
@@ -55,7 +61,7 @@ struct MusicAlbumTracksSection: View {
             } else {
                 toolbar
                 if selecting { selectionBar }
-                let shown = MusicAlbumTrackView.view(items, query: query, sort: sort, filter: filter, liked: filter == .favourites ? liked : [], played: filter == .unplayed ? played : [])
+                let shown = MusicAlbumTrackView.view(items, query: query, sort: sort, filter: filter, liked: filter == .favourites ? liked : [], played: filter == .unplayed ? played : [], saved: filter == .saved ? savedUIDs : [])
                 let byID = rowsByID
                 let viewRows = shown.compactMap { byID[$0.id] }
                 let visibleTracks = isPlainView ? nil : viewRows.compactMap { page.track(for: $0) }
@@ -124,6 +130,11 @@ struct MusicAlbumTracksSection: View {
             } label: { Label(Localized.string("Sort and filter"), systemImage: "arrow.up.arrow.down") }
             .menuStyle(.button).musicButton(.secondary, size: .compact).fixedSize()
             .accessibilityLabel(Localized.string("Sort and filter")).atlas("control.music.albumTrackSortMenu")
+            if !savedUIDs.isEmpty {
+                Button { hub.play(page.tracks.filter { savedUIDs.contains($0.uid) }, at: 0, sourceName: Localized.string("Your Library")) } label: { Label(Localized.string("Play Saved Tracks"), systemImage: "play.circle") }
+                    .musicButton(.secondary, size: .compact).fixedSize()
+                    .help(Localized.string("%1$@ of %2$@ songs are in your library", savedUIDs.count.formatted(), page.tracks.count.formatted())).atlas("control.music.albumPlaySaved")
+            }
             modesMenu
             Button { selecting.toggle(); if !selecting { selected = [] } } label: {
                 Label(selecting ? Localized.string("Done") : Localized.string("Select"), systemImage: selecting ? "checkmark.circle.fill" : "checkmark.circle")
@@ -142,7 +153,7 @@ struct MusicAlbumTracksSection: View {
     /// The chosen songs in album order.
     /// The songs on screen under the current search and filter: what "Select all" selects.
     private var visibleUIDs: Set<String> {
-        let shown = MusicAlbumTrackView.view(items, query: query, sort: sort, filter: filter, liked: filter == .favourites ? liked : [], played: filter == .unplayed ? played : [])
+        let shown = MusicAlbumTrackView.view(items, query: query, sort: sort, filter: filter, liked: filter == .favourites ? liked : [], played: filter == .unplayed ? played : [], saved: filter == .saved ? savedUIDs : [])
         let byID = rowsByID
         var rows = shown.compactMap { byID[$0.id] }
         // In the plain view the songs of a collapsed disc are not drawn, so "Select all" must not act on them (a sorted or filtered view shows every row).
@@ -195,6 +206,7 @@ struct MusicAlbumTracksSection: View {
         case .all: Localized.string("All songs")
         case .favourites: Localized.string("Favourites only")
         case .unplayed: Localized.string("Unplayed only")
+        case .saved: Localized.string("In Your Library")
         }
     }
 

@@ -85,7 +85,7 @@ final class MusicPluginUpdates {
     @ObservationIgnored private var decision: CheckedContinuation<Bool, Never>?
 
     /// `transport` is used for the default update source only: it reads `<homepage>/update.json` of a plugin that has an https homepage.
-    init(plugins: MusicPluginManager, defaults: UserDefaults = .standard, transport: MusicHTTPTransport = URLSessionTransport()) {
+    init(plugins: MusicPluginManager, defaults: UserDefaults = .app, transport: MusicHTTPTransport = URLSessionTransport()) {
         self.plugins = plugins; self.defaults = defaults; self.transport = transport
         weeklyCheck = defaults.bool(forKey: Self.weeklyKey)
         lastCheck = defaults.object(forKey: Self.lastCheckKey) as? Date

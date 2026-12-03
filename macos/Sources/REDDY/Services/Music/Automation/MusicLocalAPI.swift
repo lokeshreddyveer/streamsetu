@@ -19,8 +19,8 @@ final class MusicLocalAPI {
     @ObservationIgnored private var store: any ScrobbleSecretStore = ScrobbleKeychainStore()
     @ObservationIgnored private weak var hub: MusicHub?
 
-    var port: Int { let p = UserDefaults.standard.integer(forKey: Self.portKey); return (1024...65535).contains(p) ? p : Self.defaultPort }
-    var isEnabled: Bool { UserDefaults.standard.bool(forKey: Self.enabledKey) }
+    var port: Int { let p = UserDefaults.app.integer(forKey: Self.portKey); return (1024...65535).contains(p) ? p : Self.defaultPort }
+    var isEnabled: Bool { UserDefaults.app.bool(forKey: Self.enabledKey) }
 
     /// The token, made on first use and kept in the Keychain. Shown only when the person asks to see it.
     var token: String {
@@ -34,7 +34,7 @@ final class MusicLocalAPI {
     func resetToken() { store.remove(Self.tokenAccount); if running { stop(); if let hub { start(hub: hub) } } }
 
     func setEnabled(_ on: Bool, hub: MusicHub) {
-        UserDefaults.standard.set(on, forKey: Self.enabledKey)
+        UserDefaults.app.set(on, forKey: Self.enabledKey)
         if on { start(hub: hub) } else { stop() }
     }
 

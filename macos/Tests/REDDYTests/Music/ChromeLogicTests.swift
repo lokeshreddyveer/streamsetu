@@ -175,7 +175,8 @@ import Foundation
 
     @Test func cardMenusByKind() {
         let album = MusicMenuLogic.cardItems(.init(kind: .album))
-        #expect(album.first == .playAndShuffle && album.contains(.saveToLibrary) && !album.contains(.pin))
+        #expect(album.first == .playAndShuffle && album.contains(.saveToLibrary) && album.contains(.pin), "albums, artists and playlists can all be pinned to Your Library")
+        #expect(MusicMenuLogic.cardItems(.init(kind: .artist)).contains(.pin) && MusicMenuLogic.cardItems(.init(kind: .artist, isPinned: true)).contains(.unpin))
         #expect(MusicMenuLogic.cardItems(.init(kind: .playlist)).contains(.pin))
         #expect(MusicMenuLogic.cardItems(.init(kind: .playlist, isPinned: true)).contains(.unpin))
         let artist = MusicMenuLogic.cardItems(.init(kind: .artist))
@@ -264,5 +265,30 @@ import Foundation
 
     @Test func everyHapticIsShorterThanSixtyFiveMilliseconds() {
         for h in MusicHaptic.allCases { #expect(h.totalMs < 65, "\(h)") }
+    }
+}
+
+struct SongMenuRemoveEntryTests {
+    @Test func aPlaylistPageDoesNotOfferRemoveFromThisPlaylistTwice() {
+        var c = MusicTrackMenuContext()
+        c.hostRemoveLabel = Localized.string("Remove from This Playlist")
+        c.removableFromPlayingPlaylist = true
+        let items = MusicMenuLogic.trackItems(c)
+        let removes = items.filter { if case .hostRemove = $0 { true } else { $0 == .removeFromThisPlaylist } }
+        #expect(removes.count == 1, "one entry for one action: \(removes)")
+    }
+
+    @Test func aDifferentHostRemoveKeepsBothEntries() {
+        var c = MusicTrackMenuContext()
+        c.hostRemoveLabel = Localized.string("Remove from Queue")
+        c.removableFromPlayingPlaylist = true
+        let items = MusicMenuLogic.trackItems(c)
+        #expect(items.contains(.removeFromThisPlaylist))
+    }
+
+    @Test func thePlayingPlaylistEntryStillShowsWhereThereIsNoHostRemove() {
+        var c = MusicTrackMenuContext()
+        c.removableFromPlayingPlaylist = true
+        #expect(MusicMenuLogic.trackItems(c).contains(.removeFromThisPlaylist))
     }
 }

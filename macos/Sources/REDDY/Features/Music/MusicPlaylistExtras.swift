@@ -15,7 +15,7 @@ final class MusicPlaylistExtras {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let directory: URL
 
-    init(defaults: UserDefaults = .standard, directory: URL = MusicHub.supportDirectory.appendingPathComponent("PlaylistCovers", isDirectory: true)) {
+    init(defaults: UserDefaults = .app, directory: URL = MusicHub.supportDirectory.appendingPathComponent("PlaylistCovers", isDirectory: true)) {
         self.defaults = defaults; self.directory = directory
     }
 

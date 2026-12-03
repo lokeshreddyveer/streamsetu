@@ -33,7 +33,7 @@ extension MusicLibraryTab {
 enum MusicLibraryCountLine {
     static func total(_ tab: MusicLibraryTab, count n: Int) -> String {
         switch tab {
-        case .songs, .local: Localized.plural(n, one: "%@ song", other: "%@ songs")
+        case .songs, .local, .overview: Localized.plural(n, one: "%@ song", other: "%@ songs")
         case .albums: Localized.plural(n, one: "%@ album", other: "%@ albums")
         case .artists: Localized.plural(n, one: "%@ artist", other: "%@ artists")
         case .playlists: Localized.plural(n, one: "%@ playlist", other: "%@ playlists")
@@ -86,12 +86,15 @@ struct MusicLibraryPage: View {
     @State private var folderSel: UUID?
     @State private var localFolders = false
     @State private var playCounts: [String: Int] = [:]
+    /// Bumped when the graph's verified identities for the library's artists and albums were read, so the lists are worked out again with them.
+    @State private var identityRevision = 0
+    @State private var libStats = (artists: [String: MusicLibraryStat](), albums: [String: MusicLibraryStat]())
     @Environment(\.musicLayoutClass) private var layoutClass
 
     init(hub: MusicHub, initialTab: MusicLibraryTab? = nil) {
         self.hub = hub
         let p = MusicLibraryPrefs()
-        let t = initialTab ?? p.tab ?? .songs
+        let t = initialTab ?? p.tab ?? .overview
         _tab = State(initialValue: t)
         _sort = State(initialValue: p.sort(t))
         _reversed = State(initialValue: p.reversed(t))
@@ -127,13 +130,17 @@ struct MusicLibraryPage: View {
         var facet: MusicFacetSelection
         var folder: UUID?
         var folders: Int
+        var downloads: Int
+        var pins: Int
+        var identity: Int
     }
 
     private var trigger: Trigger {
         Trigger(tab: activeTab, sort: sort, reversed: reversed, filter: filter, liked: hub.library.likedRevision,
                 playlists: hub.library.playlistsRevision, albums: hub.library.albumsRevision, artists: hub.library.followedRevision,
                 history: activeTab == .history || sort == .recentlyPlayed || sort == .mostPlayed ? hub.library.historyRevision : 0, local: localTracks?.count ?? -1,
-                facet: facetSel, folder: folderSel, folders: activeTab == .playlists ? hub.library.playlistFolders.revision : 0)
+                facet: facetSel, folder: folderSel, folders: activeTab == .playlists ? hub.library.playlistFolders.revision : 0,
+                downloads: [.songs, .albums, .artists].contains(activeTab) ? hub.downloads.items.filter { $0.state == .done }.count : 0, pins: hub.library.pinsRevision, identity: identityRevision)
     }
 
     var body: some View {
@@ -161,7 +168,8 @@ struct MusicLibraryPage: View {
         .onChange(of: hub.libraryResetToken) { _, _ in standalone = false }
         .onChange(of: standaloneTab, initial: true) { _, t in hub.standaloneLibraryTab = t }          // the sidebar lights that shortcut
         .task(id: trigger) { refresh() }
-        .task(id: [.local, .albums, .artists].contains(activeTab)) { await loadLocal() }
+        .task(id: [hub.library.likedRevision, hub.library.followedRevision, hub.library.albumsRevision, localTracks?.count ?? -1]) { await warmIdentity() }
+        .task(id: [.local, .albums, .artists, .songs, .overview].contains(activeTab)) { await loadLocal() }
         .onChange(of: filter) { _, f in prefs.setFilter(f, for: activeTab) }
         .onChange(of: facetSel) { _, f in MusicFacetSession.set(f, for: activeTab.rawValue) }
         .fileExporter(isPresented: $exporting, document: backupDoc, contentType: .json, defaultFilename: "Music backup") { r in
@@ -204,7 +212,7 @@ struct MusicLibraryPage: View {
                 Button { showCombine = true } label: { Label(Localized.string("Combine"), systemImage: "line.3.horizontal.decrease.circle") }
                     .musicButton(.secondary, size: .compact).accessibilityLabel(Localized.string("Find songs by combining people, language and decade")).atlas("control.music.libraryCombine")
                     .sheet(isPresented: $showCombine) { MusicCombineSheet(hub: hub) { showCombine = false } }
-                MusicLibraryViewControls(tab: activeTab, mode: mode, sort: sort, reversed: reversed, onMode: setMode, onSort: setSort)
+                if activeTab != .overview { MusicLibraryViewControls(tab: activeTab, mode: mode, sort: sort, reversed: reversed, onMode: setMode, onSort: setSort) }
                 MusicLibraryMoreMenu(onImportMusic: { showImport = true }, onNewPlaylist: { newName = ""; creating = true },
                                      onExport: { backupDoc = MusicBackupDocument(data: hub.library.exportJSON()); exporting = true },
                                      onImportBackup: { importing = true }, onNeverPlay: { hub.open(.blacklist) })
@@ -238,6 +246,7 @@ struct MusicLibraryPage: View {
     private var activeModel: ModelFacts {
         func facts<T>(_ m: MusicLibraryListModel<T>) -> ModelFacts { ModelFacts(shown: m.shown.count, total: m.total, ready: m.hasResult, working: m.isWorking, providers: m.providers) }
         switch activeTab {
+        case .overview: return facts(models.songs)   // the overview's count is the saved songs, not a fixed zero
         case .songs: return facts(models.songs)
         case .albums: return facts(models.albums)
         case .artists: return facts(models.artists)
@@ -253,6 +262,7 @@ struct MusicLibraryPage: View {
     /// How many items the tab's source holds, before any filter. Zero means the empty state with its ways to fill it.
     private var sourceCount: Int {
         switch activeTab {
+        case .overview: hub.library.liked.count + hub.library.playlists.count + hub.library.savedAlbums.count + hub.library.followedArtists.count + (localTracks?.count ?? 0) + hub.downloads.items.count
         case .songs: hub.library.liked.count
         case .albums: derivedAlbums.albums.count
         case .artists: derivedArtists.artists.count
@@ -269,8 +279,11 @@ struct MusicLibraryPage: View {
         let facts = activeModel
         if sourceCount == 0 && !(activeTab == .local && localTracks == nil) {
             MusicLibraryEmptyView(tab: activeTab, perform: perform).padding(.top, MusicSpace.md)
+        } else if activeTab == .overview {
+            tabContent
         } else {
             toolbar(facts)
+            scopeRow
             if activeTab == .playlists {
                 MusicLibraryPlaylistFolderBar(hub: hub, selected: $folderSel)
                 MusicLibraryPlaylistToolsBar(hub: hub)
@@ -285,6 +298,15 @@ struct MusicLibraryPage: View {
                                 actionTitle: Localized.string("Clear filters")) { filter = MusicLibraryFilterState(); facetSel = MusicFacetSelection(); folderSel = nil }
                     .frame(minHeight: MusicSpace.huge * 5)
             } else { tabContent }
+        }
+    }
+
+    /// The views of Songs, Albums and Artists (All, Favorites, Downloaded, Imported / Following, From Your Library ...). Presentation only: no request is made.
+    @ViewBuilder private var scopeRow: some View {
+        let options = MusicLibraryScopes.options(activeTab)
+        if !options.isEmpty {
+            ExploreSegmented(items: options.map(\.raw), selection: filter.scope, title: { raw in options.first { $0.raw == raw }?.title ?? "" },
+                             select: { filter.scope = $0 }, atlasID: "control.music.libraryScope")
         }
     }
 
@@ -334,25 +356,31 @@ struct MusicLibraryPage: View {
 
     @ViewBuilder private var tabContent: some View {
         switch activeTab {
-        case .songs: songList(models.songs.shown, owner: "library:songs", removable: true, removeLabel: Localized.string("Remove from Liked Songs"))
+        case .overview:
+            MusicLibraryOverview(hub: hub, albums: derivedAlbums.albums, artists: derivedArtists.artists, imported: localTracks ?? [], showAll: openFromOverview)
+        case .songs:
+            if mode == .table { MusicSongsTable(hub: hub, tracks: models.songs.shown, canRemove: true, onRemove: { removeLiked($0) }) }
+            else { songList(models.songs.shown, owner: "library:songs", removable: true, removeLabel: Localized.string("Remove from Liked Songs")) }
         case .podcasts: songList(models.podcasts.shown, owner: "library:podcasts", removable: true, removeLabel: Localized.string("Remove from Liked Songs"))
         case .local:
             if localFolders { MusicLibraryLocalFolderView(hub: hub, tracks: localTracks ?? []) }
             else { songList(models.local.shown, owner: "library:local", removable: false, removeLabel: "") }
         case .albums:
             MusicLibraryCollection(items: models.albums.shown, idPath: \.uid, mode: mode, owner: "library:albums", artworkClass: .tile, thumbs: { $0.thumbnails },
+                                   section: sort == .title ? { MusicAlphabet.letter($0.title) } : nil,
                                    card: { MusicCard(album: $0, hub: hub) },
                                    row: { a, compact in
                                        MusicLibraryEntityRow(title: a.title, subtitle: MusicHeroText.cardCredit(a.artists),
-                                                             trailing: a.releaseDate.map { String($0.prefix(4)) } ?? "", thumbs: a.thumbnails, compact: compact,
+                                                             trailing: albumTrailing(a), thumbs: a.thumbnails, compact: compact,
                                                              entity: .album(a), hub: hub) { hub.open(.album(a)) }
                                    })
         case .artists:
             MusicFavoriteArtistsShelf(hub: hub)
             MusicLibraryCollection(items: models.artists.shown, idPath: \.uid, mode: mode, owner: "library:artists", artworkClass: .artistPortrait, thumbs: { $0.thumbnails },
+                                   section: sort == .title ? { MusicAlphabet.letter($0.name) } : nil,
                                    card: { MusicCard(artist: $0, hub: hub) },
                                    row: { a, compact in
-                                       MusicLibraryEntityRow(title: a.name, subtitle: Localized.string("Artist"), thumbs: a.thumbnails, round: true, compact: compact,
+                                       MusicLibraryEntityRow(title: a.name, subtitle: artistSubtitle(a), thumbs: a.thumbnails, round: true, compact: compact,
                                                              entity: .artist(a), hub: hub) { hub.open(.artist(a)) }
                                    })
         case .playlists:
@@ -369,8 +397,24 @@ struct MusicLibraryPage: View {
                                                              compact: compact, entity: playlistEntity(p), members: p.tracks.prefix(MusicPlaylistCoverPlan.scanLimit).map(\.thumbnails), hub: hub) { hub.open(.localPlaylist(p.id)) }
                                    })
         case .history:
-            MusicLibraryHistoryList(records: models.history.shown, mode: mode, groupByDay: sort == .recentlyPlayed && !reversed, hub: hub)
+            MusicRecentlyPlayedView(hub: hub, query: filter.trimmedQuery, order: sort == .mostPlayed ? .mostPlayed : (reversed ? .oldest : .newest), mode: mode)
         }
+    }
+
+    /// "2019 · 8 of 12 saved" for an album the person holds only part of; the year alone otherwise.
+    private func albumTrailing(_ a: MusicAlbum) -> String {
+        let year = a.releaseDate.map { String($0.prefix(4)) } ?? ""
+        guard let s = libStats.albums[MusicLibraryIdentity.shared.canonical(a.uid)], MusicLibraryStats.isPartial(saved: s.songs, total: a.totalTracks), let n = a.totalTracks else { return year }
+        return [year, Localized.string("%1$@ of %2$@ saved", s.songs.formatted(), n.formatted())].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// What the library holds by an artist: saved songs and saved albums.
+    private func artistSubtitle(_ a: MusicArtist) -> String {
+        guard let s = libStats.artists[MusicLibraryIdentity.shared.canonical(a.uid)] else { return Localized.string("Artist") }
+        var parts: [String] = []
+        if s.songs > 0 { parts.append(Localized.plural(s.songs, one: "%@ saved song", other: "%@ saved songs")) }
+        if s.albums > 0 { parts.append(Localized.plural(s.albums, one: "%@ saved album", other: "%@ saved albums")) }
+        return parts.isEmpty ? Localized.string("Artist") : parts.joined(separator: " · ")
     }
 
     private func playlistEntity(_ p: LocalPlaylist) -> MusicEntity {
@@ -406,7 +450,6 @@ struct MusicLibraryPage: View {
             facetSel = MusicFacetSelection(); filter = MusicLibraryFilterState()
             setSort(s, false)
         case .collection(let k): hub.open(collection: k)
-        case .recentlyAdded: hub.nav.select(.recentlyAdded); hub.recentlyAddedLeadsWithLibrary = hub.nav.section == .recentlyAdded        // the Recently Added section of Music: only what the person chose
         }
     }
 
@@ -423,6 +466,12 @@ struct MusicLibraryPage: View {
         source = .local
         standalone = r.standalone
         switchTab(r.tab)
+    }
+
+    /// "Show all" on an overview shelf: the tab that holds the full list, on the view (scope) the shelf shows.
+    private func openFromOverview(_ t: MusicLibraryTab, _ scope: String?) {
+        switchTab(t)
+        var f = prefs.filter(t); f.scope = scope; filter = f
     }
 
     private func switchTab(_ t: MusicLibraryTab) {
@@ -452,8 +501,19 @@ struct MusicLibraryPage: View {
         }
     }
 
+    /// Reads (never creates) the graph's verified identities for the artists and albums the library holds, so the same one saved through two providers counts once.
+    private func warmIdentity() async {
+        guard [.overview, .artists, .albums].contains(activeTab) else { return }
+        let songs = hub.library.liked + (localTracks ?? [])
+        let artists = MusicLibraryIdentity.artistUIDs(of: songs) + hub.library.followedArtists.map(\.uid)
+        let albums = MusicLibraryIdentity.albumUIDs(of: songs) + hub.library.savedAlbums.map(\.uid)
+        let a = await MusicLibraryIdentity.shared.warm(artists, kinds: [.person, .group])
+        let b = await MusicLibraryIdentity.shared.warm(albums, kinds: [.album, .release])
+        if (a || b) && !Task.isCancelled { identityRevision += 1 }
+    }
+
     private func loadLocal() async {
-        guard [.local, .albums, .artists].contains(activeTab), localTracks == nil else { return }
+        guard [.local, .albums, .artists, .songs, .overview].contains(activeTab), localTracks == nil else { return }
         let p = (hub.registry.provider(id: MusicStatsRules.localProviderID) as? LocalFilesProvider) ?? LocalFilesProvider()
         let all = await p.allTracks()
         if !Task.isCancelled { localTracks = all }
@@ -488,6 +548,13 @@ struct MusicLibraryPage: View {
         history.filter { HomeTaste.counts($0) && !($0.track.isPodcast ?? false) }.map(\.track)
     }
 
+    private func downloadedTracks() -> [MusicTrack] { hub.downloads.items.filter { $0.state == .done }.map(\.track) }
+
+    private func membership() -> MusicLibraryStats.Membership {
+        MusicLibraryStats.Membership(favorites: Set(hub.library.liked.map(\.uid)), downloaded: Set(downloadedTracks().map(\.uid)),
+                                     imported: Set((localTracks ?? []).map(\.uid)))
+    }
+
     private func refresh() {
         let t = activeTab
         let req = MusicLibraryRequest(sort: sort, reversed: reversed, filter: filter)
@@ -500,9 +567,18 @@ struct MusicLibraryPage: View {
         else if !playCounts.isEmpty { playCounts = [:] }
         if ![.songs, .local, .albums, .artists].contains(t), !facets.isEmpty { facets = MusicFacetSet() }
         switch t {
+        case .overview:
+            // The overview needs the same derived albums and artists the tabs use, so pinned and favorite shelves agree with them.
+            let songs = MusicLibraryStats.librarySongs(liked: liked, downloaded: downloadedTracks(), local: localTracks ?? [])
+            let da = MusicLibraryDerived.albums(saved: hub.library.savedAlbums, songs: songs), dr = MusicLibraryDerived.artists(followed: hub.library.followedArtists, songs: songs)
+            if da != derivedAlbums { derivedAlbums = da }
+            if dr != derivedArtists { derivedArtists = dr }
         case .songs:
-            let sig = "r\(hub.library.likedRevision)"
-            let f = faceted(liked, tab: t, sig: sig, build: { MusicLibraryFacets.build(tracks: $0) }, filter: { MusicLibraryFacets.filter($0, $1) })
+            let member = membership()
+            let scope = MusicSongScope(rawValue: filter.scope ?? "") ?? .all
+            let base = MusicLibraryStats.librarySongs(liked: liked, downloaded: downloadedTracks(), local: localTracks ?? []).filter { scope.includes($0, member: member) }
+            let sig = "r\(hub.library.likedRevision)|d\(member.downloaded.count)|i\(localTracks?.count ?? -1)|s\(scope.rawValue)"
+            let f = faceted(base, tab: t, sig: sig, build: { MusicLibraryFacets.build(tracks: $0) }, filter: { MusicLibraryFacets.filter($0, $1) })
             models.songs.apply(items: f.items, signature: sig + f.tag + plays, request: req, history: hub.library.history)
         case .podcasts:
             let eps = liked.filter { $0.isPodcast == true }
@@ -514,21 +590,30 @@ struct MusicLibraryPage: View {
                 models.local.apply(items: f.items, signature: sig + f.tag + plays, request: req, history: hub.library.history)
             }
         case .albums:
-            let songs = liked.filter { $0.isPodcast != true } + (localTracks ?? [])
-            let d = MusicLibraryDerived.albums(saved: hub.library.savedAlbums, songs: songs, played: Self.countedPlays(hub.library.history))
+            let member = membership()
+            let songs = MusicLibraryStats.librarySongs(liked: liked, downloaded: downloadedTracks(), local: localTracks ?? [])
+            let d = MusicLibraryDerived.albums(saved: hub.library.savedAlbums, songs: songs)
             if d != derivedAlbums { derivedAlbums = d }
-            let a = d.albums
-            let sig = "r\(hub.library.albumsRevision)|l\(hub.library.likedRevision)|h\(hub.library.historyRevision)|f\(localTracks?.count ?? -1)"
+            let st = MusicLibraryStats.albums(songs: songs, member: member, plays: hub.library.history)
+            if st != libStats.albums { libStats.albums = st }
+            let scope = MusicAlbumScope(rawValue: filter.scope ?? "") ?? .all
+            let a = scope == .all ? d.albums : d.albums.filter { scope.includes(stat: st[MusicLibraryIdentity.shared.canonical($0.uid)], total: $0.totalTracks) }
+            let sig = "r\(hub.library.albumsRevision)|l\(hub.library.likedRevision)|h\(hub.library.historyRevision)|f\(localTracks?.count ?? -1)|d\(member.downloaded.count)|s\(scope.rawValue)|i\(identityRevision)"
             let f = faceted(a, tab: t, sig: sig, build: { MusicLibraryFacets.build(albums: $0) }, filter: { MusicLibraryFacets.filter($0, $1) })
-            models.albums.apply(items: f.items, signature: sig + f.tag, request: req)
+            models.albums.apply(items: f.items, signature: sig + f.tag, request: req, stats: st)
         case .artists:
-            let songs = liked.filter { $0.isPodcast != true } + (localTracks ?? [])
-            let d = MusicLibraryDerived.artists(followed: hub.library.followedArtists, songs: songs, played: Self.countedPlays(hub.library.history))
+            let member = membership()
+            let songs = MusicLibraryStats.librarySongs(liked: liked, downloaded: downloadedTracks(), local: localTracks ?? [])
+            let d = MusicLibraryDerived.artists(followed: hub.library.followedArtists, songs: songs)
             if d != derivedArtists { derivedArtists = d }
-            let a = d.artists
-            let sig = "r\(hub.library.followedRevision)|l\(hub.library.likedRevision)|h\(hub.library.historyRevision)|f\(localTracks?.count ?? -1)"
+            let st = MusicLibraryStats.artists(songs: songs, member: member, plays: hub.library.history, savedAlbums: hub.library.savedAlbums)
+            if st != libStats.artists { libStats.artists = st }
+            let scope = MusicArtistScope(rawValue: filter.scope ?? "") ?? .all
+            let followed = Set(hub.library.followedArtists.map { MusicLibraryIdentity.shared.canonical($0.uid) })
+            let a = scope == .all ? d.artists : d.artists.filter { scope.includes(followed: followed.contains(MusicLibraryIdentity.shared.canonical($0.uid)), stat: st[MusicLibraryIdentity.shared.canonical($0.uid)]) }
+            let sig = "r\(hub.library.followedRevision)|l\(hub.library.likedRevision)|h\(hub.library.historyRevision)|f\(localTracks?.count ?? -1)|d\(member.downloaded.count)|s\(scope.rawValue)|a\(hub.library.albumsRevision)|i\(identityRevision)"
             let f = faceted(a, tab: t, sig: sig, build: { MusicLibraryFacets.build(artists: $0) }, filter: { MusicLibraryFacets.filter($0, $1) })
-            models.artists.apply(items: f.items, signature: sig + f.tag, request: req)
+            models.artists.apply(items: f.items, signature: sig + f.tag, request: req, stats: st)
         case .playlists:
             let all = hub.library.playlists
             let book = hub.library.playlistFolders

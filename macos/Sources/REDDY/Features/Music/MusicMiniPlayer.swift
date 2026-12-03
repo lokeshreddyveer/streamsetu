@@ -234,7 +234,7 @@ struct MusicMiniPlayerView: View {
                     HStack(spacing: MusicSpace.xs) {
                         MusicBarArtwork(thumbs: e.track.thumbnails, size: 36, artworkClass: .trackThumb, corner: MusicCorner.control - 1, track: e.track)
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(verbatim: e.track.title).font(Typography.captionMedium).lineLimit(1)
+                            Text(verbatim: e.track.shownTitle).font(Typography.captionMedium).lineLimit(1)
                             Text(verbatim: e.track.displayArtistLine).font(MusicTypeRole.micro.font).foregroundStyle(MusicInk.onArtworkSecondary).lineLimit(1)
                         }
                         Spacer(minLength: 0)

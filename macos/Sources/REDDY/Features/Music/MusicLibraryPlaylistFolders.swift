@@ -18,7 +18,7 @@ struct MusicLibraryPlaylistFolderBar: View {
         let _ = book.revision
         HStack(spacing: MusicSpace.xs) {
             Label(Localized.string("Folders"), systemImage: "folder").musicText(.caption).foregroundStyle(ColorTokens.textTertiary).fixedSize()
-            ScrollView(.horizontal, showsIndicators: false) {
+            MusicHorizontalScroll {
                 HStack(spacing: MusicSpace.xxs) {
                     if !book.folders.isEmpty {
                         MusicChip(title: Localized.string("All playlists"), selected: current == nil) { choose(nil) }

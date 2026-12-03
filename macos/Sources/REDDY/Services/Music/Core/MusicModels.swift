@@ -90,6 +90,8 @@ struct MusicLibraryToggle: Codable, Hashable, Sendable {
 struct MusicArtist: Codable, Hashable, Sendable, Identifiable {
     var id: String; var providerID: String; var name: String; var thumbnails: [MusicThumbnail] = []
     var genres: [String] = []; var followers: Int? = nil; var bio: String? = nil; var externalURL: String? = nil
+    /// How many times listeners played the artist, when the list is a count of plays (a statistic, not a follower count).
+    var listens: Int? = nil
     var uid: String { providerID + ":" + id }
 }
 
@@ -98,6 +100,8 @@ struct MusicAlbum: Codable, Hashable, Sendable, Identifiable {
     var releaseDate: String? = nil; var totalTracks: Int? = nil; var albumType: String? = nil; var label: String? = nil; var externalURL: String? = nil
     /// What the provider said about who made the album and what it is (see `MusicCreditBundle`). Optional so saved libraries still load.
     var creditBundle: MusicCreditBundle? = nil
+    /// How many times listeners played the release, when the list is a count of plays.
+    var listens: Int? = nil
     var uid: String { providerID + ":" + id }
 }
 
@@ -135,7 +139,7 @@ struct MusicBrowseGenre: Codable, Hashable, Sendable, Identifiable {
     var stableName: String? = nil
 }
 
-enum MusicBrowseItem: Hashable, Sendable { case playlist(MusicPlaylist), album(MusicAlbum), track(MusicTrack), artist(MusicArtist) }
+enum MusicBrowseItem: Codable, Hashable, Sendable { case playlist(MusicPlaylist), album(MusicAlbum), track(MusicTrack), artist(MusicArtist) }
 
 struct MusicBrowseSection: Hashable, Sendable, Identifiable {
     var id: String; var title: String; var items: [MusicBrowseItem]

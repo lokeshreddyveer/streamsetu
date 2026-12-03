@@ -203,7 +203,7 @@ enum OpeningPreference: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var label: String { self == .automatic ? "Automatic" : "Off" }
     static let key = "settings.opening"
-    static func stored(_ defaults: UserDefaults = .standard) -> OpeningPreference {
+    static func stored(_ defaults: UserDefaults = .app) -> OpeningPreference {
         defaults.string(forKey: key).flatMap(OpeningPreference.init(rawValue:)) ?? .automatic
     }
 }
@@ -246,7 +246,7 @@ struct LaunchPlan: Equatable {
 /// The small facts the launch plan remembers, kept with the app's other small settings in UserDefaults.
 struct LaunchMemory {
     let defaults: UserDefaults
-    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
     var introDone: Bool { defaults.bool(forKey: "intro_done") }
     var seenVersion: String? { defaults.string(forKey: "whatsnew_seen_version") }

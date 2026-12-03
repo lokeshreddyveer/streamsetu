@@ -10,7 +10,7 @@ final class WatchQueue {
     private let defaults: UserDefaults
     private static let key = "watchQueue"
 
-    init(catalog: CatalogRepository, defaults: UserDefaults = .standard) {
+    init(catalog: CatalogRepository, defaults: UserDefaults = .app) {
         self.catalog = catalog; self.defaults = defaults
         reload()
     }

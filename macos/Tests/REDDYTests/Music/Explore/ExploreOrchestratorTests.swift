@@ -47,11 +47,14 @@ struct ExploreOrchestratorTests {
         ExploreResolver.plan(for: ExploreSelection(region: region, languages: languages, window: window, type: type), registry: registry)
     }
     private func make(_ fetcher: FakeFetcher, clock: Clock = Clock(), cache: ExploreChartCache = ExploreChartCache(), deadline: TimeInterval = 5) -> ExploreOrchestrator {
-        ExploreOrchestrator(fetcher: fetcher, cache: cache, capabilities: registry, now: { clock.now }, deadline: deadline)
+        ExploreOrchestrator(fetcher: fetcher, cache: cache, capabilities: registry, now: { clock.now }, deadline: deadline, observations: ExploreObservations(file: nil, now: { clock.now }), retryPause: 0)
     }
 
     @Test func theFirstSourceThatAnsweredLeadsAndTheOthersAreSeparateLists() async {
         let f = FakeFetcher(); f.answer = { $0.providerID == self.apple ? self.tracks("a", 5) : self.tracks("s", 3) }
+        // The chart's name is written in the app's language, which is one setting for the whole test process: another test that changes it while this one runs gave the chart a Telugu name and the expected name an English one.
+        // The language is pinned to English for this test's two readings of the name and put back after.
+        let saved = Localized.language.value; Localized.language.value = .en; defer { Localized.language.value = saved }
         let r = await make(f).load(plan("us"))
         #expect(r.primary?.providerID == apple && r.primary?.count == 5 && r.additional.map(\.providerID) == [spotify])
         #expect(r.primary?.rows.map(\.rank) == [1, 2, 3, 4, 5])
@@ -97,13 +100,13 @@ struct ExploreOrchestratorTests {
         let f = FakeFetcher()
         let clock = Clock(), o = make(f, clock: clock)
         _ = await o.load(plan("us"))
-        #expect(f.calls(apple) == 1)
+        #expect(f.calls(apple) == 2, "a failing source is asked, and once more at once")
         clock.advance(30)
         _ = await o.load(plan("us"))
-        #expect(f.calls(apple) == 1, "half a minute after a failure: not asked")
+        #expect(f.calls(apple) == 2, "half a minute after a failure: not asked")
         clock.advance(ExploreCachePolicy.firstFailureWait)
         _ = await o.load(plan("us"))
-        #expect(f.calls(apple) == 2, "after the wait: asked again")
+        #expect(f.calls(apple) == 4, "after the wait: asked again (and once more)")
     }
 
     @Test func aStoredCopyIsShownWithItsDateWhenTheSourceIsDown() async {
@@ -196,7 +199,10 @@ struct ExploreOrchestratorTests {
         let us = ExploreOrchestrator.key(for: base)
         #expect(us != ExploreOrchestrator.key(for: plan("gb").plans[0]), "the country")
         #expect(us != ExploreOrchestrator.key(for: plan("us", type: .albums).plans[0]), "the chart type")
-        #expect(ExploreOrchestrator.key(for: plan("us", ["telugu"]).plans.first { $0.providerID == apple }!) == us, "the language check is applied after: Apple's US chart is fetched once for both")
+        var checked = plan("us", ["telugu"]).plans.first { $0.providerID == apple }!
+        #expect(checked.limit > base.limit, "a language is checked over the deepest list the source gives, not only its first 50")
+        checked.limit = base.limit
+        #expect(ExploreOrchestrator.key(for: checked) == us, "the language check is applied after: nothing but the depth differs from the plain chart")
         let worldwide = plan("", window: .week).plans.first { $0.window != nil }!, other = plan("", window: .month).plans.first { $0.providerID == worldwide.providerID }!
         #expect(ExploreOrchestrator.key(for: worldwide) != ExploreOrchestrator.key(for: other), "the window")
     }
@@ -214,7 +220,9 @@ struct ExploreOrchestratorTests {
     @Test func theStoreIsBounded() async {
         let cache = ExploreChartCache()
         let t = Date(timeIntervalSince1970: 1_800_000_000)
-        for i in 0..<(ExploreChartCache.limit + 20) { await cache.store("k\(i)", kind: .dailyRegionalChart, tracks: [], now: t.addingTimeInterval(Double(i))) }
+        // an empty answer is never stored (Phase 2.1), so each stored chart holds one entry
+        let one: [MusicBrowseItem] = [.track(MusicTrack(id: "x", providerID: "p", title: "t", durationMs: 1, artists: [], album: nil, thumbnails: []))]
+        for i in 0..<(ExploreChartCache.limit + 20) { await cache.store("k\(i)", kind: .dailyRegionalChart, tracks: one, now: t.addingTimeInterval(Double(i))) }
         #expect(await cache.count == ExploreChartCache.limit)
         let oldest = await cache.stored("k0"), newest = await cache.stored("k\(ExploreChartCache.limit + 19)")
         #expect(oldest == nil && newest != nil, "the oldest go first")

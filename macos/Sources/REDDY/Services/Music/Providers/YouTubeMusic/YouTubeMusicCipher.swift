@@ -17,10 +17,10 @@ import WebKit
 enum YouTubeMusicSettings {
     static let useCipherRegistryKey = "music.ytmusic.useCipherRegistry"
     /// Default ON: when the key was never written the registry path is used.
-    static func useCipherRegistry(_ defaults: UserDefaults = .standard) -> Bool {
+    static func useCipherRegistry(_ defaults: UserDefaults = .app) -> Bool {
         defaults.object(forKey: useCipherRegistryKey) == nil ? true : defaults.bool(forKey: useCipherRegistryKey)
     }
-    static func setUseCipherRegistry(_ on: Bool, defaults: UserDefaults = .standard) { defaults.set(on, forKey: useCipherRegistryKey) }
+    static func setUseCipherRegistry(_ on: Bool, defaults: UserDefaults = .app) { defaults.set(on, forKey: useCipherRegistryKey) }
 }
 
 struct YTMCipherEntry: Sendable, Equatable { var sig: String; var nClass: String; var sts: Int? }

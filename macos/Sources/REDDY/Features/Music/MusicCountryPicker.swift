@@ -76,7 +76,7 @@ struct MusicCountryPicker: View {
         .musicFocusGuard(isPresented: $open)
         .onChange(of: open) { _, now in
             MusicDebugLog.log("explore", "country list open -> \(now)")
-            if now { query = ""; highlight = 0; recents = UserDefaults.standard.stringArray(forKey: Self.recentsKey) ?? [] }
+            if now { query = ""; highlight = 0; recents = UserDefaults.app.stringArray(forKey: Self.recentsKey) ?? [] }
         }
     }
 
@@ -86,7 +86,7 @@ struct MusicCountryPicker: View {
     }
 
     private func pick(_ code: String) {
-        if !code.isEmpty { UserDefaults.standard.set(([code] + recents.filter { $0 != code }).prefix(5).map { $0 }, forKey: Self.recentsKey) }
+        if !code.isEmpty { UserDefaults.app.set(([code] + recents.filter { $0 != code }).prefix(5).map { $0 }, forKey: Self.recentsKey) }
         MusicDebugLog.log("explore", "country chosen \(code.isEmpty ? "worldwide" : code)")
         choose(code); open = false; query = ""
         searching = false

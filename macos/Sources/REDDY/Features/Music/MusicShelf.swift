@@ -83,27 +83,68 @@ enum MusicShelfFit {
 @MainActor final class MusicShelfScroller {
     private(set) weak var scrollView: NSScrollView?
     var onMetrics: ((CGFloat, CGFloat, CGFloat) -> Void)?
+    /// The scroller component's own listener (the arrows), kept apart from the shelf's `onMetrics` so neither replaces the other.
+    var onPaging: ((CGFloat, CGFloat, CGFloat) -> Void)?
     private var observer: NSObjectProtocol?
+    private var mouseMonitor: Any?
+    private var dragOrigin: (x: CGFloat, offset: CGFloat)?
+    private var dragging = false
 
     func attach(_ view: NSView) {
-        guard let sv = view.enclosingScrollView, sv !== scrollView else { return }
+        guard let sv = view.enclosingScrollView else { return }
+        // already attached: only keep the scroll bar off (SwiftUI can put it back)
+        if sv === scrollView { if sv.hasHorizontalScroller { sv.hasHorizontalScroller = false }; return }
         if let observer { NotificationCenter.default.removeObserver(observer) }
         scrollView = sv
+        // no scroll bar and no room reserved for one, whatever the system's "show scroll bars" setting says; the swipe, the wheel and the arrows still scroll
+        sv.hasHorizontalScroller = false; sv.hasVerticalScroller = false; sv.scrollerStyle = .overlay; sv.autohidesScrollers = true
         sv.contentView.postsBoundsChangedNotifications = true
         observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: sv.contentView, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.report() }
         }
+        installDrag(on: sv)
         report()
     }
 
     func detach() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = nil; dragOrigin = nil; dragging = false
+    }
+
+    /// Mouse drag scrolls the row. A press that moves less than a few points is still a click on the card under it; a drag that ends over the same card does not click it.
+    private func installDrag(on sv: NSScrollView) {
+        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self, weak sv] event in
+            guard let self, let sv, event.window === sv.window else { return event }
+            switch event.type {
+            case .leftMouseDown:
+                let p = sv.convert(event.locationInWindow, from: nil)
+                if sv.bounds.contains(p), sv.documentView.map({ $0.frame.width > sv.contentView.bounds.width + 1 }) == true { self.dragOrigin = (event.locationInWindow.x, sv.contentView.bounds.origin.x) } else { self.dragOrigin = nil }
+                self.dragging = false
+            case .leftMouseDragged:
+                guard let o = self.dragOrigin else { return event }
+                let dx = o.x - event.locationInWindow.x
+                if !self.dragging, abs(dx) > 6 { self.dragging = true }
+                if self.dragging { self.scroll(to: min(max(0, o.offset + dx), max(0, (sv.documentView?.frame.width ?? 0) - sv.contentView.bounds.width)), seconds: 0) }
+            case .leftMouseUp:
+                let was = self.dragging
+                self.dragging = false; self.dragOrigin = nil
+                if was { return nil }
+            default: break
+            }
+            return event
+        }
     }
 
     func report() {
         guard let sv = scrollView else { return }
-        onMetrics?(sv.contentView.bounds.origin.x, sv.contentView.bounds.width, sv.documentView?.frame.width ?? 0)
+        // SwiftUI can put the scroll bar back when the row updates: kept off on every report
+        if sv.hasHorizontalScroller { sv.hasHorizontalScroller = false }
+        if sv.horizontalScroller?.isHidden == false { sv.horizontalScroller?.isHidden = true }
+        let m = (sv.contentView.bounds.origin.x, sv.contentView.bounds.width, sv.documentView?.frame.width ?? 0)
+        onMetrics?(m.0, m.1, m.2); onPaging?(m.0, m.1, m.2)
     }
 
     var metrics: (offset: CGFloat, viewport: CGFloat, content: CGFloat) {
@@ -127,12 +168,14 @@ enum MusicShelfFit {
     }
 }
 
-private struct MusicShelfScrollBridge: NSViewRepresentable {
+struct MusicShelfScrollBridge: NSViewRepresentable {
     let scroller: MusicShelfScroller
     final class Anchor: NSView {
         var onMove: ((NSView) -> Void)?
         override func viewDidMoveToSuperview() { super.viewDidMoveToSuperview(); onMove?(self) }
         override func viewDidMoveToWindow() { super.viewDidMoveToWindow(); onMove?(self) }
+        // a row created below the fold is put into its scroll view after it is created: asking again when it is laid out finds it
+        override func layout() { super.layout(); onMove?(self) }
     }
     func makeNSView(context: Context) -> Anchor {
         let v = Anchor()
@@ -161,8 +204,6 @@ struct MusicShelf<Content: View, All: View>: View {
     var prefetchClass: MusicArtworkClass = .tile
     @State private var showingAll = false
     @State private var hovering = false
-    @State private var canBack = false
-    @State private var canForward = false
     @State private var firstIndex = 0
     @State private var rowFits = true
     @State private var scroller = MusicShelfScroller()
@@ -225,15 +266,10 @@ struct MusicShelf<Content: View, All: View>: View {
     }
 
     private var row: some View {
-        ScrollView(.horizontal) {
+        MusicHorizontalScroll(step: step, scroller: scroller) {
             LazyHStack(alignment: .top, spacing: MusicCardGeometry.shelfSpacing) { content }
                 .padding(.vertical, MusicSpace.xxs)
-                .background(MusicShelfScrollBridge(scroller: scroller))
         }
-        .scrollIndicators(.hidden)
-        .overlay(alignment: .leading) { pagingButton(forward: false) }
-        .overlay(alignment: .trailing) { pagingButton(forward: true) }
-        .onHover { hovering = $0 }
         .onKeyPress(.leftArrow) { page(-1, items: 1) }
         .onKeyPress(.rightArrow) { page(1, items: 1) }
         .onAppear { wire() }
@@ -242,42 +278,13 @@ struct MusicShelf<Content: View, All: View>: View {
         .onChange(of: prefetchAddresses) { _, _ in prefetchUpcoming() }
     }
 
-    @ViewBuilder private func pagingButton(forward: Bool) -> some View {
-        let available = MusicShelfFit.showsArrows(fits: rowFits, canPage: forward ? canForward : canBack)
-        Button { _ = page(forward ? 1 : -1, items: MusicShelfPaging.itemsPerPage(viewport: scroller.metrics.viewport, step: step)) } label: {
-            Image(systemName: forward ? "chevron.right" : "chevron.left").font(MusicTokens.iconMedium).foregroundStyle(ColorTokens.textPrimary)
-                .frame(width: MusicTokens.hitTarget + MusicSpace.xs, height: MusicTokens.hitTarget + MusicSpace.xs)
-                .background(ColorTokens.elevated, in: Circle())
-                .overlay(Circle().strokeBorder(ColorTokens.lineStrong, lineWidth: 0.75))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, MusicSpace.xxs)
-        .opacity(hovering && available ? 1 : 0)
-        .allowsHitTesting(hovering && available)
-        .musicAnimation(.hover, reduce: reduceMotion, value: hovering && available)
-        .accessibilityLabel(forward ? "Show next in \(title)" : "Show previous in \(title)")
-        .musicTooltip(forward ? "Next" : "Previous")
-        .atlas(forward ? "control.music.shelfPageForward" : "control.music.shelfPageBack")
-        .atlasCovers("control.music.shelfPageForward")
-    }
-
     private func page(_ direction: Int, items: Int) -> KeyPress.Result {
-        let m = scroller.metrics
-        let can = direction > 0 ? MusicShelfPaging.canPageForward(offset: m.offset, content: m.content, viewport: m.viewport) : MusicShelfPaging.canPageBack(offset: m.offset)
-        guard can else { return .ignored }
-        let x = MusicShelfPaging.target(offset: m.offset, direction: direction, items: items, step: step, content: m.content, viewport: m.viewport)
-        scroller.scroll(to: x, seconds: MusicMotion.seconds(.listChange, reduce: reduceMotion))
-        return .handled
+        scroller.page(direction, step: step, items: items, reduceMotion: reduceMotion) ? .handled : .ignored
     }
 
     private func wire() {
         scroller.onMetrics = { offset, viewport, content in
-            let back = MusicShelfPaging.canPageBack(offset: offset)
-            let forward = MusicShelfPaging.canPageForward(offset: offset, content: content, viewport: viewport)
             let first = MusicShelfPaging.firstVisibleIndex(offset: offset, step: step)
-            if back != canBack { canBack = back }
-            if forward != canForward { canForward = forward }
             if first != firstIndex { firstIndex = first }
             let fit = MusicShelfFit.fits(content: content, viewport: viewport)
             if fit != rowFits { rowFits = fit }

@@ -132,7 +132,7 @@ struct MusicLibraryDenseRow: View {
         .onAppear { options.onAppear?() }
         .onDisappear { options.onDisappear?() }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: [track.title, track.displayArtistLine].filter { !$0.isEmpty }.joined(separator: ", ")))
+        .accessibilityLabel(Text(verbatim: [track.shownTitle, track.displayArtistLine].filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityAddTraits(options.isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { activate() }
         .atlasCovers("control.music.libraryRow")

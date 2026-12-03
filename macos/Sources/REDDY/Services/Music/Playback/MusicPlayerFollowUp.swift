@@ -193,7 +193,7 @@ final class MusicZoom {
 
     private(set) var scale: CGFloat
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         let saved = defaults.object(forKey: Self.key) as? Double
         scale = saved.map { Self.nearest(CGFloat($0)) } ?? 1
         self.defaults = defaults

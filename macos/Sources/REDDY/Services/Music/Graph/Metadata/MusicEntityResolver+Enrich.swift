@@ -129,7 +129,7 @@ extension MusicEntityResolver {
             guard case .batch(let b) = f else { if case .skipped = f { return nil }; if case .failed = f { return nil }; continue }
             let artists = [artist] + album.artists
             cands = b.drafts.map { ($0, MusicResolutionScoring.album(title: title, artists: artists.filter { !$0.isEmpty }, year: nil, trackTitles: [], candidate: $0.entity, candidateTracks: nil)) }
-                .filter { MusicResolutionScoring.sim(title, $0.0.entity.name) >= 0.85 && $0.1.score >= 0.6 }.sorted { $0.1.score > $1.1.score }
+                .filter { MusicResolutionScoring.sim(title, $0.0.entity.name) >= 0.85 && $0.1.score >= 0.6 && $0.1.decision != .reject }.sorted { $0.1.score > $1.1.score }
         }
         guard let top = cands.first, case .external(_, let gx) = top.0.ref, !Task.isCancelled else {
             try? await store.setCacheState(entity: release, facet: "albumLinks", source: .musicbrainz, outcome: .empty, ttl: 7 * 86_400, etag: nil, matcherVersion: MusicResolutionScoring.matcherVersion)

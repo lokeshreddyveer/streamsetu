@@ -7,7 +7,7 @@ struct MusicExtraSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: $chrome.setupOpen, onDismiss: { UserDefaults.standard.set(true, forKey: MusicSetupGate.doneKey) }) { MusicSetupSheet(hub: hub) { chrome.setupOpen = false } }   // closing it any way counts as seen: it is offered once
+            .sheet(isPresented: $chrome.setupOpen, onDismiss: { UserDefaults.app.set(true, forKey: MusicSetupGate.doneKey) }) { MusicSetupSheet(hub: hub) { chrome.setupOpen = false } }   // closing it any way counts as seen: it is offered once
             .sheet(item: $chrome.ragaRequest) { r in MusicRagaSheet(hub: hub, initialRaga: r.raga) { chrome.ragaRequest = nil } }
             .sheet(isPresented: $chrome.marksOpen) { MusicTrackMarksSheet(hub: hub) { chrome.marksOpen = false } }
             .sheet(isPresented: $chrome.healthOpen) { MusicLibraryHealthSheet(hub: hub) { chrome.healthOpen = false } }

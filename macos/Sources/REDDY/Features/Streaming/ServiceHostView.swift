@@ -23,9 +23,9 @@ private final class WebContainer: NSView {
     static let shared = ServiceWebParking()
     static let defaultsKey = "services.parking.enabled"
     /// The single decision point for parking. Default false.
-    static func isEnabled(_ defaults: UserDefaults = .standard) -> Bool { defaults.bool(forKey: defaultsKey) }
+    static func isEnabled(_ defaults: UserDefaults = .app) -> Bool { defaults.bool(forKey: defaultsKey) }
     private(set) weak var view: NSView?
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .app
     func register(_ v: NSView?) { view = v }
     /// Moves a web view into the parking view when parking is on and a window exists; otherwise it is simply detached (the model keeps it).
     func park(_ web: NSView) {

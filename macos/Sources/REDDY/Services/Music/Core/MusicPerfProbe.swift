@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 #if canImport(CoreFoundation)
 import CoreFoundation
 #endif
@@ -67,53 +68,104 @@ enum MusicPerfStats {
     }
 }
 
+/// Everything the run-loop callback touches. The callback runs on the main thread inside a Core Foundation observer, and it must not make Swift's actor-executor check on the way in:
+/// a closure that inherits main-actor isolation does that check in its first instructions, and in a run-loop callout that check crashed the app (EXC_BAD_ACCESS inside the runtime's
+/// executor identity test). So the callback is `@Sendable` and works only on this lock-protected value; the probe reads the finished samples back outside the callback.
+/// `Sendable` is real, not asserted: the one mutable `State` lives behind the lock and every access goes through it.
+final class MusicPerfMeter: Sendable {
+    struct Mark: Sendable { var kind: MusicPerfBudget.Kind; var label: String; var start: CFAbsoluteTime }
+    struct State: Sendable {
+        var passStart: CFAbsoluteTime = 0
+        var pending: [Mark] = []
+        var done: [MusicPerfSample] = []
+        var passes = 0
+    }
+    private let state = OSAllocatedUnfairLock(initialState: State())
+
+    var passCount: Int { state.withLock { $0.passes } }
+
+    /// One run-loop notification. `afterWaiting` starts a pass; anything else ends it (the main thread is about to be idle).
+    func tick(afterWaiting: Bool, now: CFAbsoluteTime) {
+        state.withLock { s in
+            s.passes += 1
+            if afterWaiting { s.passStart = now; return }
+            if s.passStart > 0 {
+                let ms = (now - s.passStart) * 1000
+                if ms > MusicPerfBudget.slowMomentMs { Self.add(&s, .slowMoment, s.pending.first?.label ?? "", ms) }
+            }
+            guard !s.pending.isEmpty else { return }
+            let marks = s.pending
+            s.pending.removeAll()
+            for m in marks { Self.add(&s, m.kind, m.label, (now - m.start) * 1000) }
+        }
+    }
+
+    func mark(_ kind: MusicPerfBudget.Kind, _ label: String, now: CFAbsoluteTime) {
+        guard kind != .slowMoment else { return }
+        state.withLock { s in if s.pending.count < 8 { s.pending.append(Mark(kind: kind, label: label, start: now)) } }
+    }
+
+    /// The samples finished since the last call, oldest first.
+    func takeCompleted() -> [MusicPerfSample] { state.withLock { s in let d = s.done; s.done.removeAll(); return d } }
+
+    func reset() { state.withLock { s in s.pending.removeAll(); s.done.removeAll(); s.passStart = 0 } }
+
+    private static func add(_ s: inout State, _ kind: MusicPerfBudget.Kind, _ label: String, _ ms: Double) {
+        s.done.append(MusicPerfSample(kind: kind, label: label, ms: ms, at: Date()))
+        if s.done.count > MusicPerfProbe.capacity { s.done.removeFirst(s.done.count - MusicPerfProbe.capacity) }   // never grows without a reader
+    }
+}
+
 @MainActor @Observable
 final class MusicPerfProbe {
     static let shared = MusicPerfProbe()
-    static let capacity = 400
+    nonisolated static let capacity = 400
 
     private(set) var samples: [MusicPerfSample] = []
+    @ObservationIgnored private let meter = MusicPerfMeter()
     @ObservationIgnored private var observer: CFRunLoopObserver?
-    @ObservationIgnored private var passStart: CFAbsoluteTime = 0
-    @ObservationIgnored private var pending: [(kind: MusicPerfBudget.Kind, label: String, start: CFAbsoluteTime)] = []
+    /// How many times an observer was really registered (a repeated `start()` must not add one).
+    @ObservationIgnored private(set) var registrations = 0
+
+    var isRunning: Bool { observer != nil }
+    /// Run-loop notifications seen since the probe started (a test waits on this instead of a delay).
+    var passCount: Int { meter.passCount }
 
     /// Starts watching the main run loop. Safe to call again.
     func start() {
         guard observer == nil else { return }
         let activities: CFRunLoopActivity = [.afterWaiting, .beforeWaiting]
-        let obs = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, 0) { [weak self] _, activity in
-            MainActor.assumeIsolated { self?.tick(activity) }
+        let meter = meter
+        // `@Sendable` keeps the callback nonisolated: no executor check at its entry (see MusicPerfMeter). It touches only the meter.
+        let obs = CFRunLoopObserverCreateWithHandler(nil, activities.rawValue, true, 0) { @Sendable _, activity in
+            meter.tick(afterWaiting: activity.contains(.afterWaiting), now: CFAbsoluteTimeGetCurrent())
         }
         observer = obs
+        registrations += 1
         CFRunLoopAddObserver(CFRunLoopGetMain(), obs, .commonModes)
     }
 
-    private func tick(_ activity: CFRunLoopActivity) {
-        let now = CFAbsoluteTimeGetCurrent()
-        if activity.contains(.afterWaiting) { passStart = now; return }
-        // Before waiting: the pass is over and the main thread is about to be idle.
-        if passStart > 0 {
-            let ms = (now - passStart) * 1000
-            if ms > MusicPerfBudget.slowMomentMs { add(.slowMoment, pending.first?.label ?? "", ms) }
-        }
-        guard !pending.isEmpty else { return }
-        let done = pending
-        pending.removeAll()
-        for p in done { add(p.kind, p.label, (now - p.start) * 1000) }
+    /// Stops watching: the observer is removed and invalidated, and what was in flight is dropped. Safe to call again, and to call before `start()`.
+    func stop() {
+        guard let obs = observer else { return }
+        observer = nil
+        CFRunLoopRemoveObserver(CFRunLoopGetMain(), obs, .commonModes)
+        CFRunLoopObserverInvalidate(obs)
+        meter.reset()
     }
 
     /// An action starts now (a page is asked for, play is pressed). It is finished the next time the main thread is idle.
-    func mark(_ kind: MusicPerfBudget.Kind, _ label: String) {
-        guard kind != .slowMoment, pending.count < 8 else { return }
-        pending.append((kind, label, CFAbsoluteTimeGetCurrent()))
-    }
+    func mark(_ kind: MusicPerfBudget.Kind, _ label: String) { meter.mark(kind, label, now: CFAbsoluteTimeGetCurrent()) }
 
-    private func add(_ kind: MusicPerfBudget.Kind, _ label: String, _ ms: Double) {
-        samples.append(MusicPerfSample(kind: kind, label: label, ms: ms, at: Date()))
+    /// Brings the samples the callback finished into `samples`. Called when the numbers are read, never from the callback.
+    func refresh() {
+        let fresh = meter.takeCompleted()
+        guard !fresh.isEmpty else { return }
+        samples.append(contentsOf: fresh)
         if samples.count > Self.capacity { samples.removeFirst(samples.count - Self.capacity) }
-        if MusicPerfBudget.exceeds(kind, ms: ms) { MusicDebugLog.log("perf", "\(kind.rawValue) \(label) took \(Int(ms)) ms (limit \(Int(MusicPerfBudget.limit(kind))))") }
+        for f in fresh where MusicPerfBudget.exceeds(f.kind, ms: f.ms) { MusicDebugLog.log("perf", "\(f.kind.rawValue) \(f.label) took \(Int(f.ms)) ms (limit \(Int(MusicPerfBudget.limit(f.kind))))") }
     }
 
-    func clear() { samples.removeAll(); pending.removeAll() }
-    func report() -> String { MusicPerfStats.report(samples) }
+    func clear() { _ = meter.takeCompleted(); meter.reset(); samples.removeAll() }
+    func report() -> String { refresh(); return MusicPerfStats.report(samples) }
 }

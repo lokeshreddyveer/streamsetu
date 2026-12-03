@@ -139,6 +139,7 @@ enum MusicPersonWording {
     static var sparseTitle: String { Localized.string("Nothing more to show yet") }
     static var sparseMessage: String { Localized.string("Songs, films and collaborators appear here as music data for this person becomes available.") }
     static var nothingToPlay: String { Localized.string("Nothing to play here yet.") }
+    static var starting: String { Localized.string("Finding something to play…") }
     static var play: String { Localized.string("Play") }
     static var shuffle: String { Localized.string("Shuffle") }
     static var startRadio: String { Localized.string("Start radio") }

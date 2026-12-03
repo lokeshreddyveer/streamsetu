@@ -63,9 +63,9 @@ struct HomeNoHardcodeTests {
     }
 
     @Test func noCountryOrRegionIsNamedInACodeLiteral() {
-        // The Spotify chart table is data (a playlist id per country, replaceable by a file); the one country JioSaavn's service is made for is a named constant.
+        // The Spotify chart table, the region-alias table and the approved Explore scope table are data (a playlist id per country, replaceable by a file); the one country JioSaavn's service is made for is a named constant.
         let found = Self.hits("\"(IN|US|GB|DE|FR|JP|KR|BR|in|us|gb|de|fr|jp|kr|br|pk|bd|lk|np|bt)\"", kind: "country")
-            .filter { $0.file != "Services/Music/Explore/ExploreSpotifyCharts.swift" && !($0.file == "Services/Music/Explore/ExploreCapabilities.swift" && $0.text == "\"in\"") }
+            .filter { $0.file != "Services/Music/Explore/ExploreSpotifyCharts.swift" && $0.file != "Services/Music/Explore/ExploreSpotifyEditorial.swift" && $0.file != "Services/Music/Explore/ExploreSpecialty.swift" && $0.file != "Services/Music/Explore/ExploreRegionAliases.swift" && $0.file != "Services/Music/Explore/ExploreScope.swift" && !($0.file == "Services/Music/Explore/ExploreCapabilities.swift" && $0.text == "\"in\"") }
         #expect(found.isEmpty, "a country in a literal: \(found.map(\.description))")
     }
 

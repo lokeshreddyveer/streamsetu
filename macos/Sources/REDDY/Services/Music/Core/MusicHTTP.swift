@@ -54,6 +54,13 @@ struct MusicHTTP: Sendable {
     }
 
     func send(url: URL, method: String, query: [String: String], headers: [String: String], body: Data?) async throws -> Data {
+        #if DEBUG
+        UIActivity.note(url)
+        #endif
+        return try await UIActivity.forReadiness(url) { try await sendRequest(url: url, method: method, query: query, headers: headers, body: body) }
+    }
+
+    private func sendRequest(url: URL, method: String, query: [String: String], headers: [String: String], body: Data?) async throws -> Data {
         var comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
         if !query.isEmpty {
             let existing = comps?.queryItems ?? []
@@ -70,6 +77,8 @@ struct MusicHTTP: Sendable {
         var result: (Data, HTTPURLResponse)
         while true {
             do {
+                // Deezer allows about 50 requests per 5 seconds from one address: every request to it, from any part of the app, takes its turn here.
+                if final.host == "api.deezer.com" { await DeezerRequestGate.shared.wait() }
                 result = try await transport.data(for: r)
                 if MusicRetryPolicy.shouldRetry(method: method, status: result.1.statusCode, urlErrorCode: nil, attempt: attempt + 1) {
                     attempt += 1
@@ -125,4 +134,22 @@ extension Dictionary where Key == String, Value == Any {
     func int(_ k: String) -> Int? { (self[k] as? Int) ?? (self[k] as? String).flatMap(Int.init) ?? (self[k] as? Double).map(Int.init) }
     func dict(_ k: String) -> [String: Any]? { self[k] as? [String: Any] }
     func array(_ k: String) -> [[String: Any]] { (self[k] as? [[String: Any]]) ?? [] }
+}
+
+
+/// The one place Deezer's request limit is kept. Requests start at least `spacing` apart (8 a second, 40 in 5 seconds), and after Deezer says "quota exceeded" every request waits out a shared pause.
+actor DeezerRequestGate {
+    static let shared = DeezerRequestGate()
+    static let spacing: TimeInterval = 0.125
+    private var until = Date.distantPast
+    private var nextStart = Date.distantPast
+
+    func wait() async {
+        let now = Date()
+        let start = max(now, until, nextStart)
+        nextStart = start.addingTimeInterval(Self.spacing)
+        let d = start.timeIntervalSince(now)
+        if d > 0 { try? await Task.sleep(nanoseconds: UInt64(d * 1_000_000_000)) }
+    }
+    func trip(_ seconds: TimeInterval = 2) { until = max(until, Date().addingTimeInterval(seconds)); nextStart = max(nextStart, until) }
 }

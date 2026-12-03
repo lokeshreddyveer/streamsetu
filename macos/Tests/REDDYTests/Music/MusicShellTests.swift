@@ -69,7 +69,7 @@ import Foundation
 
     @Test func everySectionIsInExactlyOneGroupAndReachable() {
         let primary = MusicSection.primarySections, more = MusicSection.moreSections
-        #expect(primary == [.home, .explore, .recentlyAdded, .search, .library, .radio])
+        #expect(primary == [.home, .explore, .podcasts, .search, .library, .radio])
         #expect(Set(primary).isDisjoint(with: more))
         #expect(Set(primary + more) == Set(MusicSection.allCases))
         // The routes that existed before (Downloads, Devices, Listen Together, Settings) are still sections.
@@ -395,5 +395,40 @@ import Foundation
         #expect(!MusicRowMarkerState.animatesGlyph(isCurrent: true, isPlaying: true, reduceMotion: true))
         #expect(!MusicRowMarkerState.showsFocusRing(focused: true, keyboard: false))
         #expect(MusicRowMarkerState.showsFocusRing(focused: true, keyboard: true))
+    }
+}
+
+
+/// Podcasts moved into Music and Latest Releases (Recently Added) was removed: the sidebar, the saved places that named them, and the Library link.
+struct MusicPodcastsMoveTests {
+    @Test func podcastsStandsWhereRecentlyAddedWasAndTheOldNameIsGone() {
+        #expect(MusicSection.allCases.map(\.rawValue) == ["home", "explore", "podcasts", "search", "library", "radio", "downloads", "devices", "room", "settings"])
+        #expect(MusicSection.podcasts.title == "Podcasts" && MusicSection.podcasts.group == .primary)
+        #expect(MusicSection.primarySections == [.home, .explore, .podcasts, .search, .library, .radio])
+        #expect(MusicSection.moreSections == [.downloads, .devices, .room, .settings])
+    }
+
+    @Test func aSavedPlaceThatNamedTheRetiredPageOpensExploreAndNeverBreaks() {
+        for raw in ["recentlyAdded", "latestReleases", "recently-added", "recently_added", "latest_releases", "newReleases"] {
+            #expect(MusicSection.restoring(raw) == .explore, "\(raw)")
+        }
+        #expect(MusicSection.restoring("podcasts") == .podcasts && MusicSection.restoring("home") == .home)
+        #expect(MusicSection.restoring("no-such-place") == nil)
+        #expect(MusicSection.from(linkName: "recently-added") == .explore && MusicSection.from(linkName: "podcasts") == .podcasts)
+    }
+
+    @Test func aSavedSessionWithTheRetiredPageRestoresOnExplore() throws {
+        let snapshot = MusicSessionSnapshot(entries: [.init(section: "recentlyAdded", stack: [], memory: MusicPageMemory()), .init(section: "library", stack: [], memory: MusicPageMemory())], index: 0)
+        let nav = try #require(MusicNavHistory(snapshot: snapshot))
+        #expect(nav.entries.map(\.section) == [.explore, .library] && nav.index == 0)
+    }
+
+    @Test func theLibraryRecentlyAddedLinkOpensTheSongsTabNewestFirstAndNothingIsLost() {
+        #expect(MusicLibraryQuickLink.recentlyAdded.destination == .songs(sort: .recentlyAdded))
+        #expect(MusicLibraryTab.songs.sorts.contains(.recentlyAdded))
+    }
+
+    @Test func aSavedAutomationCommandThatOpenedTheRetiredPageStillReads() {
+        #expect(MusicCommandName(rawValue: "openRecentlyAdded") == .openRecentlyAdded && MusicCommandName.openRecentlyAdded.scope == .navigate)
     }
 }

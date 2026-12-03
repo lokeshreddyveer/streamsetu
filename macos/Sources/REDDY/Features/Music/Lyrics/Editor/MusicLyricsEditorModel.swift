@@ -29,7 +29,7 @@ final class MusicLyricsEditorModel {
     var backgroundPass = false
     var loopOn = true
     var tempo = MusicLyricsTapMath.defaultTempo { didSet { applyTempo() } }
-    var tapOffsetMs: Double = 0 { didSet { tapOffsetMs = MusicLyricsTapMath.clampTapOffset(tapOffsetMs); UserDefaults.standard.set(tapOffsetMs, forKey: Self.offsetKey) } }
+    var tapOffsetMs: Double = 0 { didSet { tapOffsetMs = MusicLyricsTapMath.clampTapOffset(tapOffsetMs); UserDefaults.app.set(tapOffsetMs, forKey: Self.offsetKey) } }
     var previewing = false { didSet { applyTempo() } }
     var banner: String?
     var notice: String?
@@ -52,8 +52,8 @@ final class MusicLyricsEditorModel {
         self.track = track; self.videoID = videoID; self.player = player; self.drafts = drafts; self.client = client
         if let saved = drafts.load(videoID: videoID) { draft = saved; banner = "Picked up where you left off." } else { draft = start }
         selectedID = draft.lines.first?.id
-        tapOffsetMs = UserDefaults.standard.double(forKey: Self.offsetKey)
-        let t = UserDefaults.standard.double(forKey: Self.tempoKey)
+        tapOffsetMs = UserDefaults.app.double(forKey: Self.offsetKey)
+        let t = UserDefaults.app.double(forKey: Self.tempoKey)
         tempo = t > 0 ? MusicLyricsTapMath.clampTempo(t) : MusicLyricsTapMath.defaultTempo
     }
 
@@ -77,7 +77,7 @@ final class MusicLyricsEditorModel {
         guard userTempo != nil else { return }
         let target = previewing ? 1.0 : tempo
         if abs(player.tempo - target) > 0.001 { try? player.setTempo(target) }
-        UserDefaults.standard.set(tempo, forKey: Self.tempoKey)
+        UserDefaults.app.set(tempo, forKey: Self.tempoKey)
     }
 
     // MARK: drafts

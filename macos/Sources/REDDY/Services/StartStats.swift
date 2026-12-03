@@ -27,7 +27,7 @@ final class StartStats: @unchecked Sendable {
     private let lock = NSLock()
     private var table: [String: Record]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         if let data = defaults.data(forKey: Self.key), let t = try? JSONDecoder().decode([String: Record].self, from: data) { table = t } else { table = [:] }
     }

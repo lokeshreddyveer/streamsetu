@@ -47,6 +47,9 @@ struct MusicMainView: View {
         .musicAdaptiveAccent(for: hub.player.current?.thumbnails ?? [])
         .musicMaterialTheme(for: hub.player.current?.thumbnails ?? [])
         .musicAccessibilityEnvironment()
+        #if DEBUG
+        .task { await ExploreTestDriver.run(hub: hub) }
+        #endif
         .onAppear {
             MusicToasts.shared.bind(appState?.toasts)
             hub.resumeAfterGate()
@@ -184,7 +187,7 @@ struct MusicMainView: View {
         }
         .onAppear {
             // A person who is new to Music is offered the setup once, the first time Music opens; a person who already listens gets the quiet card in Your library instead.
-            let offer = MusicSetupGate.offer(setupDone: UserDefaults.standard.bool(forKey: MusicSetupGate.doneKey), cardDismissed: UserDefaults.standard.bool(forKey: MusicSetupGate.dismissedKey),
+            let offer = MusicSetupGate.offer(setupDone: UserDefaults.app.bool(forKey: MusicSetupGate.doneKey), cardDismissed: UserDefaults.app.bool(forKey: MusicSetupGate.dismissedKey),
                                              prefs: MusicTastePreferences.shared.prefs, plays: hub.library.history.count, likes: hub.library.liked.count)
             if offer == .fullFlow { chrome.setupOpen = true }
         }
@@ -205,8 +208,6 @@ struct MusicMainView: View {
         .onDisappear { saveScroll(); chrome.panelOccupiedWidth = 0; MusicSidebarDialogs.shared.dismissAll() }
         .onChange(of: hub.player.current == nil) { _, none in if none { hub.expandedPlayer = false } }
         .onChange(of: hub.nav) { old, new in MusicPerfProbe.shared.mark(.pageOpen, new.top.map { String(describing: $0).prefix(40).description } ?? new.section.rawValue); MusicDebugLog.log("nav", "\(old.section.rawValue)+\(old.stack.count) -> \(new.section.rawValue)+\(new.stack.count) top \(new.top.map { String(describing: $0).prefix(80) } ?? "-")"); trackNavigation(from: old, to: new) }
-        // Library's "Recently added" link asks Recently Added to lead with the saved list; the ask lasts while that section stays selected (a page opened from it and Back keep it) and ends when another section is chosen.
-        .onChange(of: hub.nav.section) { _, section in if section != .recentlyAdded { hub.recentlyAddedLeadsWithLibrary = false } }
         .onChange(of: chrome.sidebarToggleRequest) { _, _ in if chrome.canToggleSidebar { toggleSidebar() } }
         .onChange(of: chrome.panelToggleRequest) { _, _ in if chrome.canTogglePanel { panelState.toggleOpen(shown: chrome.panelShown) } }
         .onChange(of: hub.searchModel.query) { _, q in if !hub.gated { store.searchQuery = q } }
@@ -420,7 +421,7 @@ struct MusicMainView: View {
             switch hub.nav.section {
             case .home: MusicHomePage(hub: hub).atlasScreen("screen.music.home")
             case .explore: MusicExplorePage(hub: hub).atlasScreen("screen.music.explore")
-            case .recentlyAdded: MusicRecentlyAddedPage(hub: hub).atlasScreen("screen.music.recentlyAdded")
+            case .podcasts: MusicPodcastsPage(hub: hub)
             case .search: MusicSearchPage(hub: hub).atlasScreen("screen.music.search")
             case .library: MusicLibraryPage(hub: hub).atlasScreen("screen.music.library")
             case .radio: MusicRadioPage(hub: hub).atlasScreen("screen.music.radio")

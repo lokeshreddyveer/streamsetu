@@ -35,7 +35,7 @@ final class MusicCustomPresets {
     private(set) var list: [MusicCustomPreset]
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         if let d = defaults.data(forKey: Self.key), let l = try? JSONDecoder().decode([MusicCustomPreset].self, from: d) { list = l.filter { $0.settings.isValid } } else { list = [] }
     }
@@ -54,7 +54,7 @@ final class MusicDeviceAudioProfiles {
     private(set) var profiles: [String: MusicEqualizerSettings]
     @ObservationIgnored private let defaults: UserDefaults
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .app) {
         self.defaults = defaults
         if let d = defaults.data(forKey: Self.key), let p = try? JSONDecoder().decode([String: MusicEqualizerSettings].self, from: d) { profiles = p.filter { $0.value.isValid } } else { profiles = [:] }
     }

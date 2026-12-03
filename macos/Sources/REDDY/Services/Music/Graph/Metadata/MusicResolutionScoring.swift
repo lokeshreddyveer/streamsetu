@@ -62,14 +62,18 @@ enum MusicResolutionScoring {
         var parts: [(w: Float, s: Float, fam: MusicMergeRule.Family, tag: String)] = []
         parts.append((0.35, sim(title, c.name), .name, "title"))
         let candArtists = (c.attrs["artists"] ?? "").split(separator: "|").map(String.init)
-        if !artists.isEmpty, !candArtists.isEmpty { parts.append((0.25, nameOverlap(artists, candArtists) > 0 ? 1 : 0, .creditOverlap, "performer")) }
+        var blockers: Set<MusicMergeRule.Blocker> = []
+        if !artists.isEmpty, !candArtists.isEmpty {
+            let shared = nameOverlap(artists, candArtists) > 0
+            parts.append((0.25, shared ? 1 : 0, .creditOverlap, "performer"))
+            if !shared { blockers.insert(.creditsDisagree) }
+        }
         if let a = durationMs, let b = c.durationMs, a > 0, b > 0 {
             let d = abs(a - b)
             parts.append((0.15, d <= 5_000 ? 1 : (d <= 10_000 ? 0.5 : 0), .duration, "duration"))
         }
         if let h = hint, let rel = c.attrs["releases"]?.split(separator: "|").map(String.init), !rel.isEmpty { parts.append((0.10, bestSim(h, among: rel) >= 0.85 ? 1 : 0, .workOverlap, "film-hint")) }
         if let y = year, let cy = c.year { parts.append((0.10, abs(y - cy) <= 1 ? 1 : 0, .date, "year")) }
-        var blockers: Set<MusicMergeRule.Blocker> = []
         if let a = durationMs, let b = c.durationMs, a > 0, b > 0, Double(abs(a - b)) / Double(max(a, b)) > 0.25 { blockers.insert(.durationApart) }
         return combine(parts, kind: .recording, blockers: blockers)
     }
@@ -80,13 +84,19 @@ enum MusicResolutionScoring {
         var parts: [(w: Float, s: Float, fam: MusicMergeRule.Family, tag: String)] = []
         parts.append((0.35, sim(title, c.name), .name, "title"))
         let candArtists = (c.attrs["artists"] ?? "").split(separator: "|").map(String.init)
-        if !artists.isEmpty, !candArtists.isEmpty { parts.append((0.25, nameOverlap(artists, candArtists) > 0 ? 1 : 0, .creditOverlap, "composer")) }
+        var blockers: Set<MusicMergeRule.Blocker> = []
+        if !artists.isEmpty, !candArtists.isEmpty {
+            let shared = nameOverlap(artists, candArtists) > 0
+            parts.append((0.25, shared ? 1 : 0, .creditOverlap, "composer"))
+            // the same title by other artists is another album, not a doubtful match
+            if !shared { blockers.insert(.creditsDisagree) }
+        }
         if let y = year, let cy = c.year { parts.append((0.10, abs(y - cy) <= 1 ? 1 : 0, .date, "year")) }
         if let ct = candidateTracks, !ct.isEmpty, !trackTitles.isEmpty {
             let hit = trackTitles.filter { t in ct.contains { sim(t, $0) >= 0.9 } }.count
             parts.append((0.25, Float(hit) / Float(min(trackTitles.count, ct.count)), .workOverlap, "tracklist"))
         }
-        return combine(parts, kind: .album, blockers: [])
+        return combine(parts, kind: .album, blockers: blockers)
     }
 
     // MARK: film (title 0.5, composer 0.3, language 0.1, year 0.1; cast overlap as a further signal)

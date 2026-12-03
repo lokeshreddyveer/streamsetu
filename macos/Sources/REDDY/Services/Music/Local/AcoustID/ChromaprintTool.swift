@@ -9,7 +9,7 @@ enum ChromaprintTool {
     static let pathKey = "music.local.fpcalcPath"
 
     /// Where `fpcalc` may be: one the person chose, one packaged with the app, then the usual Homebrew places.
-    static func candidates(defaults: UserDefaults = .standard, bundle: Bundle = .main) -> [String] {
+    static func candidates(defaults: UserDefaults = .app, bundle: Bundle = .main) -> [String] {
         var out: [String] = []
         if let p = defaults.string(forKey: pathKey), !p.isEmpty { out.append(p) }
         if let p = bundle.url(forAuxiliaryExecutable: "fpcalc")?.path { out.append(p) }
@@ -17,7 +17,7 @@ enum ChromaprintTool {
         return out
     }
 
-    static func locate(fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }, defaults: UserDefaults = .standard) -> String? {
+    static func locate(fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }, defaults: UserDefaults = .app) -> String? {
         candidates(defaults: defaults).first(where: fileExists)
     }
 

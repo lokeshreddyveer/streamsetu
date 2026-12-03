@@ -1,35 +1,37 @@
 import SwiftUI
 
-/// One page of settings, set out like Safari's: each group's name in a column on the left, its rows in a column on the right.
+/// One page of settings: a column of groups, each a card.
 struct SettingsPage<Content: View>: View {
     @ViewBuilder var content: Content
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 30) { content }
-                .padding(.horizontal, 26).padding(.vertical, 24)
+            VStack(alignment: .leading, spacing: 26) { content }
+                .padding(.horizontal, 28).padding(.vertical, 26)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 }
 
-/// A named group: the name on the left, the rows on the right with the footer under them.
+/// A named group: its name above, its rows together on one card with a hairline between them, the footer under the card.
 struct SettingsGroup<Content: View>: View {
     let title: String
     var footer: String?
     @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(alignment: .top, spacing: 22) {
-            Text(title.loc).font(.system(size: 13, weight: .semibold)).multilineTextAlignment(.trailing)
-                .frame(width: 130, alignment: .trailing)
-            VStack(alignment: .leading, spacing: 14) {
-                content
-                if let footer {
-                    Text(footer.loc).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsHeading(title: title)
+            SettingsRowDividers {
+                content.padding(.vertical, 11)
             }
+            .padding(.horizontal, 16).padding(.vertical, 2)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsCardSurface()
+            if let footer {
+                Text(footer.loc).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -147,26 +149,28 @@ struct SettingsDisclosure<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        HStack(alignment: .top, spacing: 22) {
-            Color.clear.frame(width: 130, height: 1)
-            VStack(alignment: .leading, spacing: 14) {
-                Button { withAnimation(AnimationTokens.standard) { open.toggle() } } label: {
-                    HStack {
-                        Text(title.loc).font(.headline)
-                        Spacer()
-                        Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
-                            .rotationEffect(.degrees(open ? 90 : 0))
-                    }
-                    .contentShape(Rectangle())
+        VStack(alignment: .leading, spacing: 0) {
+            Button { withAnimation(AnimationTokens.standard) { open.toggle() } } label: {
+                HStack {
+                    Text(title.loc).font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary).rotationEffect(.degrees(open ? 90 : 0))
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title).accessibilityValue(open ? "expanded" : "collapsed").accessibilityAddTraits(.isButton)
-                if open {
+                .padding(.horizontal, 16).padding(.vertical, 13)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title).accessibilityValue(open ? "expanded" : "collapsed").accessibilityAddTraits(.isButton)
+            if open {
+                Rectangle().fill(ColorTokens.line.opacity(0.55)).frame(height: 0.5)
+                VStack(alignment: .leading, spacing: 14) {
                     content
                     if let footer { Text(footer.loc).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                 }
+                .padding(16)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .settingsCardSurface()
     }
 }

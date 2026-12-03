@@ -214,22 +214,22 @@ enum MusicRadioRecents {
         Array(([station] + list.filter { $0.id != station.id }).prefix(cap))
     }
 
-    static func load(_ d: UserDefaults = .standard) -> [MusicStation] {
+    static func load(_ d: UserDefaults = .app) -> [MusicStation] {
         guard let data = d.data(forKey: defaultsKey), let list = try? JSONDecoder().decode([MusicStation].self, from: data) else { return [] }
         return Array(list.prefix(cap))
     }
 
-    static func save(_ list: [MusicStation], to d: UserDefaults = .standard) {
+    static func save(_ list: [MusicStation], to d: UserDefaults = .app) {
         if list.isEmpty { d.removeObject(forKey: defaultsKey); return }
         if let data = try? JSONEncoder().encode(Array(list.prefix(cap))) { d.set(data, forKey: defaultsKey) }
     }
 
     @discardableResult
-    static func record(_ station: MusicStation, in d: UserDefaults = .standard) -> [MusicStation] {
+    static func record(_ station: MusicStation, in d: UserDefaults = .app) -> [MusicStation] {
         let list = recording(station, into: load(d))
         save(list, to: d)
         return list
     }
 
-    static func wipe(_ d: UserDefaults = .standard) { d.removeObject(forKey: defaultsKey) }
+    static func wipe(_ d: UserDefaults = .app) { d.removeObject(forKey: defaultsKey) }
 }

@@ -16,7 +16,7 @@ final class MusicArtworkOverrides {
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let directory: URL
 
-    init(defaults: UserDefaults = .standard, directory: URL = MusicStorage.subfolder("ArtworkOverrides")) {
+    init(defaults: UserDefaults = .app, directory: URL = MusicStorage.subfolder("ArtworkOverrides")) {
         self.defaults = defaults; self.directory = directory
     }
 
@@ -25,7 +25,8 @@ final class MusicArtworkOverrides {
     /// The address the person chose for this thing, or nil.
     func address(for subject: MusicArtworkSubject) -> String? {
         _ = revision
-        return map[subject.key]
+        let m = map
+        return m[subject.key] ?? m[subject.legacyKey]
     }
 
     func has(_ subject: MusicArtworkSubject) -> Bool { address(for: subject) != nil }

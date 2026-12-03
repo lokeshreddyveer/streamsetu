@@ -9,6 +9,12 @@ struct MusicPerformanceSection: View {
     private let probe = MusicPerfProbe.shared
 
     var body: some View {
+        content
+            // The probe's callback only collects; the numbers are brought in here, while this page is showing.
+            .task { while !Task.isCancelled { probe.refresh(); try? await Task.sleep(nanoseconds: 1_000_000_000) } }
+    }
+
+    @ViewBuilder private var content: some View {
         let pages = MusicPerfStats.summary(probe.samples, kind: .pageOpen)
         let plays = MusicPerfStats.summary(probe.samples, kind: .playPress)
         let slow = MusicPerfStats.summary(probe.samples, kind: .slowMoment)

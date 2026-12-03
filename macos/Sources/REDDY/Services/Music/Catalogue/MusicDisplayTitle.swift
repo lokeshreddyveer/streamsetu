@@ -61,6 +61,35 @@ enum MusicDisplayTitle {
         remembered.value(for: Ask(title: title, artists: artists)) { compute(title: title, artists: artists) }
     }
 
+    /// A video id some uploads carry at the end of a title: "Song [tCXGJQYZ9JA]". Positively identified only: exactly eleven characters of the id alphabet in brackets or parentheses at the very end,
+    /// holding a digit, an underscore or a hyphen, or a capital inside it after lower case (a plain or capitalised word such as "Instrumental" or "Remastered" is never one). Brackets that name a version stay.
+    static func strippingVideoID(_ title: String) -> (title: String, stripped: Bool) {
+        guard let r = title.range(of: #"\s*[\[\(][A-Za-z0-9_-]{11}[\]\)]\s*$"#, options: .regularExpression) else { return (title, false) }
+        let inner = String(title[r]).trimmingCharacters(in: CharacterSet(charactersIn: " []()"))
+        let hasDigit = inner.contains { $0.isNumber }, hasMark = inner.contains { $0 == "_" || $0 == "-" }
+        let hasBoth = inner.dropFirst().contains { $0.isUppercase } && inner.contains { $0.isLowercase }   // a capital inside the word: a capitalised word has it only first
+        guard hasDigit || hasMark || hasBoth else { return (title, false) }
+        let rest = String(title[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+        return rest.isEmpty ? (title, false) : (rest, true)
+    }
+
+    /// A title made only of lower-case words joined by hyphens ("taylor-swift-blank-space"): a file or URL slug, not a name.
+    static func isSlug(_ title: String) -> Bool {
+        title.range(of: #"^[a-z0-9]+(-[a-z0-9]+){2,}$"#, options: .regularExpression) != nil
+    }
+
+    /// The text to draw for any title string: the clean title when the title is noisy, else the title as given. A slug is replaced only by a verified title made of the same words (never invented).
+    static func shown(_ title: String, artists: [String] = [], verified: [String] = []) -> String {
+        if isSlug(title) {
+            let key = MusicText.normalize(title.replacingOccurrences(of: "-", with: " "))
+            if let v = verified.first(where: { MusicText.normalize($0) == key || MusicText.normalize($0.replacingOccurrences(of: " - ", with: " ")) == key }) { return v }
+            return title
+        }
+        let id = strippingVideoID(title)
+        let r = clean(title: id.title, artists: artists)
+        return r.isNoisy ? r.title : id.title
+    }
+
     private static func compute(title: String, artists: [String]) -> Result {
         let raw = title
         let source = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -137,7 +166,11 @@ enum MusicDisplayTitle {
     /// without noise is kept exactly.
     static func display(for t: MusicTrack) -> Result? {
         guard t.providerID != "local" else { return nil }
-        var r = clean(title: t.title, artists: t.artists.map(\.name))
+        // Display only: the id at the end of a title is taken off here, never in `clean` (which identity matching also uses), and `raw` stays the source's title.
+        let id = strippingVideoID(t.title)
+        var r = clean(title: id.title, artists: t.artists.map(\.name))
+        r.raw = t.title
+        if id.stripped { r.isNoisy = true }
         // The song's name in its own language and script, when the graph holds one (see MusicNativeNames).
         if let native = MusicNativeNames.shared.title(for: t) {
             r.title = native; r.isNoisy = true
@@ -220,4 +253,9 @@ enum MusicDisplayTitle {
             return w.prefix(1).uppercased() + w.dropFirst().lowercased()
         }.joined(separator: " ")
     }
+}
+
+extension MusicTrack {
+    /// The title to draw: cleaned of technical noise, with the raw `title` kept for matching, caches and playback.
+    var shownTitle: String { MusicDisplayTitle.display(for: self)?.title ?? title }
 }
