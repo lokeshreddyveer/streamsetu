@@ -3,6 +3,25 @@
   <channel>
     <title>StreamSetu</title>
     <item>
+      <title>StreamSetu 2.20.0 (Intel)</title>
+      <pubDate>Fri, 04 Dec 2026 07:16:59 -0000</pubDate>
+      <sparkle:version>375</sparkle:version>
+      <sparkle:shortVersionString>2.20.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[**Movies and series in their own window, a new Explore in Music, your songs as a table, and many reliability fixes.** Mac 2.20.0. Android phone and tablet, Fire TV and Android TV, and Windows are unchanged: their latest files are in release 2026.11.28. iPhone and iPad 1.4 (on the App Store).]]></description>
+      <enclosure url="https://github.com/lokeshreddyveer/streamsetu/releases/download/2026.12.04/StreamSetu-2.20.0-Intel.dmg" type="application/octet-stream" sparkle:edSignature="8WT6/nZLDJ8L/nY/vD8jL9gC+cTXgEy2kiBykpzqFWQ7ZsCqnOuGOXdpTCfAMXDza/WVfIsbckGNCgmFQedhDA==" length="115425287"/>
+    </item>
+    <item>
+      <title>StreamSetu 2.20.0 (Apple silicon)</title>
+      <pubDate>Fri, 04 Dec 2026 07:16:59 -0000</pubDate>
+      <sparkle:version>376</sparkle:version>
+      <sparkle:shortVersionString>2.20.0</sparkle:shortVersionString>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[**Movies and series in their own window, a new Explore in Music, your songs as a table, and many reliability fixes.** Mac 2.20.0. Android phone and tablet, Fire TV and Android TV, and Windows are unchanged: their latest files are in release 2026.11.28. iPhone and iPad 1.4 (on the App Store).]]></description>
+      <enclosure url="https://github.com/lokeshreddyveer/streamsetu/releases/download/2026.12.04/StreamSetu-2.20.0-AppleSilicon.dmg" type="application/octet-stream" sparkle:edSignature="9j/dJFLNZE+9mQOArVgLIcJQnGh/abGmIbXx3bgUdWIe5nQaZ17QA+0783jKiULFARHnxSuFo0Do369os2VkBA==" length="108329536"/>
+    </item>
+    <item>
       <title>StreamSetu 2.19.2 (Intel)</title>
       <pubDate>Sat, 28 Nov 2026 17:24:57 -0000</pubDate>
       <sparkle:version>367</sparkle:version>
