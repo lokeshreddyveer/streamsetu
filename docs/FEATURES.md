@@ -25,6 +25,7 @@ A tick means the app has it today. A dash means it does not have it yet. The tab
 | Movies and series with resume and Up Next | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Multi-View, several channels at once | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Picture in Picture | ✓ | ✓ | ✓ | ✓ | – |
+| Movies and episodes play in their own window you can move, resize and minimise, and a paused picture stays exactly where it was | ✓ | – | – | – | – |
 | AirPlay | ✓ | ✓ | ✓ | – | – |
 | Chromecast | – | – | – | ✓ | – |
 | Sound keeps playing in the background, with lock-screen controls and a mini player | – | ✓ | ✓ | ✓ | – |
@@ -122,7 +123,7 @@ A tick means the app has it today. A dash means it does not have it yet. The tab
 | **More like this** | | | | | |
 | Suggestions under a movie or series by franchise, director, genre, cast and story, each with its reason | ✓ | ✓ | ✓ | ✓ | ✓ |
 | **Music** | | | | | |
-| Music tab: Listen Now built only from what you play, Explore charts by country and language with a full page behind every See all, Recently Added releases from your artists, Search, Radio and Downloads | ✓ | – | – | – | – |
+| Music tab: Listen Now built only from what you play, Explore charts by country and language with a full page behind every See all, Recently Added releases from your artists, Search, Radio and Downloads, and your songs as a table with columns you choose, sort and rearrange | ✓ | – | – | – | – |
 | Your Library: songs, albums and artists you saved or play, playlists, history and local files, with Combine to find songs by person, language and decade | ✓ | – | – | – | – |
 | Artist, album, film and song pages that link singers, composers, lyricists and actors, with credits, filmographies and soundtracks | ✓ | – | – | – | – |
 | Player: queue, shuffle styles, autoplay, crossfade, Automix, equalizer, tempo, pitch and reverb, normalised volume, output device, sleep timer, a mini player and a full-window player | ✓ | – | – | – | – |
