@@ -113,9 +113,13 @@ struct SmartPicksCard: View {
 
     private func refresh() async {
         showing = false; aiDone = false; error = nil; answer = nil
-        guard force || container.looksLikeARequest(query) else { return }
         try? await Task.sleep(nanoseconds: 450_000_000)          // wait for typing to pause
         if Task.isCancelled { return }
+        if !force { guard await container.looksLikeARequestAsync(query), !Task.isCancelled else { return } }
+        await continueRefresh()
+    }
+
+    private func continueRefresh() async {
         if !force || !container.aiAvailable {
             if let a = try? await container.askWhatToWatch(query, useAI: false) { answer = a }
             else if force { error = "Searching the library failed." }

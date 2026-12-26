@@ -8,17 +8,20 @@ import UIKit
 final class MemoryPressureGuard: @unchecked Sendable {
     private var source: DispatchSourceMemoryPressure?
     private var observer: NSObjectProtocol?
-    private let relieve: @Sendable () async -> Void
+    private let relieve: @Sendable (_ critical: Bool) async -> Void
 
-    init(relieve: @escaping @Sendable () async -> Void) {
+    init(relieve: @escaping @Sendable (_ critical: Bool) async -> Void) {
         self.relieve = relieve
         let s = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .global(qos: .utility))
-        s.setEventHandler { [relieve] in Task(priority: .utility) { await relieve() } }
+        s.setEventHandler { [relieve, weak s] in
+            let critical = s?.data.contains(.critical) ?? true
+            Task(priority: .utility) { await relieve(critical) }
+        }
         s.resume()
         source = s
         #if canImport(UIKit)
         observer = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: nil) { [relieve] _ in
-            Task(priority: .utility) { await relieve() }
+            Task(priority: .utility) { await relieve(true) }          // on iPhone and iPad this warning comes shortly before the app is stopped
         }
         #endif
     }

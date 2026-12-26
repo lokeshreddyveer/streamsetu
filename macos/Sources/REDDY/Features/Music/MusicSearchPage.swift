@@ -339,6 +339,18 @@ final class MusicSearchModel {
         guard !gated else { return }
         MusicSearchPersistenceStore(defaults: defaults).save(MusicSearchPersistence.state(query: query, kind: kind.rawValue, scope: scope.rawValue, now: now, filters: filters.isActive ? filters : nil, podcastKind: podcastKind.rawValue))
     }
+    private var pendingSave: Task<Void, Never>?
+    /// Typing saves once the words settle (0.4 s) instead of on every keystroke; leaving the page still saves at once.
+    func savePersistedSoon(gated: Bool) {
+        guard !gated else { return }
+        pendingSave?.cancel()
+        pendingSave = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard !Task.isCancelled else { return }
+            self?.savePersisted(gated: gated)
+        }
+    }
+    func cancelPendingSave() { pendingSave?.cancel(); pendingSave = nil }
     func useRecent(_ q: String) { if query == q { newWordsStartBroad(q); runNow(remember: true) } else { query = q; newWordsStartBroad(q); runNow(remember: true) } }
     /// New words start on All (Apple's search guidance: start broad, let people narrow); a chip the person presses afterwards is theirs.
     private func newWordsStartBroad(_ words: String) {
@@ -655,11 +667,11 @@ struct MusicSearchPage: View {
         .onChange(of: model.query) { _, q in
             highlight = nil
             suggest.update(typed: q, registry: hub.registry)
-            model.savePersisted(gated: hub.gated)
+            model.savePersistedSoon(gated: hub.gated)
         }
         .onChange(of: model.kind) { _, _ in model.savePersisted(gated: hub.gated) }
         .onChange(of: model.scope) { _, _ in model.savePersisted(gated: hub.gated) }
-        .onDisappear { model.savePersisted(gated: hub.gated); model.cancel(); suggest.cancel() }
+        .onDisappear { model.cancelPendingSave(); model.savePersisted(gated: hub.gated); model.cancel(); suggest.cancel() }
     }
 
     /// What the sources already returned, folded, so the graph section adds only what is new.

@@ -62,6 +62,7 @@ struct ExploreLanguageDetail: View {
                 related(l)
             }
             .onAppear { model.loadCollections(); model.loadEraRange(); model.loadGenreRegistry(); facets.load(model: model, language: l) }
+            .onDisappear { facets.cancel() }
             .onChange(of: model.eraStart) { _, _ in facets.load(model: model, language: l) }
             .task { if languageModel == nil { languageModel = lm }; await lm.load(hub: hub) }
         } else {

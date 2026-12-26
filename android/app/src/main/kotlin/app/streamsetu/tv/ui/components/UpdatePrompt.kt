@@ -15,8 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.streamsetu.tv.AppContainer
-import app.streamsetu.tv.ui.phone.Sheet
-import app.streamsetu.tv.ui.phone.SheetItem
 import app.streamsetu.tv.ui.theme.Tokens
 import app.streamsetu.tv.update.UpdateState
 
@@ -40,26 +38,6 @@ fun TvUpdatePrompt(c: AppContainer, suppress: Boolean) {
     )
     val failure by c.updates.failureNotice.collectAsState()
     failure?.let { msg -> ContextMenu("The update could not be installed", msg, listOf(MenuAction("OK", Icons.Filled.Schedule) { c.updates.dismissFailureNotice() }), onClose = { c.updates.dismissFailureNotice() }) }
-    DownloadCard(st)
-}
-
-@Composable
-fun PhoneUpdatePrompt(c: AppContainer, suppress: Boolean) {
-    val show by c.updates.prompt.collectAsState()
-    val st by c.updates.state.collectAsState()
-    val offer = st as? UpdateState.Available
-    if (show && offer != null && !suppress) Sheet(
-        "Update available",
-        listOf(
-            SheetItem("Download and install", Icons.Filled.SystemUpdate) { c.updates.downloadAndInstall() },
-            SheetItem("Later", Icons.Filled.Schedule) { c.updates.dismissPrompt() },
-            SheetItem("Skip this version", Icons.Filled.Block) { c.updates.dismissPrompt(skipVersion = true) },
-        ),
-        onClose = { c.updates.dismissPrompt() },
-        subtitle = "StreamSetu ${offer.release.version} is ready. The installer will ask you to confirm.",
-    )
-    val failure by c.updates.failureNotice.collectAsState()
-    failure?.let { msg -> Sheet("The update could not be installed", listOf(SheetItem("OK", Icons.Filled.Schedule) { c.updates.dismissFailureNotice() }), onClose = { c.updates.dismissFailureNotice() }, subtitle = msg) }
     DownloadCard(st)
 }
 

@@ -103,22 +103,21 @@ class RatingBadgeTests {
     private fun fn(path: String, name: String): String { val t = main(path); val i = t.indexOf("fun $name("); require(i >= 0) { "$name not in $path" }; val j = t.indexOf("\n}\n", i); return t.substring(i, if (j < 0) t.length else j) }
 
     @Test fun everyTitleTileComposableDrawsTheSharedBadge() {
-        val tiles = listOf("ui/components/Basics.kt" to "PosterCard", "ui/phone/PhoneKit.kt" to "PhonePoster", "ui/phone/PhoneKit.kt" to "PhoneWide", "ui/components/OtherLanguages.kt" to "VersionChip",
+        val tiles = listOf("ui/components/Basics.kt" to "PosterCard", "ui/components/OtherLanguages.kt" to "VersionChip",
             "ui/screens/search/SearchContent.kt" to "SearchTile", "ui/screens/search/SearchContent.kt" to "SearchResultRow", "ui/screens/search/SearchContent.kt" to "BestMatchCard",
-            "ui/screens/PersonContent.kt" to "FilmTileView", "ui/phone/PhoneMore.kt" to "Result")
+            "ui/screens/PersonContent.kt" to "FilmTileView")
         for ((p, f) in tiles) { val body = fn(p, f); assertTrue("$f in $p has no rating badge", "TileRating(" in body || "RatingBadge(" in body) }
-        // PosterCard and PhonePoster put it after the tag, in the same corner
+        // PosterCard puts it after the tag, in the same corner
         assertTrue(fn("ui/components/Basics.kt", "PosterCard").let { it.indexOf("Label(badge") < it.indexOf("TileRating(") })
-        assertTrue(fn("ui/phone/PhoneKit.kt", "PhonePoster").let { it.indexOf("Label(badge") < it.indexOf("TileRating(") })
     }
 
-    @Test fun everyPosterCardAndPhonePosterCallNamesTheTitleSoTheBadgeCanBeRead() {
-        // The badge is read by the title's id. Exempt, with the reason: live channels, episodes, folders, people and collections draw no PosterCard/PhonePoster with a title id of their own.
+    @Test fun everyPosterCardCallNamesTheTitleSoTheBadgeCanBeRead() {
+        // The badge is read by the title's id. Exempt, with the reason: live channels, episodes, folders, people and collections draw no PosterCard with a title id of their own.
         val exempt = setOf<String>()
         val bad = ArrayList<String>()
         File("src/main/kotlin").walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
             val t = f.readText()
-            Regex("\\b(PosterCard|PhonePoster)\\(").findAll(t).forEach { m ->
+            Regex("\\b(PosterCard)\\(").findAll(t).forEach { m ->
                 if (t.substring(maxOf(0, m.range.first - 4), m.range.first).contains("fun ")) return@forEach
                 var depth = 0; var i = m.range.last
                 var end = i

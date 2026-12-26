@@ -61,7 +61,7 @@ import Foundation
     // MARK: per-channel memory
 
     @Test func channelPreferencesPersistClampAndStayBounded() {
-        let d = UserDefaults(suiteName: "chp-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "chp-\(UUID().uuidString)")!
         let p = ChannelPlaybackPrefs(defaults: d, limit: 5)
         p.update("a") { $0.volumeTrim = -0.3; $0.engine = PlaybackEnginePreference.mpv.rawValue }
         let again = ChannelPlaybackPrefs(defaults: d, limit: 5).pref(for: "a")
@@ -125,7 +125,7 @@ import Foundation
     @Test func pictureAdjustmentsAreClampedAndPersist() {
         #expect(PictureAdjustments(brightness: 500, contrast: -500, saturation: 5, gamma: 0, hue: 100).clamped() == PictureAdjustments(brightness: 100, contrast: -100, saturation: 5, gamma: 0, hue: 100))
         #expect(PictureAdjustments().isDefault)
-        let d = UserDefaults(suiteName: "pic-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "pic-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         s.picture = PictureAdjustments(brightness: 12, contrast: -7, saturation: 30, gamma: 0, hue: 0); s.toneMapping = .hable
         let again = AppSettings(defaults: d)

@@ -376,24 +376,56 @@ struct ExploreLiveCollectionLoader: ExploreCollectionLoading {
     /// rather than drawn as an empty tile.
     func withCovers(_ all: [ExploreCollection]) async -> [ExploreCollection] {
         let need = all.enumerated().filter { $0.element.artworkURL == nil && $0.element.tile == nil }
-        let resolved: [Int: ExploreCollection] = await withTaskGroup(of: (Int, ExploreCollection?).self) { group in
-            for (i, c) in need {
+        // What was read for a collection a short while ago is used again (a second visit asks nobody).
+        var resolved: [Int: ExploreCollection] = [:]
+        var toAsk: [(offset: Int, element: ExploreCollection)] = []
+        for (i, c) in need {
+            if let hit = Self.coverMemo.get(c.id.raw) { var d = c; d.artworkURL = hit.art; d.inlineItems = hit.items; d.itemCount = hit.items.count; resolved[i] = d }
+            else { toAsk.append((i, c)) }
+        }
+        // At most `coverConcurrency` collections are read at once, not all of them (a build has 100 to 250 collections without a picture).
+        let fresh: [Int: ExploreCollection] = await withTaskGroup(of: (Int, ExploreCollection?).self) { group in
+            var next = 0, out: [Int: ExploreCollection] = [:]
+            func launch() {
+                guard next < toAsk.count else { return }
+                let (i, c) = toAsk[next]; next += 1
                 group.addTask {
                     var c = c
-                    guard let items = try? await self.items(of: c), !items.isEmpty else { return (i, nil) }
+                    guard !Task.isCancelled, let items = try? await self.items(of: c), !items.isEmpty else { return (i, nil) }
                     var art = Self.firstArt(items)
                     if art == nil, case .artist(let a)? = items.first { art = await self.deezerArtistPicture(a.name) }
                     guard let art else { return (i, nil) }
+                    Self.coverMemo.put(c.id.raw, (art, items))
                     c.artworkURL = art; c.inlineItems = items; c.itemCount = items.count
                     return (i, c)
                 }
             }
-            var out: [Int: ExploreCollection] = [:]
-            for await (i, c) in group { if let c { out[i] = c } }
+            for _ in 0..<min(Self.coverConcurrency, toAsk.count) { launch() }
+            for await (i, c) in group { if let c { out[i] = c }; launch() }
             return out
         }
+        resolved.merge(fresh) { a, _ in a }
         let needed = Set(need.map(\.offset))
         return all.enumerated().compactMap { i, c in needed.contains(i) ? resolved[i] : c }
+    }
+
+    static let coverConcurrency = 6
+    /// Covers found for collections, kept for an hour (at most 400).
+    static let coverMemo = CoverMemo(limit: 400, ttl: 3600)
+    final class CoverMemo: @unchecked Sendable {
+        private let lock = NSLock(); private var store: [String: (at: Date, art: String, items: [MusicBrowseItem])] = [:]
+        private let limit: Int, ttl: TimeInterval
+        init(limit: Int, ttl: TimeInterval) { self.limit = limit; self.ttl = ttl }
+        func get(_ key: String, now: Date = Date()) -> (art: String, items: [MusicBrowseItem])? {
+            lock.withLock { guard let v = store[key], now.timeIntervalSince(v.at) < ttl else { return nil }; return (v.art, v.items) }
+        }
+        func put(_ key: String, _ v: (art: String, items: [MusicBrowseItem]), now: Date = Date()) {
+            lock.withLock {
+                if store.count >= limit, let oldest = store.min(by: { $0.value.at < $1.value.at })?.key { store[oldest] = nil }
+                store[key] = (now, v.art, v.items)
+            }
+        }
+        func clear() { lock.withLock { store = [:] } }
     }
 
     /// Deezer's editorial genre list: "All" is the general selection; every other genre is a genre's selection.

@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec
  *
  *     pbkdf2-sha256$<rounds>$<64 hex digits>
  *
- * The rounds are measured on the device so one check takes about a quarter of a second (a phone does far more than a Fire TV Stick). A PIN stored the old way (64 hex digits, salt
+ * The rounds are measured on the device so one check takes about a quarter of a second (a Fire TV Stick does far fewer than a Mac). A PIN stored the old way (64 hex digits, salt
  * and PIN hashed once) is still accepted, and is stored again in the new form the first time the right PIN is entered. Wrong tries are throttled separately ([PinThrottle]).
  * It is the same format and the same numbers as the Mac and iPhone apps. The derivation is written out with HMAC so it works on every Android version this app supports.
  */

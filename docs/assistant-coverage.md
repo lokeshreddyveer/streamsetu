@@ -1,5 +1,5 @@
-<!-- atlas-inputs-sha256: 187aff0300da3b34593a6320e8963bc589e893bbd54f84841c6af2363f9508a4 -->
-<!-- coverage-body-sha256: 972dbfe8b78b84d53c3cb17fe1f87f813f69c2f9e5feede7387d0d23b1db0ca2 -->
+<!-- atlas-inputs-sha256: ed176f29464bc4ab26dcb57e838dd468c8474e5424b23f7b087eaf597e43c2d5 -->
+<!-- coverage-body-sha256: aebf08596a12f2e423deb299b04e5e5e65b0f3da26dc62e25b409afdd4c61e00 -->
 # Assistant coverage
 
 Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to rewrite it). Everything Setu can answer about the app is one entry in `macos/Sources/REDDY/Atlas`; this page lists them all. *Reviewed* means the wording was checked against the code by a person or in a test; the rest was written from the code and has not had a second look. Setu answers from these entries with no language model.
@@ -10,9 +10,9 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 |---|---|---|---|---|---|
 | Screens | 164 | 144 | 121 | 46 | 45 |
 | Settings pages | 24 | 24 | 6 | 18 | 18 |
-| Controls and settings groups | 1904 | 630 | 1700 | 235 | 235 |
+| Controls and settings groups | 1909 | 632 | 1704 | 236 | 236 |
 | Settings | 154 | 154 | 146 | 89 | 90 |
-| Menu commands | 47 | 47 | 47 | 1 | 1 |
+| Menu commands | 52 | 52 | 52 | 1 | 1 |
 | Keyboard shortcuts | 54 | 54 | 51 | 0 | 3 |
 | Context menus | 44 | 44 | 39 | 27 | 27 |
 | Gestures and long presses | 35 | 35 | 11 | 24 | 20 |
@@ -20,7 +20,7 @@ Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to re
 | How-tos | 78 | 78 | 77 | 60 | 62 |
 | Troubleshooting | 39 | 39 | 39 | 25 | 25 |
 | About Setu and what is new | 23 | 23 | 20 | 18 | 18 |
-| **All** | **2574** | **1280** | 2257 | 551 | 552 |
+| **All** | **2584** | **1287** | 2266 | 552 | 553 |
 
 Entries Setu explains but never changes (app lock, proxy, parental controls and similar): 57.
 
@@ -442,6 +442,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.ios.player.startOver | Start over | Player > Start over | explained only | iPhone, iPad | yes |
 | control.ios.player.stopWaiting | Stop waiting | Player > Stop waiting | explained only | iPhone, iPad | yes |
 | control.ios.player.subtitleChip | Subtitle chip | Player > Subtitle chip | explained only | iPhone, iPad | yes |
+| control.ios.player.subtitleEncoding | Subtitle text encoding | Player > Add subtitle file | explained only | iPhone, iPad | yes |
 | control.ios.player.subtitleStyle | Subtitle size presets | Player > Subtitle size presets | explained only | iPhone, iPad | yes |
 | control.ios.player.subtitleTrack | Subtitle track | Player > Subtitle track | explained only | iPhone, iPad | yes |
 | control.ios.player.syncNudge | Sound sync and subtitle timing | Player > Sound sync and subtitle timing | explained only | iPhone, iPad | yes |
@@ -1930,6 +1931,9 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.music.yourLibraryOpenTheListOfSongsAnd | Open the list of songs and artists you never want to hear | Music > Your Library | explained only | Mac | no |
 | control.nav.the external service | the external service tab | Top bar | explained only | Mac | no |
 | control.nav.searchIcon | Search icon | Top bar | explained only | Mac | no |
+| control.nav.searchRecentClear | Clear recent searches | Top bar | explained only | Mac | no |
+| control.nav.searchRecentRemove | Remove recent search | Top bar | explained only | Mac | no |
+| control.nav.searchRecentRun | Recent search | Top bar | explained only | Mac | no |
 | control.nav.service | Service tab | Top bar | explained only | Mac | no |
 | control.nav.service.reload | Reload a service | Top bar | explained only | Mac | no |
 | control.nav.streamsetu | StreamSetu item | Top bar | explained only | Mac | no |
@@ -1967,6 +1971,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | control.player.search | Search from the player | Player | explained only | Mac | yes |
 | control.player.skipButton | Skip button | Player | explained only | Mac | yes |
 | control.player.speed | Speed menu | Player | explained only | Mac | yes |
+| control.player.subtitleEncoding | Subtitle text encoding | Player | explained only | Mac | yes |
 | control.player.subtitles | Subtitles menu | Player | explained only | Mac | yes |
 | control.player.surface | Click the picture | Player | explained only | Mac | yes |
 | control.player.tools | Tools menu | Player | explained only | Mac | yes |
@@ -2302,7 +2307,12 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | menu.help.askSetu | Ask Setu | Menu bar > Help > Ask Setu | search askSetu | Mac | yes |
 | menu.help.getSetUp | Get Set Up… | Menu bar > Help > Get Set Up… | window main | Mac | yes |
 | menu.help.keyboardShortcuts | Keyboard Shortcuts | Menu bar > Help > Keyboard Shortcuts | window shortcuts | Mac | yes |
+| menu.help.privacyPolicy | Privacy Policy | Menu bar > Help > Privacy Policy | explained only | Mac | yes |
+| menu.help.releaseNotes | Release Notes | Menu bar > Help > Release Notes | explained only | Mac | yes |
+| menu.help.reportSecurity | Report a Security Issue… | Menu bar > Help > Report a Security Issue… | explained only | Mac | yes |
 | menu.help.sendFeedback | Send Feedback… | Menu bar > Help > Send Feedback… | window feedback | Mac | yes |
+| menu.help.support | StreamSetu Support | Menu bar > Help > StreamSetu Support | explained only | Mac | yes |
+| menu.help.userGuide | User Guide | Menu bar > Help > User Guide | explained only | Mac | yes |
 | menu.navigate.home | Home | Menu bar > Navigate > Home | tab Home | Mac | yes |
 | menu.navigate.liveTV | Live TV | Menu bar > Navigate > Live TV | tab Live TV | Mac | yes |
 | menu.navigate.movies | Movies | Menu bar > Navigate > Movies | tab Movies | Mac | yes |

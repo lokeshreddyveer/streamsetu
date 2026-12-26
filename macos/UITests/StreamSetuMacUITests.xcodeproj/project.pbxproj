@@ -7,16 +7,32 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		064E908DDEF2B6F6BA5FFD7E /* ReleaseBaselineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B38F6634EA46BFA01934A5E3 /* ReleaseBaselineTests.swift */; };
+		0978498BA3521CEFAC93185F /* MusicPerfTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5B31C1E06F52BF874E2E6CA /* MusicPerfTests.swift */; };
+		0CBADF91F358BBA2C5C40297 /* PerfCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE110D9A24EC8D0309FCA827 /* PerfCase.swift */; };
 		13EF93C090DC5CB759716169 /* MacUITestCase.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCF8A3D56EB0DE46A9911E38 /* MacUITestCase.swift */; };
 		4E866E499D709664BB0E866C /* ExploreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40FC833E19E0EF676B0CCF33 /* ExploreTests.swift */; };
 		77AE264A3BE21585D6F844ED /* LaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0930DA718EF0F6B5F3B20E /* LaunchTests.swift */; };
+		828FC115293494F77135BC98 /* PlayerMediaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59FB05216CC9A0A65CAD8FA0 /* PlayerMediaUITests.swift */; };
+		8291758EC55E8EDE8AB14095 /* NetflixNavTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF355848887E39DE84DB0CCD /* NetflixNavTests.swift */; };
+		B1A3E3C719CC2BFCB46C02B9 /* PerfMathTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87143358BD1AD245CE4CF977 /* PerfMathTests.swift */; };
+		C9BB74314A18C857072E8892 /* LibraryScrollPerfTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69DC336EA238AAE1489AAF48 /* LibraryScrollPerfTests.swift */; };
+		F8DA22F12C4AC297FE8E01A4 /* PerfLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2078DE84076E7B0275B2B7B /* PerfLog.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		130D716F52A0344F029137FC /* StreamSetuMacUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = StreamSetuMacUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		40FC833E19E0EF676B0CCF33 /* ExploreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExploreTests.swift; sourceTree = "<group>"; };
 		4C0930DA718EF0F6B5F3B20E /* LaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchTests.swift; sourceTree = "<group>"; };
+		59FB05216CC9A0A65CAD8FA0 /* PlayerMediaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerMediaUITests.swift; sourceTree = "<group>"; };
+		69DC336EA238AAE1489AAF48 /* LibraryScrollPerfTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryScrollPerfTests.swift; sourceTree = "<group>"; };
+		87143358BD1AD245CE4CF977 /* PerfMathTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfMathTests.swift; sourceTree = "<group>"; };
+		AF355848887E39DE84DB0CCD /* NetflixNavTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NetflixNavTests.swift; sourceTree = "<group>"; };
+		B38F6634EA46BFA01934A5E3 /* ReleaseBaselineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleaseBaselineTests.swift; sourceTree = "<group>"; };
+		B5B31C1E06F52BF874E2E6CA /* MusicPerfTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicPerfTests.swift; sourceTree = "<group>"; };
+		BE110D9A24EC8D0309FCA827 /* PerfCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfCase.swift; sourceTree = "<group>"; };
 		CCF8A3D56EB0DE46A9911E38 /* MacUITestCase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacUITestCase.swift; sourceTree = "<group>"; };
+		D2078DE84076E7B0275B2B7B /* PerfLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PerfLog.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -41,7 +57,15 @@
 			children = (
 				40FC833E19E0EF676B0CCF33 /* ExploreTests.swift */,
 				4C0930DA718EF0F6B5F3B20E /* LaunchTests.swift */,
+				69DC336EA238AAE1489AAF48 /* LibraryScrollPerfTests.swift */,
 				CCF8A3D56EB0DE46A9911E38 /* MacUITestCase.swift */,
+				B5B31C1E06F52BF874E2E6CA /* MusicPerfTests.swift */,
+				AF355848887E39DE84DB0CCD /* NetflixNavTests.swift */,
+				BE110D9A24EC8D0309FCA827 /* PerfCase.swift */,
+				D2078DE84076E7B0275B2B7B /* PerfLog.swift */,
+				87143358BD1AD245CE4CF977 /* PerfMathTests.swift */,
+				59FB05216CC9A0A65CAD8FA0 /* PlayerMediaUITests.swift */,
+				B38F6634EA46BFA01934A5E3 /* ReleaseBaselineTests.swift */,
 			);
 			path = StreamSetuMacUITests;
 			sourceTree = "<group>";
@@ -107,7 +131,15 @@
 			files = (
 				4E866E499D709664BB0E866C /* ExploreTests.swift in Sources */,
 				77AE264A3BE21585D6F844ED /* LaunchTests.swift in Sources */,
+				C9BB74314A18C857072E8892 /* LibraryScrollPerfTests.swift in Sources */,
 				13EF93C090DC5CB759716169 /* MacUITestCase.swift in Sources */,
+				0978498BA3521CEFAC93185F /* MusicPerfTests.swift in Sources */,
+				8291758EC55E8EDE8AB14095 /* NetflixNavTests.swift in Sources */,
+				0CBADF91F358BBA2C5C40297 /* PerfCase.swift in Sources */,
+				F8DA22F12C4AC297FE8E01A4 /* PerfLog.swift in Sources */,
+				B1A3E3C719CC2BFCB46C02B9 /* PerfMathTests.swift in Sources */,
+				828FC115293494F77135BC98 /* PlayerMediaUITests.swift in Sources */,
+				064E908DDEF2B6F6BA5FFD7E /* ReleaseBaselineTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

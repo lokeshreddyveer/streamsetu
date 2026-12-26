@@ -6,7 +6,7 @@ import AppKit
 /// The Streaming Services cards in Settings and the top-bar pill menu: the status line is built only from what was recorded, the distribution
 /// note appears once, the pill menu lists exactly its items per state, and Clear Data asks first and clears only the chosen service.
 @Suite("Settings: service cards and pill menu") @MainActor struct SettingsServiceCardTests {
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "reddy-svc-cards-\(UUID().uuidString)")! }
+    private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "reddy-svc-cards-\(UUID().uuidString)")! }
 
     // MARK: status line from CompatibilityResult
 

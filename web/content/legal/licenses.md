@@ -4,12 +4,14 @@ StreamSetu is built with software from other people. Thank you to everyone who m
 
 ## Video playback engines
 
-- **mpv** and **libmpv** play formats the system player cannot (MKV, AVI, RTSP and others). mpv is licensed under the GNU GPL v2 or later, or under the LGPL v2.1 or later when built without GPL components. https://mpv.io
-- **FFmpeg** (libavcodec, libavformat, libavutil, libswscale, libswresample and related libraries) is licensed under the LGPL v2.1 or later, and under the GPL v2 or later where GPL components are enabled. https://ffmpeg.org
-- **libplacebo** (LGPL v2.1), **libass** (ISC), **dav1d** (BSD 2-clause), **HarfBuzz**, **FreeType**, **FriBidi**, **zlib** and **GnuTLS / nettle / hogweed** (LGPL v2.1 or later) are used by the playback stack.
-- **MPVKit** packages these libraries for Apple platforms. https://github.com/mpvkit/MPVKit
+StreamSetu's own code is proprietary. The playback libraries below are separate programs by other people, under their own licences, and those licences apply to them. Nothing in the StreamSetu licence takes away rights you have under them.
 
-The source code of the LGPL and GPL components is available from the project sites above. The versions used by this app are available on request at the contact address on the Privacy Policy.
+- **Mac app.** The optional playback engine is **mpv** and **libmpv** with FFmpeg 9.0.1, taken unmodified from the IINA 1.5.1 release and kept in the app's Frameworks folder. As built, **FFmpeg and mpv are licensed under the GNU General Public License, version 2 or later** (FFmpeg is configured with `--enable-gpl`, and mpv is built with Rubber Band, also GPL-2.0-or-later). Also in that folder: **libplacebo, libsoxr, libbluray, libudfread and FriBidi** (LGPL 2.1 or later), **libass** (ISC), **dav1d** (BSD 2-clause), **SVT-AV1** (BSD 3-clause Clear and the AOMedia patent licence), **LuaJIT, Little CMS, HarfBuzz, Fontconfig, Brotli, libbs2b** (MIT), **MuJS** (ISC), **FreeType** (FreeType Licence), **libwebp, libjxl, libvorbis, libogg, Speex** (BSD 3-clause), **libarchive, LZ4, Zstandard** (BSD), **zimg** (WTFPL), **uchardet** (MPL, GPL or LGPL; the LGPL option is used), **libjpeg-turbo** (IJG, BSD, Zlib) and **libunibreak** (Zlib). The full list, the licence texts and the source offer are in the file ThirdPartyNotices-libmpv.txt inside the app.
+- **iPhone and iPad app.** Playback uses **MPVKit** 1.1.0 (https://github.com/mpvkit/MPVKit), the LGPL build, which statically contains mpv (built without GPL parts) and FFmpeg 9.0.2, licensed under the **GNU Lesser General Public License, version 3 or later**, with libplacebo, libass, dav1d, GnuTLS, Nettle, GMP, OpenSSL, FreeType, HarfBuzz, FriBidi, Little CMS and others under their own licences.
+- **Fire TV and Android TV app.** Playback uses **libmpv-android** 0.4.1, which contains mpv and FFmpeg licensed under the **GNU General Public License, version 3 or later** as built, with mbed TLS and dav1d.
+- **Audio fingerprinting (Mac app).** **Chromaprint** 1.6.2 (Copyright (c) 2010-2016 Lukas Lalinsky) is included unmodified. Its own code is MIT; it contains parts of FFmpeg, so as a whole it is **LGPL 2.1**. https://acoustid.org/chromaprint
+
+The source code of the GPL and LGPL components, for the versions this app uses, is available from the project sites (https://mpv.io, https://ffmpeg.org, https://github.com/iina/iina, https://github.com/mpvkit/MPVKit, https://github.com/jarnedemeulemeester/libmpv-android, https://github.com/acoustid/chromaprint) and on request at the contact address on the Privacy Policy. The complete licence texts and a full component list are in the file THIRD_PARTY_NOTICES.md and the legal/third-party-licenses folder of the source package.
 
 ## Updates and build tools
 
@@ -38,4 +40,4 @@ The source code of the LGPL and GPL components is available from the project sit
 
 ## Website
 
-The StreamSetu web player uses **hls.js** (Apache 2.0) and **mpegts.js** (Apache 2.0), and **Next.js** and **React** (MIT).
+The StreamSetu website is built with **Next.js** (MIT, Vercel, Inc.) and **React** (MIT, Meta Platforms, Inc. and affiliates), and uses the **Sora** typeface, licensed under the SIL Open Font License 1.1 (Copyright The Sora Project Authors).

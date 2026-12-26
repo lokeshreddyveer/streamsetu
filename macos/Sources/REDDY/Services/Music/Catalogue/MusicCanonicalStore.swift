@@ -129,14 +129,15 @@ final class MusicCanonicalStore: @unchecked Sendable {
 
     /// Writes pending changes now (the app does this on a timer; tests call it).
     func flush() {
-        let data: Data? = lock.withLock {
+        // Only the copy of the records is taken under the lock; the sort and the encoding (the slow part) run after it is released, so a row lookup on the main thread is not held up.
+        let list: [MusicCanonicalTrack]? = lock.withLock {
             guard dirty else { return nil }
             dirty = false
-            let list = entries.values.sorted { $0.key < $1.key }
-            let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
-            return try? enc.encode(list)
+            return Array(entries.values)
         }
-        guard let data else { return }
+        guard let list else { return }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+        guard let data = try? enc.encode(list.sorted { $0.key < $1.key }) else { return }
         writeLock.withLock {
             try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)

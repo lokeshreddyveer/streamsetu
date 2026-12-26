@@ -23,7 +23,7 @@ object MultiviewLayout {
         else -> listOf(TileRect(0f, 0f, 0.5f, 0.5f), TileRect(0.5f, 0f, 0.5f, 0.5f), TileRect(0f, 0.5f, 0.5f, 0.5f), TileRect(0.5f, 0.5f, 0.5f, 0.5f))
     }
 
-    /** The same layouts for a tall screen (a phone held upright): two are stacked, and the large primary of three sits on top. */
+    /** The same layouts for a tall screen: two are stacked, and the large primary of three sits on top. */
     private fun portraitRects(count: Int): List<TileRect> = when (count) {
         0 -> emptyList()
         1 -> listOf(TileRect(0f, 0f, 1f, 1f))

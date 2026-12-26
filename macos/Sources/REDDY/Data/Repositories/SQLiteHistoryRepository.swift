@@ -152,6 +152,7 @@ final class SQLiteHistoryRepository: HistoryRepository {
             let movies = try d.query("SELECT item_id FROM watch_progress WHERE completed=1 AND kind='movie'", []) { $0.string(0) }
             let series = try d.query("""
                 SELECT e.series_id FROM episodes e LEFT JOIN watch_progress p ON p.item_id = e.id AND p.completed = 1
+                WHERE e.series_id IN (SELECT e2.series_id FROM watch_progress p2 JOIN episodes e2 ON e2.id = p2.item_id WHERE p2.completed = 1)
                 GROUP BY e.series_id HAVING COUNT(p.item_id) = COUNT(*)
                 """, []) { $0.string(0) }
             return Set(movies + series)
@@ -166,7 +167,9 @@ final class SQLiteHistoryRepository: HistoryRepository {
             }
             let series = try d.query("""
                 SELECT e.series_id, SUM(CASE WHEN p.completed = 1 THEN 1.0 WHEN p.duration_seconds > 0 THEN p.position_seconds / p.duration_seconds ELSE 0 END) / COUNT(*) AS f
-                FROM episodes e LEFT JOIN watch_progress p ON p.item_id = e.id GROUP BY e.series_id HAVING f > 0 AND f < 1
+                FROM episodes e LEFT JOIN watch_progress p ON p.item_id = e.id
+                WHERE e.series_id IN (SELECT e2.series_id FROM watch_progress p2 JOIN episodes e2 ON e2.id = p2.item_id)
+                GROUP BY e.series_id HAVING f > 0 AND f < 1
                 """, [], { ($0.string(0), $0.double(1)) })
             for row in series { out[row.0] = row.1 }
             return out
@@ -192,7 +195,7 @@ final class SQLiteHistoryRepository: HistoryRepository {
     func endSession(id: Int64, outcome: String, error: String?) throws {
         try db.write { c in
             try c.execute("UPDATE playback_sessions SET ended_at=?, outcome=?, error=? WHERE id=?", [Date(), outcome, error.map(CredentialRedactor.redact), id])
-            try c.execute("DELETE FROM playback_sessions WHERE id NOT IN (SELECT id FROM playback_sessions ORDER BY id DESC LIMIT 20000)")
+            try c.execute("DELETE FROM playback_sessions WHERE id <= (SELECT MAX(id) FROM playback_sessions) - 20000")          // by primary key: reads nothing when there is nothing to trim
         }
     }
 }

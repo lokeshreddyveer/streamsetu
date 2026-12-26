@@ -44,12 +44,18 @@ actor MusicFetch {
         self.store = store; self.clock = clock; self.sleep = sleep
     }
 
+    private static func decode<T: Codable & Sendable>(_ saved: MusicDataStore.Row?) async -> (T, Date)? {
+        guard let row = saved else { return nil }
+        return await Task.detached(priority: .userInitiated) { (try? JSONDecoder().decode(T.self, from: row.data)).map { ($0, row.savedAt) } }.value
+    }
+
     static func key(_ parts: String...) -> String { ([schema] + parts).joined(separator: "|") }
 
     /// `keep` says whether a fetched answer is worth saving (an empty page is returned but not saved, so a hiccup is not remembered for hours).
     func value<T: Codable & Sendable>(_ key: String, policy: Policy, keep: @escaping @Sendable (T) -> Bool = { _ in true }, fetch: @escaping @Sendable () async throws -> T) async throws -> Answer<T> {
         let saved = await store.get(key)
-        let decoded: (T, Date)? = saved.flatMap { row in (try? JSONDecoder().decode(T.self, from: row.data)).map { ($0, row.savedAt) } }
+        // Decoded off this actor: every Music page fetch goes through it, so one big page decoding here held the others up.
+        let decoded: (T, Date)? = await Self.decode(saved)
         let age = decoded.map { clock().timeIntervalSince($0.1) }
         if let (v, at) = decoded, let age, age < policy.fresh { return Answer(value: v, source: .saved, savedAt: at) }
         if let (v, at) = decoded, let age, age < policy.ttl {
@@ -58,7 +64,7 @@ actor MusicFetch {
         }
         do {
             let data = try await shared(key, policy: policy, keep: keep, fetch: fetch)
-            return Answer(value: try JSONDecoder().decode(T.self, from: data), source: .network, savedAt: nil)
+            return Answer(value: try await Task.detached(priority: .userInitiated) { try JSONDecoder().decode(T.self, from: data) }.value, source: .network, savedAt: nil)
         } catch {
             if let (v, at) = decoded, let age, age < policy.ttl + policy.staleIfError, !(error is CancellationError) {
                 return Answer(value: v, source: .savedBecauseOffline, savedAt: at)

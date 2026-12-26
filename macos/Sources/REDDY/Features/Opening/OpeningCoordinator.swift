@@ -25,6 +25,8 @@ final class OpeningCoordinator {
     private(set) var revealedAt: Date?
     /// What's New is on screen (after an update, once the opening has gone).
     private(set) var showsWhatsNew = false
+    /// The version opened before this update, kept for What's New (which lists everything newer); read before the new version is recorded as seen.
+    private(set) var whatsNewSince: String?
     /// For review: `SS_INTRO_AT=<seconds>` freezes the opening on that moment and never ends it; `SS_OPENING_VARIANT=standard` picks
     /// the variant that is frozen. `SS_WHATS_NEW=1` shows What's New at once.
     let frozenAt: Double?
@@ -165,6 +167,7 @@ final class OpeningCoordinator {
         let plan = LaunchPlan.decide(introDone: memory.introDone, hasSources: hasSources, seenVersion: memory.seenVersion, current: version,
                                      reducedMotion: variant == .reducedMotion, suppressed: false, preference: memory.preference)
         whatsNewDue = plan.whatsNew
+        if plan.whatsNew { whatsNewSince = memory.seenVersion }
         log.info("destination ready: ok=\(ok, privacy: .public) whatsNew=\(plan.whatsNew, privacy: .public)")
         // An install from before the opening existed has playlists: it gets the short cut, decided while the first frames are still dark.
         if !variantSettled, variant == .firstInstall, plan.variant == .standard, Date().timeIntervalSince(startedAt) < 0.2 {

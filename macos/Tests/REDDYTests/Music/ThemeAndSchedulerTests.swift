@@ -79,7 +79,7 @@ private func contrast(_ a: MusicRGB, _ b: MusicRGB) -> Double { let x = luminanc
     }
 
     @Test func themeChoiceDefaultsToStandardAndPicksTheSeed() {
-        let d = UserDefaults(suiteName: "theme-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "theme-\(UUID().uuidString)")!
         #expect(MusicThemeSettings.palette(d) == .standard)
         MusicThemeSettings.setPalette(.materialPicked, d)
         #expect(MusicThemeSettings.palette(d) == .materialPicked)
@@ -179,7 +179,7 @@ private final class Fake {
                 await MainActor.run { self.sleeps.append(t) }
                 if hang { try? await Task.sleep(for: .seconds(3600)) }
             })
-        return MusicImportScheduler(environment: env, defaults: UserDefaults(suiteName: "sched-\(UUID().uuidString)")!)
+        return MusicImportScheduler(environment: env, defaults: UserDefaults.test(suiteName: "sched-\(UUID().uuidString)")!)
     }
 }
 

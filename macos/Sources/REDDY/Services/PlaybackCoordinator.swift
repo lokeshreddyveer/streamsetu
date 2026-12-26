@@ -16,7 +16,7 @@ final class PlaybackCoordinator {
     private(set) var state: PlaybackState = .idle {
         didSet {
             sleepGuard.update(hold: SleepPolicy.shouldKeepAwake(state: state, hasPlayback: current != nil))
-            if state != oldValue { noteForTimeline(state) }
+            if state != oldValue { noteForTimeline(state); Perf.event("PlaybackState", "\(oldValue) -> \(state)") }
         }
     }
     /// The last failure and when it happened, kept after a retry replaces the state, so what went wrong can still be explained.
@@ -62,7 +62,8 @@ final class PlaybackCoordinator {
     // Video presentation (see VideoLayout.swift). Overrides are remembered per channel/title.
     private(set) var videoLayout = VideoLayoutSettings()
     private(set) var hasItemLayoutOverride = false
-    var videoSize: CGSize { CGSize(width: metrics.width, height: metrics.height) }
+    /// Its own stored value, so a view that only needs the picture size is not redrawn by every statistics tick.
+    private(set) var videoSize: CGSize = .zero
     private(set) var qualityOptions: [QualityOption] = []
     private(set) var selectedQualityID: String?
     private(set) var audioDelay: Double = 0
@@ -142,7 +143,11 @@ final class PlaybackCoordinator {
     private let pacer = ConnectionPacer()
     /// The provider whose live stream is open right now (nil when nothing live is open).
     private var openLiveSource: UUID?
-    var sessionID: Int64?
+    /// The open row in the session log. Its id is written and read only on `progressQueue`, so starting and ending a session never hold the main thread.
+    var session: SessionRef?
+    final class SessionRef: @unchecked Sendable { var id: Int64? }
+    /// Waits until play bookkeeping already asked for is on disk (tests).
+    func flushBookkeeping() { Self.progressQueue.sync {} }
     private var recordedPlay = false
     var stableTask: Task<Void, Never>?
     private var lastSavedAt = Date.distantPast
@@ -427,16 +432,32 @@ final class PlaybackCoordinator {
         }
     }
 
+    /// Where a seek that has not landed yet is going. While it is set the shown position is the target (the progress bar and the time move the moment the person
+    /// presses), the engine's older position is not shown over it, and a second skip counts from it: three presses of +10 go 30 seconds, never 10 three times.
+    private(set) var seekTarget: TimeInterval?
+    private var seekTargetSetAt = Date.distantPast
+    private var seekGeneration = 0
+
     func seek(to t: TimeInterval) {
         guard !isLive else { return }
-        let target = max(0, min(t, duration ?? t))
-        Task { try? await engine.seek(to: target) }
+        let target = max(0, min(t, duration.map { max(0, $0 - 0.5) } ?? t))
+        seekTarget = target; seekTargetSetAt = Date(); position = target
+        seekGeneration += 1
+        let gen = seekGeneration
+        Task { [weak self] in
+            try? await self?.engine.seek(to: target)
+            // the shown position stays the target until the engine reports it has arrived (see the ticker), or a moment later at most
+            try? await Task.sleep(nanoseconds: UInt64(SeekSmoothing.holdSeconds * 1_000_000_000))
+            guard let self, self.seekGeneration == gen else { return }
+            self.seekTarget = nil
+        }
     }
 
     func seek(by delta: TimeInterval) {
-        if let series = currentEpisode?.1, !isLive, introSkip.isOpeningSkip(from: position, to: position + delta) { introSkip.learn(seriesID: series.id, end: position + delta) }
-        if let series = currentEpisode?.1, !isLive, let d = duration, episodeMarks.isCreditsSkip(from: position, to: position + delta, duration: d) { episodeMarks.learn(seriesID: series.id, from: position, duration: d) }
-        seek(to: position + delta)
+        let from = SeekSmoothing.base(position: position, pendingTarget: seekTarget)
+        if let series = currentEpisode?.1, !isLive, introSkip.isOpeningSkip(from: from, to: from + delta) { introSkip.learn(seriesID: series.id, end: from + delta) }
+        if let series = currentEpisode?.1, !isLive, let d = duration, episodeMarks.isCreditsSkip(from: from, to: from + delta, duration: d) { episodeMarks.learn(seriesID: series.id, from: from, duration: d) }
+        seek(to: from + delta)
     }
 
     func stop() {
@@ -478,6 +499,7 @@ final class PlaybackCoordinator {
     }
 
     // MARK: live rewind
+
 
     /// How far behind the live edge playback is, in seconds. Updated twice a second while a live MPV stream plays.
     private(set) var behindLive: Double = 0
@@ -675,6 +697,7 @@ final class PlaybackCoordinator {
         var req = r
         if !isLive { req.startPosition = position }
         attempt = 0
+        subtitleLoader.clear()          // the new engine starts without the loaded file
         start(req, engineOverride: kind)
     }
 
@@ -718,14 +741,31 @@ final class PlaybackCoordinator {
     var picture: PictureAdjustments { settings.picture }
     func setPicture(_ p: PictureAdjustments) { settings.picture = p.clamped(); engine.setPicture(settings.picture) }
 
-    /// Loads a subtitle file the person chose. Only engines that support it take it.
+    typealias ExternalSubtitle = ExternalSubtitleLoader.Loaded
+    /// The subtitle file the person loaded, as it was read (nil when none). Set by `subtitleLoader`.
+    private(set) var externalSubtitle: ExternalSubtitle?
+    /// Why the last subtitle file could not be loaded, when the person can do something about it (nil otherwise).
+    private(set) var subtitleNotice: String?
+    @ObservationIgnored private lazy var subtitleLoader: ExternalSubtitleLoader = {
+        let loader = ExternalSubtitleLoader(host: .init(
+            supported: { [weak self] in self?.capabilities.externalSubtitles ?? false },
+            session: { [weak self] in self?.generation ?? -1 },
+            hint: { [weak self] in self?.settings.subtitleLanguages.first },
+            add: { [weak self] in self?.engine.addSubtitleFile($0) ?? false },
+            reload: { [weak self] in self?.engine.reloadExternalSubtitle($0) ?? false },
+            refreshTracks: { [weak self] in self?.refreshTracks() }))
+        loader.onChange = { [weak self] in self?.externalSubtitle = $0 }
+        loader.onNotice = { [weak self] in self?.subtitleNotice = $0 }
+        return loader
+    }()
+
+    /// Loads a subtitle file the person chose. Only engines that support it take it. Returns whether the load was started; `completion` says whether the player took the file.
+    /// Reading, detecting the encoding and writing the UTF-8 copy happen off the main actor; picture formats go to the player as they are.
     @discardableResult
-    func loadSubtitleFile(_ url: URL) -> Bool {
-        guard capabilities.externalSubtitles else { return false }
-        let ok = engine.addSubtitleFile(url)
-        if ok { Task { try? await Task.sleep(nanoseconds: 300_000_000); self.refreshTracks() } }
-        return ok
-    }
+    func loadSubtitleFile(_ url: URL, completion: ((Bool) -> Void)? = nil) -> Bool { subtitleLoader.load(url, completion: completion) }
+
+    /// Reads the subtitle file again as the given encoding (nil: work it out again) and shows it in place of the current one.
+    func setSubtitleEncoding(_ encoding: SubtitleEncoding?) { subtitleLoader.setEncoding(encoding) }
 
     func setAudioProcessing(_ m: AudioProcessingMode) { audioProcessing = m; engine.setAudioProcessing(m) }
 
@@ -745,7 +785,7 @@ final class PlaybackCoordinator {
         if kind != .channel { currentChannel = nil; channelVolumeTrim = 0; channelEnginePreference = nil; applyVolume() }
         if kind != .movie { currentMovie = nil }
         if kind != .episode { currentEpisode = nil; upNext = nil; upNextSeries = nil }
-        audioTracks = []; subtitleTracks = []
+        audioTracks = []; subtitleTracks = []; subtitleLoader.clear()
         position = 0; duration = nil
         isPrivate = false          // whatever starts next is an ordinary play unless it asks to be private (after the previous one's progress was handled above)
     }
@@ -806,6 +846,7 @@ final class PlaybackCoordinator {
     }
 
     private func start(_ request: PlaybackRequest, engineOverride: PlaybackEngineKind? = nil) {
+        subtitleLoader.clear()          // loading tears the tracks down; a retry, fallback or reconnect starts without the loaded file
         if request.url.scheme == PortalLink.scheme { startAfterResolvingLink(request, engineOverride: engineOverride); return }
         if !network.isOnline, !request.url.isFileURL { current = request; waitForNetwork(); return }          // a file on this device needs no connection
         generation += 1
@@ -822,7 +863,8 @@ final class PlaybackCoordinator {
         #if os(macOS) || STREAMSETU_MPV
         if let mpv = engine as? MPVPlayerEngine {
             mpv.configuration.hardwareDecoding = settings.hardwareDecoding
-            mpv.configuration.deinterlace = settings.deinterlace.isOn(live: request.isLive)
+            mpv.configuration.deinterlace = settings.deinterlace.forced
+            mpv.configuration.deinterlaceAutomatic = settings.deinterlace.detects
             mpv.configuration.hlsBitrate = settings.videoQuality.mpvHLSBitrate
             mpv.configuration.cacheSeconds = buffering.mpvCacheSeconds
             mpv.configuration.resumeThreshold = buffering.mpvResumeThreshold(live: request.isLive)
@@ -959,8 +1001,12 @@ final class PlaybackCoordinator {
     private func onFirstPlay() {
         guard let r = current else { return }
         if !isPrivate {
-            try? historyRepo.recordPlay(itemID: r.itemID, kind: r.kind, title: r.title)
-            sessionID = try? historyRepo.beginSession(itemID: r.itemID, engine: activeEngine.rawValue)
+            let repo = historyRepo, ref = SessionRef(), engineName = activeEngine.rawValue
+            session = ref
+            Self.progressQueue.async {          // the database may be busy with a sync: the player's opening does not wait for it
+                try? repo.recordPlay(itemID: r.itemID, kind: r.kind, title: r.title)
+                ref.id = try? repo.beginSession(itemID: r.itemID, engine: engineName)
+            }
         }
         applySubtitleStyle()
         engine.setPicture(picture)
@@ -1097,6 +1143,7 @@ final class PlaybackCoordinator {
 
     private func onEnded() {
         guard let r = current, !r.isCatchup else { return }
+        Self.progressQueue.sync {}          // a queued position save must not land after this and undo it
         if !isPrivate { try? historyRepo.markWatched(itemID: r.itemID, kind: r.kind, seriesID: r.seriesID, duration: duration ?? position) }
         endSession(outcome: "ended", error: nil)
         if !r.isLive, queueAdvance?() == true { return }          // a title the person lined up comes before the next episode
@@ -1148,13 +1195,19 @@ final class PlaybackCoordinator {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 500_000_000)
                 guard let self else { return }
-                self.position = self.engine.position
+                let reported = self.engine.position
+                if let target = self.seekTarget {
+                    // a seek in flight: keep showing where it goes; once the engine is there, its own position takes over again
+                    if SeekSmoothing.arrived(reported: reported, target: target) { self.seekTarget = nil; self.position = reported }
+                } else { self.position = reported }
                 self.duration = self.engine.duration
                 n += 1
                 if n % 2 == 0 {
                     self.enforceViewingLimit()
                     if self.startOverOffer != nil, let t = self.startOverShownAt, Date().timeIntervalSince(t) > StartOver.showFor { self.startOverOffer = nil }
                     self.metrics = self.engine.metrics
+                    let size = CGSize(width: self.metrics.width, height: self.metrics.height)
+                    if size != self.videoSize { self.videoSize = size }
                     if self.state == .playing { if self.playingSince == nil { self.playingSince = Date() } } else { self.playingSince = nil }
                     let audioOnly = Self.audioOnly(state: self.state, videoWidth: self.metrics.width, secondsPlaying: self.playingSince.map { Date().timeIntervalSince($0) } ?? 0,
                                                    looksLikeRadio: self.looksLikeRadio, isLive: self.isLive)
@@ -1184,6 +1237,8 @@ final class PlaybackCoordinator {
     /// Writes the resume position now (used when the app is about to leave the screen).
     func persistProgress() { saveProgress(force: true) }
 
+    static let progressQueue = DispatchQueue(label: "reddy.progress-save", qos: .userInitiated)
+
     private func saveProgress(force: Bool) {
         guard !isPrivate, settings.rememberPosition, let r = current, !r.isLive, !r.isCatchup else { return }
         // Read the engine itself, not only the copy the ticker refreshes twice a second, so a save made as playback stops or switches is current.
@@ -1193,8 +1248,13 @@ final class PlaybackCoordinator {
             return
         }
         lastSavedAt = Date()
-        try? historyRepo.saveProgress(WatchProgress(itemID: r.itemID, kind: r.kind, seriesID: r.seriesID, positionSeconds: pos,
-                                                   durationSeconds: d, updatedAt: Date(), completed: false))
+        let progress = WatchProgress(itemID: r.itemID, kind: r.kind, seriesID: r.seriesID, positionSeconds: pos,
+                                     durationSeconds: d, updatedAt: Date(), completed: false)
+        let repo = historyRepo
+        let save: @Sendable () -> Void = { try? repo.saveProgress(progress) }
+        // The periodic save never waits on the main thread (a long write can hold the database for seconds). A forced save (leaving, switching)
+        // is on disk when this returns; the serial queue keeps the two in order.
+        if force { Self.progressQueue.sync(execute: save) } else { Self.progressQueue.async(execute: save) }
         Trace.log("progress saved: \(Int(pos)) s of \(Int(d)) s\(force ? " (on leaving)" : "")")
     }
 
@@ -1224,3 +1284,14 @@ final class PlaybackCoordinator {
     }
 
 }
+
+/// How a seek looks while it lands: the rules behind `PlaybackCoordinator.seekTarget`.
+enum SeekSmoothing {
+    /// The longest the target is shown in place of the engine's position after the engine accepted the seek (a slow network seek then shows the real place).
+    static let holdSeconds: Double = 2.5
+    /// The engine is close enough to the target to show its own position again (it lands on the nearest frame, and keeps playing after).
+    static func arrived(reported: TimeInterval, target: TimeInterval) -> Bool { reported >= target - 0.75 && reported <= target + 2.0 }
+    /// Where a relative skip counts from: the seek still landing, else the current position.
+    static func base(position: TimeInterval, pendingTarget: TimeInterval?) -> TimeInterval { pendingTarget ?? position }
+}
+

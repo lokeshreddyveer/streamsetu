@@ -813,7 +813,7 @@ private final class Clock0: @unchecked Sendable {
     }
 
     @Test func registrySettingDefaultsToOn() {
-        let d = UserDefaults(suiteName: "ytm-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "ytm-test-\(UUID().uuidString)")!
         #expect(YouTubeMusicSettings.useCipherRegistry(d))
         YouTubeMusicSettings.setUseCipherRegistry(false, defaults: d)
         #expect(!YouTubeMusicSettings.useCipherRegistry(d))

@@ -185,10 +185,14 @@ fun Modifier.progressFill(progress: Float, track: Color, fill: Color): Modifier 
     return this.drawBehind { drawRect(track); drawRect(fill, size = Size(size.width * shown.value.coerceIn(0f, 1f), size.height)) }
 }
 
-/** A slow drift into the picture (3 % over 9 s) for a featured picture, once per [key] while it is shown; moving only a layer, nothing is drawn again. None with reduced motion. */
+/**
+ * A slow drift into the picture (3 % over 9 s) for a featured picture, once per [key] while it is shown; moving only a layer, nothing is drawn again. None with reduced motion.
+ * None on a low-end box either: the slideshow changes every 9 s, so the drift ran all the time, and every frame of it made the GPU draw the hero (and the page around it) again,
+ * which is what the rows and the remote were waiting on. The picture is the same, only still.
+ */
 @Composable
 fun Modifier.kenBurns(key: Any): Modifier {
-    if (reducedMotion()) return this
+    if (reducedMotion() || app.streamsetu.tv.Perf.lowEnd(androidx.compose.ui.platform.LocalContext.current)) return this
     val k = remember(key) { androidx.compose.animation.core.Animatable(1f) }
     LaunchedEffect(key) { k.animateTo(1.03f, tween(9000, easing = LinearEasing)) }
     return this.graphicsLayer { scaleX = k.value; scaleY = k.value }

@@ -87,7 +87,7 @@ private func track(_ id: String, _ title: String = "", artist: String = "Artist"
         #expect(MusicTrackOrdering(encoded: o.encoded) == o)
         #expect(MusicTrackOrdering(encoded: "nonsense") == nil)
         let suite = "music.lists.tests.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: suite))
+        let d = try #require(UserDefaults.test(suiteName: suite))
         defer { d.removePersistentDomain(forName: suite) }
         MusicOrderingMemory.save(o, for: "local:1", defaults: d)
         MusicOrderingMemory.save(MusicTrackOrdering(field: .title), for: "local:2", defaults: d)
@@ -107,7 +107,7 @@ private func track(_ id: String, _ title: String = "", artist: String = "Artist"
         #expect(!c.effective(width: 480).has(.artist) && c.effective(width: 480).has(.duration))
         #expect(c.effective(width: 0) == c)
         let suite = "music.columns.tests.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: suite))
+        let d = try #require(UserDefaults.test(suiteName: suite))
         defer { d.removePersistentDomain(forName: suite) }
         c.save(d)
         #expect(MusicTrackColumns.load(d) == c)

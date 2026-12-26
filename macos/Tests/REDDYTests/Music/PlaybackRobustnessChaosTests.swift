@@ -133,7 +133,7 @@ private final class Rig {
         provider = ChaosProvider(clock: clock, memory: memory, id: providerID)
         configure(provider)
         let suite = "music.chaos." + UUID().uuidString
-        let d = try #require(UserDefaults(suiteName: suite))
+        let d = try #require(UserDefaults.test(suiteName: suite))
         d.removePersistentDomain(forName: suite)
         let reg = MusicRegistry(defaults: d)
         reg.register(provider); reg.setEnabled(true, id: provider.info.id)

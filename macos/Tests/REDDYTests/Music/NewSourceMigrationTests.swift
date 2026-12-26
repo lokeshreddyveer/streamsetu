@@ -10,7 +10,7 @@ private struct PluginStub: MusicProvider {
 @Suite("New built-in sources start on once") @MainActor struct NewSourceMigrationTests {
     private func defaults() -> UserDefaults {
         let suite = "music.newsource.tests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suite) ?? .standard
+        let d = UserDefaults.test(suiteName: suite) ?? .standard
         d.removePersistentDomain(forName: suite)
         return d
     }

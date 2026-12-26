@@ -20,7 +20,7 @@ struct ExploreReviewFixesTests {
     // 1. opening Charts after the choice was changed on another tab shows the new choice, not the old chart
     @MainActor @Test func chartsOpenedAfterAChoiceOnAnotherTabShowTheNewChoice() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("rf-\(UUID().uuidString)", isDirectory: true)
-        let suite = "rf.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "rf.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
@@ -41,7 +41,7 @@ struct ExploreReviewFixesTests {
     // 7. a genre that nothing can cut the new choice to is dropped, not left with no control to clear it
     @MainActor @Test func aGenreIsDroppedWhenTheNewTypeHasNoSourceThatCutsToIt() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("rf-\(UUID().uuidString)", isDirectory: true)
-        let suite = "rf.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "rf.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)

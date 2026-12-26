@@ -9,7 +9,7 @@ struct ExploreUIStateTests {
     private func rig(region: String = "us", enable: [String] = [ITunesChartsDiscoveryProvider.id], fetcher: (any ExploreFetching)? = nil, defaults existing: UserDefaults? = nil) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("uistate-\(UUID().uuidString)", isDirectory: true)
         let suite = "uistate.\(UUID().uuidString)"
-        let defaults = existing ?? UserDefaults(suiteName: suite)!
+        let defaults = existing ?? UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in enable { hub.registry.setEnabled(true, id: id) }
@@ -34,7 +34,7 @@ struct ExploreUIStateTests {
     // MARK: customize Discover
 
     @Test func theDiscoverLayoutIsKeptAndAShelfAddedLaterStillAppears() {
-        let suite = "uilayout.\(UUID().uuidString)"; let d = UserDefaults(suiteName: suite)!
+        let suite = "uilayout.\(UUID().uuidString)"; let d = UserDefaults.test(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         var l = ExploreDiscoverLayout()
         l.hidden.insert("communityFavorites"); l.move("exploreByLanguage", by: -1); l.save(d)
@@ -312,7 +312,7 @@ struct ExploreUIStateTests {
 
     private func releaseRig(_ loader: @escaping ExploreReleaseLoader) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("uistate-\(UUID().uuidString)", isDirectory: true)
-        let suite = "uistate.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "uistate.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         hub.registry.setEnabled(true, id: ITunesChartsDiscoveryProvider.id)

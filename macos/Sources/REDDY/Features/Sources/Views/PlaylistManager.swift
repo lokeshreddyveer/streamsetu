@@ -89,7 +89,7 @@ struct PlaylistManager: View {
     private func dot(_ s: PlaylistSource) -> Color {
         if let p = state.syncProgress[s.id]?.state { if case .failed = p { return ColorTokens.danger }; if p.isBusy { return ColorTokens.warning } }
         if !s.enabled { return ColorTokens.textTertiary }
-        return s.syncStatus == "failed" ? ColorTokens.danger : s.syncStatus == "completed" ? ColorTokens.success : ColorTokens.textTertiary
+        return s.syncStatus == "failed" ? ColorTokens.danger : s.syncStatus == "completed" ? ColorTokens.success : s.syncStatus == "partial" ? ColorTokens.warning : ColorTokens.textTertiary
     }
 }
 
@@ -408,7 +408,7 @@ private struct PlaylistSectionView: View {
     }
     private var statusColor: Color {
         if let s = progress?.state { if case .failed = s { return ColorTokens.danger }; if s.isBusy { return ColorTokens.warning } }
-        return source.syncStatus == "completed" ? ColorTokens.success : source.syncStatus == "failed" ? ColorTokens.danger : ColorTokens.textTertiary
+        return source.syncStatus == "completed" ? ColorTokens.success : source.syncStatus == "failed" ? ColorTokens.danger : source.syncStatus == "partial" ? ColorTokens.warning : ColorTokens.textTertiary
     }
 
     private func test() async {

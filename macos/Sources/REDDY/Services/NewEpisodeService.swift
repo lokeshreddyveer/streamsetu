@@ -79,7 +79,7 @@ final class NewEpisodeService: Sendable {
         try? db.write { c in
             try c.execute("DELETE FROM new_episodes WHERE discovered_at < ?", [now.addingTimeInterval(-Self.keepFor)])
             try c.execute("DELETE FROM new_episodes WHERE episode_id IN (SELECT item_id FROM watch_progress)")
-            try c.execute("DELETE FROM new_episodes WHERE episode_id NOT IN (SELECT id FROM episodes)")
+            try c.execute("DELETE FROM new_episodes WHERE NOT EXISTS (SELECT 1 FROM episodes e WHERE e.id = new_episodes.episode_id)")
         }
     }
 }

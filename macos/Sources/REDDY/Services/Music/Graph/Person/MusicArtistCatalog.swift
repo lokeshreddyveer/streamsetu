@@ -122,7 +122,7 @@ struct MusicArtistCatalog: Hashable, Sendable {
     }
 
     var years: [Int] { (songs + albums.map(\.entry) + films).compactMap(\.year).filter { (1850...2100).contains($0) } }
-    var yearSpan: ClosedRange<Int>? { years.min().flatMap { lo in years.max().map { lo...$0 } } }
+    var yearSpan: ClosedRange<Int>? { let ys = years; guard let lo = ys.min(), let hi = ys.max() else { return nil }; return lo...hi }   // the years are worked out once, not three times
 
     /// Distinct language codes of the songs and films, most songs first.
     var languages: [(code: String, count: Int)] { MusicArtistFacets.languages(in: songs.isEmpty ? films : songs) }

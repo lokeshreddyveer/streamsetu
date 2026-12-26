@@ -23,8 +23,16 @@ enum MusicSongIdentity {
                   version: versionTag(t.title), durationMs: t.durationMs, isrc: t.isrc?.uppercased())
     }
 
+    // Both keys depend only on their words and are asked for by every row on every redraw: worked out once per distinct input.
+    private static let titleMemo = MusicBoundedMemo<[String], String>(capacity: 8_192)
+    private static let artistMemo = MusicBoundedMemo<[String], Set<String>>(capacity: 4_096)
+
     /// The spelling-tolerant key of the song's core title: display noise, bracketed asides and film suffixes gone.
     static func titleKey(_ title: String, artists: [String] = []) -> String {
+        titleMemo.value(for: [title] + artists) { computeTitleKey(title, artists: artists) }
+    }
+
+    private static func computeTitleKey(_ title: String, artists: [String]) -> String {
         var core = MusicDisplayTitle.clean(title: title, artists: artists).title
         core = core.replacingOccurrences(of: #"[\(\[\{（【][^\)\]\}）】]*[\)\]\}）】]"#, with: " ", options: .regularExpression)
         for d in [" - ", " – ", " — "] { if let r = core.range(of: d) { core = String(core[..<r.lowerBound]) } }
@@ -34,6 +42,10 @@ enum MusicSongIdentity {
 
     /// Credited people as keys: channels and compilation labels are not people, so they never count for or against a match.
     static func artistKeys(_ names: [String]) -> Set<String> {
+        artistMemo.value(for: names) { computeArtistKeys(names) }
+    }
+
+    private static func computeArtistKeys(_ names: [String]) -> Set<String> {
         var out = Set<String>()
         for n in names {
             for part in MusicLyricsQueryBuilder.names(n) {
@@ -133,12 +145,16 @@ enum MusicSongIdentity {
         let sigs = tracks.map(signature(for:))
         var groups: [Group] = []
         var sigOf: [[Signature]] = []
+        var byKey: [String: [Int]] = [:]
         for (i, t) in tracks.enumerated() {
             let m = Member(rank: startRank + i, track: t, kind: classify(t))
-            if let gi = groups.indices.first(where: { g in sigOf[g].contains { sameSong($0, sigs[i]) } }) {
+            // Two tracks can only be the same song when title and version are equal (see `sameSong`), so only the groups under that key are compared: a long list is no longer compared against every earlier group.
+            let bucket = (sigs[i].titleKey + "\u{1}" + (sigs[i].version ?? "\u{0}"))
+            if let gi = (byKey[bucket] ?? []).first(where: { g in sigOf[g].contains { sameSong($0, sigs[i]) } }) {
                 groups[gi].members.append(m); sigOf[gi].append(sigs[i])
             } else {
                 groups.append(Group(rank: m.rank, members: [m])); sigOf.append([sigs[i]])
+                byKey[bucket, default: []].append(groups.count - 1)
             }
         }
         for gi in groups.indices {

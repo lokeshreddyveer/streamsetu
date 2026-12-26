@@ -176,7 +176,7 @@ import Foundation
     }
 
     @Test func settingsTravelButOnlyTheOnesOnTheList() throws {
-        let da = UserDefaults(suiteName: "sync-a-\(UUID().uuidString)")!, dbb = UserDefaults(suiteName: "sync-b-\(UUID().uuidString)")!
+        let da = UserDefaults.test(suiteName: "sync-a-\(UUID().uuidString)")!, dbb = UserDefaults.test(suiteName: "sync-b-\(UUID().uuidString)")!
         let a = try Device(defaults: da), b = try Device(defaults: dbb)
         da.set("Dracula", forKey: "settings.theme"); da.set(true, forKey: "settings.autoresume"); da.set(45, forKey: "playlist.\(UUID().uuidString.lowercased()).guideshift")
         da.set("secret", forKey: "parental.pinhash"); da.set("x", forKey: "somethingelse")

@@ -42,7 +42,9 @@ enum MusicSection: String, CaseIterable, Identifiable, Sendable {
 /// Nothing touches the network until the consent screen has been completed.
 @MainActor @Observable
 final class MusicHub {
-    static let shared = MusicHub()
+    static let shared: MusicHub = { let hub = MusicHub(); sharedExists = true; return hub }()
+    /// Whether `shared` has been made. Music is built when first needed (MainShell starts it after the opening), so quitting before then has nothing of it to save.
+    private(set) static var sharedExists = false
 
     let registry: MusicRegistry
     let library: MusicLibrary
@@ -106,7 +108,7 @@ final class MusicHub {
         resolver.log = MusicPlaybackLog.shared
         resolver.chain = MusicSourceChain(store: .shared, registry: registry)
         self.lyrics = MusicLyricsService(registry: registry, cacheDirectory: directory.appendingPathComponent("Lyrics", isDirectory: true))
-        self.downloads = MusicDownloads(resolver: resolver, directory: directory.appendingPathComponent("Downloads", isDirectory: true))
+        self.downloads = MusicDownloads(resolver: resolver, directory: directory.appendingPathComponent("Downloads", isDirectory: true), scanInBackground: true)
         self.scrobbler = MusicScrobbler(registry: registry, library: library)
         self.plugins = MusicPluginManager(registry: registry, directory: directory.appendingPathComponent("Plugins", isDirectory: true))
         self.searchModel = MusicSearchModel(registry: registry, defaults: defaults)

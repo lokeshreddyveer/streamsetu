@@ -3,7 +3,7 @@ import Foundation
 @testable import REDDY
 
 @Suite struct StartStatsTests {
-    private func stats() -> StartStats { StartStats(defaults: UserDefaults(suiteName: "startstats-\(UUID().uuidString)")!) }
+    private func stats() -> StartStats { StartStats(defaults: UserDefaults.test(suiteName: "startstats-\(UUID().uuidString)")!) }
 
     @Test func startsAreAveragedPerPlaylistAndPlayer() {
         let s = stats(), a = UUID(), b = UUID()
@@ -24,7 +24,7 @@ import Foundation
     }
 
     @Test func theRecordsSurviveARestart() {
-        let d = UserDefaults(suiteName: "startstats-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "startstats-\(UUID().uuidString)")!
         let a = UUID()
         StartStats(defaults: d).recordStart(source: a, engine: .avPlayer, live: false, seconds: 12)
         #expect(StartStats(defaults: d).rows().first?.record.plays == 1)

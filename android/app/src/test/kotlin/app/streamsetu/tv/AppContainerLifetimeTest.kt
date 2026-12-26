@@ -21,7 +21,7 @@ import org.robolectric.annotation.Config
 /**
  * AppContainer joins everything the app does for the whole process (search context wiring, the network watcher, downloads, the player). It has to exist once:
  * the Application, every Activity (also a recreated one) and every Service must be handed the same object. This runs the real Hilt graph and the real
- * MainActivity, PlaybackService and DownloadService, and checks that.
+ * MainActivity and DownloadService, and checks that.
  *
  * "Initialization ran once" is counted from outside the app: AppContainer's init block registers exactly one network callback with the system, so the number of
  * callbacks the system holds is the number of containers that were built. Nothing in the app is there only for this test.
@@ -60,9 +60,6 @@ class AppContainerLifetimeTest {
         val activity = Robolectric.buildActivity(MainActivity::class.java).create()
         assertSame("Activity", fromApplication, activity.get().container)
 
-        val playback = Robolectric.buildService(PlaybackService::class.java).create()
-        assertSame("PlaybackService", fromApplication, playback.get().container)
-
         val downloads = Robolectric.buildService(DownloadService::class.java).create()
         assertSame("DownloadService", fromApplication, downloads.get().container)
 
@@ -91,7 +88,6 @@ class AppContainerLifetimeTest {
         val before = applicationContainer()
         val builtBefore = containersBuilt()
 
-        Robolectric.buildService(PlaybackService::class.java).create()
         Robolectric.buildService(DownloadService::class.java).create().startCommand(0, 1)
 
         assertEquals("starting a service built another container", builtBefore, containersBuilt())
@@ -109,7 +105,6 @@ class AppContainerLifetimeTest {
 
         repeat(3) { applicationContainer() }
         Robolectric.buildActivity(MainActivity::class.java).create().recreate()
-        Robolectric.buildService(PlaybackService::class.java).create()
         Robolectric.buildService(DownloadService::class.java).create()
 
         assertEquals("one container, one init, however many components asked for it", withPlayerOnly + 1, containersBuilt())

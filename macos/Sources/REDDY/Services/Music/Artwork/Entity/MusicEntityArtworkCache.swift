@@ -116,9 +116,11 @@ final class MusicArtworkResolutionCache: @unchecked Sendable {
     func flush() {
         lock.lock()
         saving = false
-        guard dirty, let file, let raw = try? JSONEncoder().encode(data) else { lock.unlock(); return }
+        guard dirty, let file else { lock.unlock(); return }
         dirty = false
+        let snapshot = data          // a copy (the tables are copy-on-write): the encoding below runs without the lock a row lookup on the main thread needs
         lock.unlock()
+        guard let raw = try? JSONEncoder().encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? raw.write(to: file, options: .atomic)
     }

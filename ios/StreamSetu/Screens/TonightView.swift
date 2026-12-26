@@ -29,7 +29,7 @@ struct TonightView: View {
             } else { BrandLoader(size: 40) }
         }
         .navigationTitle("Tonight").atlasScreen("screen.ios.tonight").themed("Tonight")
-        .task(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)") { await load() }
+        .taskWhenShown(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)") { await load() }
     }
 
     private func show(_ s: TonightPlan.Show, live: Bool) -> some View {

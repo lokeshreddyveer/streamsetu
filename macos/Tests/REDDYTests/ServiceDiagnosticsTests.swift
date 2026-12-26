@@ -73,7 +73,7 @@ import Foundation
         d.recordBlocked(.youtube, url: URL(string: "https://consent.example/path?q=1"))
         d.recordFailure(.youtube, error: NSError(domain: NSURLErrorDomain, code: -1009), fallbackURL: URL(string: "https://www.youtube.com/watch?v=1"))
         d.recordBlocked(.hulu, url: URL(string: "https://x.example/"))
-        let m = StreamingServicesSettingsModel(defaults: UserDefaults(suiteName: "diag-\(UUID().uuidString)")!, diagnostics: d)
+        let m = StreamingServicesSettingsModel(defaults: UserDefaults.test(suiteName: "diag-\(UUID().uuidString)")!, diagnostics: d)
         #expect(m.diagnosticLines(.youtube) == ["consent.example: blocked", "www.youtube.com: error -1009"])
         #expect(m.diagnosticHostList(.youtube) == "consent.example\nwww.youtube.com")
         m.clearDiagnostics(.youtube)

@@ -13,7 +13,18 @@ protocol LockAuthenticator: Sendable {
 }
 
 struct SystemAuthenticator: LockAuthenticator {
+    /// The answer is kept for a few seconds: `method`, `canEnable` and the launch lock each asked, and each ask builds an `LAContext` and queries the system.
+    private static let memo = Locked<(at: Date, value: String?)?>(nil)
+    private static let memoSeconds: TimeInterval = 10
+
     func availableMethod() -> String? {
+        if let m = Self.memo.value, Date().timeIntervalSince(m.at) < Self.memoSeconds, m.at <= Date() { return m.value }
+        let v = Self.probe()
+        Self.memo.withLock { $0 = (Date(), v) }
+        return v
+    }
+
+    private static func probe() -> String? {
         let c = LAContext()
         var err: NSError?
         guard c.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) else { return nil }

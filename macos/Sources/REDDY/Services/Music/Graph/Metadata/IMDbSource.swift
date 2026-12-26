@@ -99,7 +99,7 @@ enum MusicIMDbParser {
                 let r: MusicDraftRef; var d = MusicEntityDraft(kind: .person, name: p.name, provisional: p.id == nil)
                 if let id = p.id { r = .external(.person, ExternalID(.imdbName, id)); d.externalIDs = [ExternalID(.imdbName, id)] }
                 else { let k = "imdb|" + imdbID + "|" + MusicGraphText.latin(p.name); r = .local(.person, k); d.externalIDs = [ExternalID(.canon, k)]; d.attrs["nameOnly"] = "1" }
-                if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, d)) }
+                b.appendNew(MusicSourceDraft(r, d))
                 var a = EdgeAttributes(); if pred == .hasCast { a.creditOrder = i }
                 var c = MusicClaimDraft(subject: film, predicate: pred, object: r, role: role, attributes: a, order: pred == .hasCast ? i : nil, creditLevel: .film, confidence: 0.85,
                                         evidence: ["imdb-json-ld"], sourceRef: imdbID)

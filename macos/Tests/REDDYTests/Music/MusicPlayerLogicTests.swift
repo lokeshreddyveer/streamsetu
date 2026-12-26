@@ -46,7 +46,7 @@ private func candidate(_ id: String, _ title: String, artist: String = "Artist",
 @MainActor
 private func makeRegistry(_ providers: [FakeAudio]) throws -> MusicRegistry {
     let suite = "music.test." + UUID().uuidString
-    let defaults = try #require(UserDefaults(suiteName: suite))
+    let defaults = try #require(UserDefaults.test(suiteName: suite))
     defaults.removePersistentDomain(forName: suite)
     let r = MusicRegistry(defaults: defaults)
     for p in providers { r.register(p); r.setEnabled(true, id: p.info.id) }

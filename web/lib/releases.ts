@@ -42,7 +42,6 @@ export function downloads(r: Release) {
     macIntel: `${base(r)}/StreamSetu-${r.mac}-Intel.dmg`,
     macSplit: split,
     tv: `${base(r)}/${tvFile(r)}`,
-    android: `${base(r)}/StreamSetu-Android-${r.android}.apk`,
     page: `${site.repo}/releases/tag/${r.tag}`,
   };
 }

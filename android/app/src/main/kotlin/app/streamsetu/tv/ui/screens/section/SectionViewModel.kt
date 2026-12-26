@@ -356,9 +356,13 @@ class MoviesSectionViewModel @Inject constructor(c: AppContainer) : SectionViewM
 
     override fun setWatched(card: Card, watched: Boolean) { viewModelScope.launch { c.user.setWatched(card.id, ContentKind.MOVIE, null, watched) } }
 
+    /** The one loop that reads the banner titles' own stories: a new list of titles replaces it (two loops asked the provider for the same titles twice). */
+    private var bannerInfoJob: kotlinx.coroutines.Job? = null
+
     override val banner: StateFlow<List<BannerItem>> = bannerSource().onEach { cards ->
         // The provider's own picture and story for the first few titles, fetched one at a time and kept.
-        viewModelScope.launch { cards.take(6).forEach { card -> val m = card.movie ?: return@forEach; if (info.value[m.id] == null) { c.sync.movieInfo(m)?.let { i -> info.update { it + (m.id to i) } }; delay(150) } } }
+        bannerInfoJob?.cancel()
+        bannerInfoJob = viewModelScope.launch { cards.take(6).forEach { card -> val m = card.movie ?: return@forEach; if (info.value[m.id] == null) { c.sync.movieInfo(m)?.let { i -> info.update { it + (m.id to i) } }; delay(150) } } }
     }.combine(info) { cards, infos ->
         cards.mapNotNull { card ->
             val m = card.movie ?: return@mapNotNull null

@@ -9,6 +9,8 @@ protocol FavoritesRepository: Sendable {
     func move(_ id: String, kind: ContentKind, toFront: Bool) throws
 
     func collections() throws -> [CatalogCollection]
+    /// The collections that can be used as channel lists: empty ones, and those holding at least one channel. One query, not one per collection.
+    func channelListCollections() throws -> [CatalogCollection]
     func createCollection(name: String) throws -> CatalogCollection
     func renameCollection(id: String, name: String) throws
     func deleteCollection(id: String) throws

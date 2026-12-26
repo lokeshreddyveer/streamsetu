@@ -177,7 +177,7 @@ final class SQLiteSmartMixCandidateSource: SmartMixCandidateSource, @unchecked S
                 var ordered: [String] = []
                 func add(_ ids: [String]) { for i in ids where set.insert(i).inserted { ordered.append(i) } }
                 add(try c.query("SELECT t.id FROM \(k.table) t WHERE 1=1\(ok)\(srcClause) ORDER BY \(k.added) DESC, t.id LIMIT ?", argsSource + [nRecent], { $0.string(0) }))
-                add(try c.query("SELECT t.id FROM \(k.table) t WHERE 1=1\(ok)\(srcClause) ORDER BY CAST(COALESCE(NULLIF(t.rating,''),'0') AS REAL) DESC, t.title COLLATE NOCASE, t.id LIMIT ?", argsSource + [nRating], { $0.string(0) }))
+                add(try c.query("SELECT t.id FROM \(k.table) t WHERE 1=1\(ok)\(srcClause) ORDER BY \(RatingRule.sqlValue("t.rating")) DESC, t.title COLLATE NOCASE, t.id LIMIT ?", argsSource + [nRating], { $0.string(0) }))
                 if let lang, !lang.isEmpty {
                     add(try c.query("SELECT t.id FROM content_identity ci JOIN \(k.table) t ON t.id = ci.item_id WHERE ci.kind = '\(k.kind)' AND ci.lang = ?\(ok)\(srcClause) ORDER BY \(k.added) DESC, t.id LIMIT ?",
                                     [lang] + argsSource + [nLang], { $0.string(0) }))
@@ -198,7 +198,7 @@ final class SQLiteSmartMixCandidateSource: SmartMixCandidateSource, @unchecked S
                     }
                 }
                 // The best-rated titles of every genre, so a small genre still has its titles in the pool (genre shelves). One scan per kind, bucketed here.
-                let genreRows = try c.query("SELECT t.id, t.genre FROM \(k.table) t WHERE t.genre IS NOT NULL AND t.genre <> ''\(ok)\(srcClause) ORDER BY CAST(COALESCE(NULLIF(t.rating,''),'0') AS REAL) DESC, t.id LIMIT 12000",
+                let genreRows = try c.query("SELECT t.id, t.genre FROM \(k.table) t WHERE t.genre IS NOT NULL AND t.genre <> ''\(ok)\(srcClause) ORDER BY \(RatingRule.sqlValue("t.rating")) DESC, t.id LIMIT 12000",
                                             argsSource, { ($0.string(0), $0.string(1)) })
                 var perGenre: [String: Int] = [:]
                 let skind: SMKind = k.kind == "movie" ? .movie : .series

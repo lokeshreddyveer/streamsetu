@@ -183,8 +183,9 @@ private struct MVPicker: View {
         .task(id: "\(text)|\(favouritesOnly)") {
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }
-            results = model.find(text, favouritesOnly)
-            guide = model.programmes(for: Array(results.prefix(40).map(\.id)))
+            results = await model.findOffMain(text, favouritesOnly)
+            guard !Task.isCancelled else { return }
+            guide = await model.programmesOffMain(for: Array(results.prefix(40).map(\.id)))
         }
     }
 }

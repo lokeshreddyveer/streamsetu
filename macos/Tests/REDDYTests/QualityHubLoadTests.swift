@@ -84,7 +84,7 @@ import Foundation
     }
 
     @Test func builtInKeyPauseExpiresOnTheClockAndNeverPausesOwnKeys() throws {
-        let name = "quality.pause.\(UUID().uuidString)"; let d = try #require(UserDefaults(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
+        let name = "quality.pause.\(UUID().uuidString)"; let d = try #require(UserDefaults.test(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
         let clock = Clock(); let p = BuiltInKeyPause(storageKey: "k", defaults: d, now: { clock.now })
         p.reportRefused(ownKeyInUse: true); #expect(!p.isPaused)
         p.reportRefused(ownKeyInUse: false); #expect(p.isPaused)

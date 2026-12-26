@@ -28,7 +28,8 @@ struct MusicConcertsSection: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: MusicSpace.sm) {
             Text(Localized.string("Concerts")).font(MusicTokens.rowTitle).accessibilityAddTraits(.isHeader)
-            ForEach(showAll ? concerts : Array(concerts.prefix(Self.shownFirst))) { c in row(c) }
+            let pool = self.pool          // once for all the rows
+            ForEach(showAll ? concerts : Array(concerts.prefix(Self.shownFirst))) { c in row(c, pool: pool) }
             if concerts.count > Self.shownFirst {
                 Button(showAll ? Localized.string("Show fewer") : Localized.string("Show more concerts")) { showAll.toggle() }
                     .buttonStyle(.plain).font(Typography.captionMedium).foregroundStyle(accent).atlas("control.music.concertsMore")
@@ -36,7 +37,7 @@ struct MusicConcertsSection: View {
         }
     }
 
-    private func row(_ c: MusicConcert) -> some View {
+    private func row(_ c: MusicConcert, pool: [MusicTrack]) -> some View {
         let open = opened == c.id
         let mine = SetlistMatcher.match(c, artist: name, pool: pool)
         return VStack(alignment: .leading, spacing: MusicSpace.xxs) {
@@ -79,7 +80,7 @@ struct MusicConcertsSection: View {
     }
 
     /// What the person already has: liked songs first, then what they played.
-    private var pool: [MusicTrack] { hub.library.liked + hub.library.history.map(\.track) }
+    private var pool: [MusicTrack] { hub.library.liked + hub.library.historyIndex.tracks }
 
     private func load() async {
         let client = SetlistFMClient()

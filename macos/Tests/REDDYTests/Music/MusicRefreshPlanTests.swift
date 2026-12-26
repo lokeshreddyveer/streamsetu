@@ -65,7 +65,7 @@ struct MusicRefreshPlanTests {
     }
 
     @Test func theSavedChoiceAndTimeSurviveAndBadValuesAreRepaired() {
-        let d = UserDefaults(suiteName: "music.refresh.test.\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "music.refresh.test.\(UUID().uuidString)")!
         #expect(MusicRefreshSettings.hours(d) == 6 && MusicRefreshSettings.lastRun(d) == nil)
         MusicRefreshSettings.setHours(4, d); MusicRefreshSettings.setLastRun(now, d)
         #expect(MusicRefreshSettings.hours(d) == 4 && MusicRefreshSettings.lastRun(d) == now)

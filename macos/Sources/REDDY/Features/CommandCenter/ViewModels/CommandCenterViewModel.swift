@@ -35,6 +35,8 @@ final class CommandCenterViewModel {
     private var matching: [Channel] = []
     private var loadedFor: UUID??
     private var favorites: Set<String> = []
+    /// Each folder name normalised once when the list loads: normalising it for every channel on every keystroke was most of the filter's cost.
+    private var folderKeys: [String: String] = [:]
 
     func setFavorites(_ f: Set<String>) { if f != favorites { favorites = f; refilter() } }
 
@@ -57,6 +59,7 @@ final class CommandCenterViewModel {
             return (ch, hidden, edited, mapped, Set(clusters.flatMap { $0 }), clusters.count, cats)
         }.value
         channels = r.0; hidden = r.1; edited = r.2; mapped = r.3; duplicateIDs = r.4; duplicateClusters = r.5; categories = r.6
+        folderKeys = Dictionary(uniqueKeysWithValues: categories.map { ($0, MetadataNormalizer.normalize($0)) })
         loadedFor = .some(sid)
         loading = false
         selection = selection.intersection(Set(channels.map(\.id)))
@@ -79,9 +82,22 @@ final class CommandCenterViewModel {
             case .missingCategory: ch.categoryName.nilIfEmpty == nil
             }
         }
-        let searched = q.isEmpty ? channels : channels.filter { $0.normalizedName.contains(q) || MetadataNormalizer.normalize($0.categoryName ?? "").contains(q) }
-        var c: [CCFilter: Int] = [:]
-        for f in CCFilter.allCases where f != .all { c[f] = searched.reduce(0) { $0 + (passes($1, f) ? 1 : 0) } }
+        let searched = q.isEmpty ? channels : channels.filter { $0.normalizedName.contains(q) || ($0.categoryName.flatMap { folderKeys[$0] } ?? "").contains(q) }
+        // One pass over the list for every chip's count (before: one pass per chip, on every keystroke).
+        let chips = CCFilter.allCases.filter { $0 != .all }
+        var c: [CCFilter: Int] = Dictionary(uniqueKeysWithValues: chips.map { ($0, 0) })
+        var fav = 0, hid = 0, edit = 0, dup = 0, noLogo = 0, noGuide = 0, noCat = 0
+        for ch in searched {
+            if favorites.contains(ch.id) { fav += 1 }
+            if hidden.contains(ch.id) { hid += 1 }
+            if edited.contains(ch.id) { edit += 1 }
+            if duplicateIDs.contains(ch.id) { dup += 1 }
+            if ch.logoURL.nilIfEmpty == nil { noLogo += 1 }
+            if !mapped.contains(ch.id) { noGuide += 1 }
+            if ch.categoryName.nilIfEmpty == nil { noCat += 1 }
+        }
+        c[.favorites] = fav; c[.hidden] = hid; c[.edited] = edit; c[.duplicates] = dup
+        c[.missingLogo] = noLogo; c[.missingGuide] = noGuide; c[.missingCategory] = noCat
         c[.all] = searched.count
         counts = c
         matching = filter == .all ? searched : searched.filter { passes($0, filter) }

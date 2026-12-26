@@ -40,12 +40,11 @@ private const val DESCRIPTION = "StreamSetu. A television in a dark room is tune
  * taps and Back are ignored while it plays (Back never leaves the app here). A failed start-up shows a short recovery panel instead of leaving the person stuck.
  */
 @Composable
-fun OpeningLayer(phone: Boolean) {
+fun OpeningLayer() {
     val c = StartupCoordinator
     if (!c.visible) return
     // The frame clock: only while this is on screen and the app is in front (no frames are delivered in the background), and only until the opening completes.
     LaunchedEffect(Unit) { while (c.visible) withFrameNanos { c.onFrame(it) } }
-    if (phone) BackHandler(enabled = c.state != StartupState.FAILED) { /* ignored while the opening plays */ }
     Box(
         Modifier.fillMaxSize()
             // The match-cut opens the teal screen to the whole frame first, then the layer gives way to the app underneath; the reduced-motion still simply fades.
@@ -56,15 +55,15 @@ fun OpeningLayer(phone: Boolean) {
     ) {
         OpeningCanvas({ c.plan?.variant?.let { OpeningTimeline.state(it, c.elapsedMs) } },
             { OpeningExtras(c.exitProgress, matchCut = c.plan?.variant != OpeningVariant.REDUCED, time = c.elapsedMs) }, { c.lightweight }, Modifier.fillMaxSize())
-        if (c.state == StartupState.FAILED) RecoveryPanel(phone, Modifier.align(Alignment.Center))
+        if (c.state == StartupState.FAILED) RecoveryPanel(Modifier.align(Alignment.Center))
     }
 }
 
 /** Shown when the app's start-up failed: what happened, Try again, and Continue (the app opens anyway and reads the library again later). */
 @Composable
-private fun RecoveryPanel(phone: Boolean, modifier: Modifier) {
+private fun RecoveryPanel(modifier: Modifier) {
     val first = remember { FocusRequester() }
-    LaunchedEffect(Unit) { if (!phone) app.streamsetu.tv.ui.components.requestFocusSoon(first, 8) }
+    LaunchedEffect(Unit) { app.streamsetu.tv.ui.components.requestFocusSoon(first, 8) }
     // The remote stays inside the panel: the app underneath cannot take it while the panel is up.
     Column(modifier.widthIn(max = 460.dp).padding(24.dp).focusProperties { exit = { FocusRequester.Cancel } }
         .background(Color(0xE60B1630), RoundedCornerShape(20.dp)).border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(20.dp)).padding(24.dp),

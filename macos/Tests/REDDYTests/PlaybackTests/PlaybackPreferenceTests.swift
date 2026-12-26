@@ -30,6 +30,14 @@ import Foundation
         #expect(r.decide(error: PlaybackError(.unsupportedFormat), attempt: 1, current: .mpv, available: both, isLive: true) == .giveUp)
     }
 
+    @Test func onlyThePerformanceProfileChangesTheSoftwareColourConversion() {
+        func has(_ p: RenderingProfile, _ k: String) -> String? { p.mpvOptions.first { $0.0 == k }?.1 }
+        #expect(has(.performance, "sws-scaler") == "bilinear")
+        #expect(has(.balanced, "sws-scaler") == nil, "the default picture is exactly what it was")
+        #expect(has(.highQuality, "sws-scaler") == nil)
+        #expect(MPVConfiguration().options.contains { $0.0 == "sws-scaler" } == false, "a default configuration sets no conversion option")
+    }
+
     @Test func mpvOptionsFollowTheSettings() {
         var c = MPVConfiguration()
         func opts() -> [String: String] { Dictionary(c.options.map { ($0.0, $0.1) }, uniquingKeysWith: { _, b in b }) }
@@ -48,7 +56,7 @@ import Foundation
     }
 
     @Test func playlistOverridesPersistAndClear() {
-        let d = UserDefaults(suiteName: "pp-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "pp-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         let a = UUID(), b = UUID()
         #expect(s.engineOverride(for: a) == nil && s.bufferingOverride(for: a) == nil)
@@ -61,13 +69,13 @@ import Foundation
     }
 
     @Test func newPlaybackSettingsPersistBackUpAndReset() {
-        let d = UserDefaults(suiteName: "pp-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "pp-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         s.renderingProfile = .highQuality; s.stereoDownmix = true; s.subtitleOutline = false
         let again = AppSettings(defaults: d)
         #expect(again.renderingProfile == .highQuality && again.stereoDownmix && !again.subtitleOutline)
         #expect(again.subtitleStyle.outline == false)
-        let fresh = AppSettings(defaults: UserDefaults(suiteName: "pp-\(UUID().uuidString)")!)
+        let fresh = AppSettings(defaults: UserDefaults.test(suiteName: "pp-\(UUID().uuidString)")!)
         fresh.apply(snapshot: again.snapshot())
         #expect(fresh.renderingProfile == .highQuality && fresh.stereoDownmix)
         again.resetPlayback()

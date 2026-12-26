@@ -36,7 +36,7 @@ import Foundation
     @Test func persistenceRoundTripKeepsOrderAndRecents() {
         var p = P.initial(); p.pin(.hbomax); p.pin(.hulu); p.move(.hulu, to: 1); p.noteOpened(.hulu); p.noteOpened(.peacock)
         #expect(P.decode(p.encoded()) == p)
-        let defaults = UserDefaults(suiteName: "ServicePreferencesTests.\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "ServicePreferencesTests.\(UUID().uuidString)")!
         p.save(to: defaults); #expect(P.load(from: defaults) == p)
         #expect(P.defaultsKey == "streaming.servicePreferences.v1")
     }

@@ -206,6 +206,7 @@ final class SQLiteCatalogRepository: CatalogRepository {
             let prefix = id.uuidString.lowercased() + "|"
             // Cascades remove catalog rows; user data and the search index are keyed by item id and cleaned explicitly.
             try c.execute("DELETE FROM search_docs WHERE source_id=?", [id])
+            try c.execute("DELETE FROM sync_state WHERE name = ?", [Self.partialKey + id.uuidString])
             try c.execute("DELETE FROM people WHERE source_id=?", [id.uuidString.lowercased()])
             try c.execute("DELETE FROM people_done WHERE source_id=?", [id.uuidString.lowercased()])
             for t in ["favorites", "recently_watched", "watch_progress", "hidden_items", "metadata_overrides", "collection_items", "video_layouts"] {
@@ -226,6 +227,23 @@ final class SQLiteCatalogRepository: CatalogRepository {
 
     func updateSyncStatus(sourceID: UUID, status: String, lastSync: Date?) throws {
         try db.write { try $0.execute("UPDATE sources SET sync_status=?, last_sync=COALESCE(?, last_sync) WHERE id=?", [status, lastSync, sourceID]) }
+    }
+
+    private static let partialKey = "catalog-partial."
+    func partialRuns() throws -> [UUID: Int] {
+        let rows: [(String, String)] = try db.read { c in
+            try c.query("SELECT name, value FROM sync_state WHERE name LIKE 'catalog-partial.%'") { ($0.string(0), $0.string(1)) }
+        }
+        var out: [UUID: Int] = [:]
+        for (name, value) in rows { if let id = UUID(uuidString: String(name.dropFirst(Self.partialKey.count))), let n = Int(value), n > 0 { out[id] = n } }
+        return out
+    }
+    func setPartialRuns(_ count: Int, sourceID: UUID) throws {
+        let name = Self.partialKey + sourceID.uuidString
+        try db.write { c in
+            if count > 0 { try c.execute("INSERT OR REPLACE INTO sync_state(name, value) VALUES(?, ?)", [name, String(count)]) }
+            else { try c.execute("DELETE FROM sync_state WHERE name = ?", [name]) }
+        }
     }
 
     func saveCapabilities(_ k: SourceCapabilities, sourceID: UUID) throws {
@@ -462,7 +480,7 @@ final class SQLiteCatalogRepository: CatalogRepository {
         if let watch = q.watch {
             let finished = kind == "movie"
                 ? "\(alias).id IN (SELECT item_id FROM watch_progress WHERE completed=1)"
-                : "\(alias).id IN (SELECT e.series_id FROM episodes e LEFT JOIN watch_progress p ON p.item_id = e.id AND p.completed = 1 GROUP BY e.series_id HAVING COUNT(p.item_id) = COUNT(*))"
+                : "(EXISTS (SELECT 1 FROM episodes x WHERE x.series_id = \(alias).id) AND NOT EXISTS (SELECT 1 FROM episodes e WHERE e.series_id = \(alias).id AND NOT EXISTS (SELECT 1 FROM watch_progress p WHERE p.item_id = e.id AND p.completed = 1)))"
             let begun = kind == "movie"
                 ? "\(alias).id IN (SELECT item_id FROM watch_progress WHERE completed=0 AND position_seconds>30)"
                 : "\(alias).id IN (SELECT series_id FROM watch_progress WHERE series_id IS NOT NULL)"
@@ -529,23 +547,26 @@ final class SQLiteCatalogRepository: CatalogRepository {
 
     /// The languages and qualities that at least one title (or its folder) names, in alphabetical order for languages.
     func filterOptions(sourceID: UUID?, kind: ContentKind) throws -> LibraryFilterOptions {
-        func any(_ q: VODQuery) -> Bool {
+        func any(_ q: VODQuery, _ c: Connection) -> Bool {
             var sql = kind == .movie ? "SELECT 1 FROM movies m JOIN sources s ON s.id=m.source_id AND s.enabled=1 WHERE 1=1" : "SELECT 1 FROM series x JOIN sources s ON s.id=x.source_id AND s.enabled=1 WHERE 1=1"
             var args: [(any SQLConvertible)?] = []
             guard vodWhere(q, alias: kind == .movie ? "m" : "x", kind: kind == .movie ? "movie" : "series", sql: &sql, args: &args) else { return false }
             sql += " LIMIT 1"
-            return ((try? db.read { try $0.query(sql, args) { _ in 1 } }) ?? []).isEmpty == false
+            return ((try? c.query(sql, args) { _ in 1 }) ?? []).isEmpty == false
         }
-        var out = LibraryFilterOptions()
-        for language in LanguageTags.known.sorted() {
-            var q = VODQuery(sourceID: sourceID); q.language = language
-            if any(q) { out.languages.append(language) }
+        // One read for all of the probes (about 25), not one queue hop each.
+        return try db.read { c in
+            var out = LibraryFilterOptions()
+            for language in LanguageTags.known.sorted() {
+                var q = VODQuery(sourceID: sourceID); q.language = language
+                if any(q, c) { out.languages.append(language) }
+            }
+            for quality in LibraryFilterTerms.qualityOrder {
+                var q = VODQuery(sourceID: sourceID); q.quality = quality
+                if any(q, c) { out.qualities.append(quality) }
+            }
+            return out
         }
-        for quality in LibraryFilterTerms.qualityOrder {
-            var q = VODQuery(sourceID: sourceID); q.quality = quality
-            if any(q) { out.qualities.append(quality) }
-        }
-        return out
     }
 
     /// The same film as it appears in the library under the same name, in any playlist or folder (for the best copy and the next best when one does not play).

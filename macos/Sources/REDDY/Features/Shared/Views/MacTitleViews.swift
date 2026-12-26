@@ -12,10 +12,12 @@ struct TitleDialogHost<Content: View>: View {
     var body: some View {
         GeometryReader { g in
             let s = TitlePageLogic.dialogSize(window: g.size)
+            // The shadow is cast by a plain shape of the same size behind the page, not by the page itself: a shadow of live content is drawn again
+            // offscreen on every frame the page scrolls or its backdrop drifts, while the shape's never changes. The page is opaque, so it looks the same.
             content.frame(width: s.width, height: s.height)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(ColorTokens.glassEdge.opacity(0.7), lineWidth: 0.75))
-                .shadow(color: .black.opacity(0.55), radius: 40, y: 20)
+                .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(ColorTokens.background).shadow(color: .black.opacity(0.55), radius: 40, y: 20))
                 .accessibilityAddTraits(.isModal)
                 .position(x: g.size.width / 2, y: g.size.height / 2)
         }
@@ -132,8 +134,14 @@ struct TitleHeroBackground: View {
             LinearGradient(colors: [wash.map { Color(red: $0.r, green: $0.g, blue: $0.b) } ?? Color(hue: hue, saturation: 0.38, brightness: 0.36), Color(hue: hue, saturation: 0.4, brightness: 0.1)],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if let b = art.backdrop {
+                // a slow push-in on the backdrop (on the Mac a Core Animation drift: no SwiftUI layout per frame)
+                #if os(macOS)
+                KenBurnsStill(image: b).frame(maxWidth: .infinity, maxHeight: .infinity).clipped().transition(.opacity)
+                #else
+                // still on the iPhone and iPad: the page scrolls over it, and a SwiftUI drift there is main-thread work on every frame
                 Image(decorative: b, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).clipped().transition(.opacity)
+                #endif
             } else if let p = art.poster {
                 Image(decorative: p, scale: 1).resizable().aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity, maxHeight: .infinity).scaleEffect(1.25).blur(radius: 38).saturation(1.3).opacity(0.85).clipped().transition(.opacity)
@@ -141,6 +149,7 @@ struct TitleHeroBackground: View {
             // legibility: darker where the title sits (left), and a melt into the page at the bottom
             LinearGradient(colors: [Color.black.opacity(0.62), Color.black.opacity(0.18), .clear], startPoint: .leading, endPoint: .trailing)
             LinearGradient(stops: [.init(color: .clear, location: 0.28), .init(color: ColorTokens.background.opacity(0.78), location: 0.78), .init(color: ColorTokens.background, location: 1)], startPoint: .top, endPoint: .bottom)
+            CinematicVignette(strength: 0.45)
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: art.backdrop != nil)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.4), value: art.poster != nil)
@@ -199,39 +208,60 @@ private struct HScrollKey: PreferenceKey {
 }
 
 /// A horizontal row that never clips at an edge: where more lies beyond a side, that side fades out. A row that fits does not fade at all.
+/// The scroll position arrives on every frame of a scroll; it is kept outside the view's state, and the view is updated only when a side starts or stops fading
+/// (or the row is resized), so scrolling a rail does not rebuild it frame by frame.
 struct FadingHScroll<Content: View>: View {
     var fade: CGFloat = 32
     @ViewBuilder let content: Content
-    @State private var offset: CGFloat = 0
-    @State private var contentWidth: CGFloat = 0
-    @State private var viewport: CGFloat = 0
+    @State private var metrics = HScrollLive()
+    @State private var shown = HScrollShown()
     private let space = "fadingHScroll"
 
     var body: some View {
-        let e = TitlePageLogic.fadeEdges(offset: offset, content: contentWidth, viewport: viewport)
-        let f = viewport > 0 ? min(0.45, fade / viewport) : 0
+        let f = shown.viewport > 0 ? min(0.45, fade / shown.viewport) : 0
         ScrollView(.horizontal, showsIndicators: false) {
             content
                 .background(GeometryReader { g in Color.clear.preference(key: HScrollKey.self, value: HScrollMetrics(offset: g.frame(in: .named(space)).minX, width: g.size.width)) })
         }
         .coordinateSpace(name: space)
-        .background(GeometryReader { g in Color.clear.onAppear { viewport = g.size.width }.onChange(of: g.size.width) { _, w in viewport = w } })
-        .onPreferenceChange(HScrollKey.self) { offset = $0.offset; contentWidth = $0.width }
-        .modifier(ExactScrollEdges(offset: $offset, contentWidth: $contentWidth, viewport: $viewport))
-        .mask(LinearGradient(stops: [.init(color: e.leading ? .clear : .black, location: 0), .init(color: .black, location: f), .init(color: .black, location: 1 - f), .init(color: e.trailing ? .clear : .black, location: 1)], startPoint: .leading, endPoint: .trailing))
-        .animation(.easeOut(duration: 0.15), value: e.leading).animation(.easeOut(duration: 0.15), value: e.trailing)
+        .background(GeometryReader { g in Color.clear.onAppear { update(viewport: g.size.width) }.onChange(of: g.size.width) { _, w in update(viewport: w) } })
+        .onPreferenceChange(HScrollKey.self) { update(offset: $0.offset, contentWidth: $0.width) }
+        .modifier(ExactScrollEdges { update(offset: $0, contentWidth: $1, viewport: $2) })
+        .mask(LinearGradient(stops: [.init(color: shown.leading ? .clear : .black, location: 0), .init(color: .black, location: f), .init(color: .black, location: 1 - f), .init(color: shown.trailing ? .clear : .black, location: 1)], startPoint: .leading, endPoint: .trailing))
+        .animation(.easeOut(duration: 0.15), value: shown.leading).animation(.easeOut(duration: 0.15), value: shown.trailing)
     }
+
+    private func update(offset: CGFloat? = nil, contentWidth: CGFloat? = nil, viewport: CGFloat? = nil) {
+        if let offset { metrics.offset = offset }
+        if let contentWidth { metrics.contentWidth = contentWidth }
+        if let viewport { metrics.viewport = viewport }
+        let e = TitlePageLogic.fadeEdges(offset: metrics.offset, content: metrics.contentWidth, viewport: metrics.viewport)
+        let next = HScrollShown(leading: e.leading, trailing: e.trailing, viewport: metrics.viewport)
+        if next != shown { shown = next }
+    }
+}
+
+/// The latest measured position and sizes of a fading row. A plain object: writing to it never updates a view.
+private final class HScrollLive {
+    var offset: CGFloat = 0
+    var contentWidth: CGFloat = 0
+    var viewport: CGFloat = 0
+}
+
+/// What a fading row draws from: which sides fade, and its width.
+private struct HScrollShown: Equatable {
+    var leading = false
+    var trailing = false
+    var viewport: CGFloat = 0
 }
 
 /// Where the system can say exactly how far a row has scrolled and how big it is (iOS 18, macOS 15), it does; elsewhere the measured values stand.
 private struct ExactScrollEdges: ViewModifier {
-    @Binding var offset: CGFloat
-    @Binding var contentWidth: CGFloat
-    @Binding var viewport: CGFloat
+    let update: (_ offset: CGFloat, _ contentWidth: CGFloat, _ viewport: CGFloat) -> Void
     func body(content: Content) -> some View {
         if #available(iOS 18.0, macOS 15.0, *) {
             content.onScrollGeometryChange(for: [CGFloat].self) { g in [-(g.contentOffset.x + g.contentInsets.leading), g.contentSize.width, g.containerSize.width] } action: { _, v in
-                offset = v[0]; contentWidth = v[1]; viewport = v[2]
+                update(v[0], v[1], v[2])
             }
         } else { content }
     }
@@ -330,7 +360,7 @@ struct TitleDetailsGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("DETAILS").font(.system(size: 11, weight: .bold)).tracking(0.8).foregroundStyle(ColorTokens.textTertiary).padding(.bottom, 10).accessibilityAddTraits(.isHeader)
-            ForEach(Array(rows.enumerated()), id: \.element.id) { i, r in
+            ForEach(rows.indexedElements, id: \.element.id) { i, r in
                 if i > 0 { Divider().overlay(ColorTokens.line).padding(.vertical, 9) }
                 if type.isAccessibilitySize { VStack(alignment: .leading, spacing: 3) { label(r); value(r) } }
                 else { HStack(alignment: .firstTextBaseline, spacing: 12) { label(r).frame(width: 82, alignment: .leading); value(r).frame(maxWidth: .infinity, alignment: .leading) } }
@@ -349,7 +379,7 @@ struct TitleDetailsGrid: View {
         case .text(let t): Text(t).font(.system(size: 13.5)).fixedSize(horizontal: false, vertical: true)
         case .people(let people):
             FlowLayout(spacing: 6) {
-                ForEach(Array(people.enumerated()), id: \.offset) { i, p in
+                ForEach(people.indexedElements, id: \.offset) { i, p in
                     Group {
                         if useLinks { NavigationLink(value: p) { Text(p.name + (i < people.count - 1 ? "," : "")).font(.system(size: 13.5, weight: .medium)).foregroundStyle(.tint) }.atlas("screen.person") }
                         else { Button { onPerson(p) } label: { Text(p.name + (i < people.count - 1 ? "," : "")).font(.system(size: 13.5, weight: .medium)).foregroundStyle(.tint) }.atlas("screen.person") }

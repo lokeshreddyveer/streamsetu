@@ -51,7 +51,7 @@ import AppKit
         }
         try c.indexer.commitMovies(source: src, categories: cats.values.filter { $0.kind == .movie }.sorted { $0.sortOrder < $1.sortOrder }, movies: movies)
         try c.indexer.commitSeries(source: src, categories: cats.values.filter { $0.kind == .series }.sorted { $0.sortOrder < $1.sortOrder }, series: shows)
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "persona-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "persona-\(UUID().uuidString)")!)
         state.reload(); state.loaded = true
         return (c, state, art)
     }

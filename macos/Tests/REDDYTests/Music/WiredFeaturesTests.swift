@@ -26,7 +26,7 @@ import Testing
         #expect(MusicTrackMarkRules.clock(125) == "2:05")
     }
     @MainActor @Test func storeKeepsAndForgets() {
-        let d = UserDefaults(suiteName: "marks-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "marks-\(UUID().uuidString)")!
         let s = MusicTrackMarkStore(defaults: d)
         s.edit("x") { $0.loopA = 5 }
         #expect(MusicTrackMarkStore(defaults: d).mark(for: "x").loopA == 5)
@@ -46,7 +46,7 @@ import Testing
 
 @Suite("Collection safety and maintenance") struct MaintenanceTests {
     @Test func readOnlyByDefaultAndLocksWin() {
-        let d = UserDefaults(suiteName: "safety-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "safety-\(UUID().uuidString)")!
         #expect(MusicCollectionSafety.isReadOnly(d) && MusicCollectionSafety.verdict(for: "/a.mp3", d) == .readOnly)
         d.set(false, forKey: MusicCollectionSafety.readOnlyKey)
         #expect(MusicCollectionSafety.verdict(for: "/a.mp3", d) == .allowed)
@@ -133,7 +133,7 @@ import Testing
 
 @Suite("Automation") struct AutomationTests {
     @Test func permissionsDefaultToCautionForOutsideCallers() {
-        let d = UserDefaults(suiteName: "perm-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "perm-\(UUID().uuidString)")!
         #expect(MusicAutomationPermissions.scopes(.localAPI, d).isEmpty && MusicAutomationPermissions.scopes(.link, d) == [.navigate])
         #expect(MusicAutomationPermissions.allows(.palette, .control, d) && !MusicAutomationPermissions.allows(.link, .control, d))
         MusicAutomationPermissions.set([.read], for: .localAPI, d)
@@ -202,7 +202,7 @@ import Testing
         #expect(old?.languages == ["hindi"] && old?.lovedGenres.isEmpty == true, "an older saved copy still reads")
     }
     @Test func volumeCeilingAndConcertMatching() {
-        let d = UserDefaults(suiteName: "ceil-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "ceil-\(UUID().uuidString)")!
         #expect(MusicAccessibilityPrefs.volumeCeiling(d) == 1)
         d.set(true, forKey: MusicAccessibilityPrefs.limitOnKey); d.set(0.6, forKey: MusicAccessibilityPrefs.limitKey)
         #expect(MusicAccessibilityPrefs.volumeCeiling(d) == 0.6)

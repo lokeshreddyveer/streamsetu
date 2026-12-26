@@ -194,6 +194,8 @@ actor SpotifyAuth {
     private let store: SpotifySecretStore
     private let openURL: @Sendable (URL) async -> Bool
     private var refreshing: Task<TokenSet, Error>?
+    /// The access token and when it expires, kept in memory after the first read or refresh: the Keychain was read twice for every API request.
+    private var live: (token: String, expiry: Date)?
     private var appTokenTask: Task<TokenSet, Error>?
     private var appToken: (value: String, expires: Date)?
     nonisolated private let cache: SpotifyAccessCache
@@ -295,6 +297,7 @@ actor SpotifyAuth {
 
     private func clearTokens() {
         store.write(nil, for: Key.access); store.write(nil, for: Key.refresh); store.write(nil, for: Key.expiry)
+        live = nil
         cache.invalidate()
     }
 
@@ -330,8 +333,9 @@ actor SpotifyAuth {
     }
 
     func validAccessToken() async throws -> String {
+        if let l = live, l.expiry > Date().addingTimeInterval(90) { return l.token }
         if let t = store.read(Key.access), let e = store.read(Key.expiry).flatMap(Double.init),
-           Date(timeIntervalSince1970: e) > Date().addingTimeInterval(90) { return t }
+           Date(timeIntervalSince1970: e) > Date().addingTimeInterval(90) { live = (t, Date(timeIntervalSince1970: e)); return t }
         return try await refresh()
     }
 
@@ -356,7 +360,9 @@ actor SpotifyAuth {
 
     private func save(_ t: TokenSet, previousRefresh: String?) {
         store.write(t.access, for: Key.access)
-        store.write(String(Date().addingTimeInterval(t.expiresIn).timeIntervalSince1970), for: Key.expiry)
+        let expiry = Date().addingTimeInterval(t.expiresIn)
+        store.write(String(expiry.timeIntervalSince1970), for: Key.expiry)
+        live = (t.access, expiry)
         if let r = t.refresh ?? previousRefresh { store.write(r, for: Key.refresh) }
         cache.invalidate()
     }

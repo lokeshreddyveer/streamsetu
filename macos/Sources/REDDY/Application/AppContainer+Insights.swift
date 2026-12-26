@@ -29,8 +29,16 @@ extension AppContainer {
     /// Rewrites the Sunday notification from the latest numbers; called when the app starts and when the switch changes.
     func refreshWeeklyDigest() {
         let on = WeeklyDigestSchedule.isEnabled(settings.defaultsStore)
-        let digest = weeklyDigest()
-        Task { await WeeklyDigestSchedule.reschedule(digest: digest, enabled: on) }
+        let notes = accounts.warnings(now: Date()).map { "\($0.sourceName): \($0.text)" }
+        let statistics = self.statistics, newEpisodes = self.newEpisodes
+        // the statistics and new-episode reads run off the main thread
+        Task.detached(priority: .utility) {
+            let now = Date()
+            let week = (try? statistics.compute(since: now.addingTimeInterval(-7 * 86400), now: now)) ?? ViewingStatistics()
+            let fortnight = (try? statistics.compute(since: now.addingTimeInterval(-14 * 86400), now: now))?.totalSeconds ?? week.totalSeconds
+            let digest = WeeklyDigest.make(thisWeek: week, last7Days: max(0, fortnight - week.totalSeconds), seriesWithNewEpisodes: newEpisodes.seriesIDs().count, subscriptionNotes: notes)
+            await WeeklyDigestSchedule.reschedule(digest: digest, enabled: on)
+        }
     }
 
     /// What the person usually watches at their usual time: its name and how to start it. Nil until there is a habit.
@@ -51,8 +59,18 @@ extension AppContainer {
     /// Rewrites the reminder for the usual time from the latest habit; called when the app starts and when the switch changes.
     func refreshUsualEvening() {
         let on = settings.defaultsStore.bool(forKey: UsualEvening.enabledKey)
-        let usual = usualEvening()
-        Task { await UsualEvening.reschedule(pick: usual?.pick, title: usual?.title, enabled: on) }
+        let statistics = self.statistics, catalog = self.catalog
+        Task.detached(priority: .utility) {
+            let now = Date()
+            let rows = (try? statistics.sessions(since: now.addingTimeInterval(-UsualEvening.lookBack))) ?? []
+            var pick: UsualPick?, title: String?
+            if let p = UsualEvening.pick(sessions: rows.map { ($0.itemID, $0.start) }, now: now) {
+                if let c = (try? catalog.channel(id: p.itemID)) ?? nil { pick = p; title = c.name }
+                else if let m = (try? catalog.movie(id: p.itemID)) ?? nil { pick = p; title = m.title }
+                else if let e = (try? catalog.episode(id: p.itemID)) ?? nil, let s = (try? catalog.seriesItem(id: e.seriesID)) ?? nil { pick = p; title = s.title }
+            }
+            await UsualEvening.reschedule(pick: pick, title: title, enabled: on)
+        }
     }
 
     /// Plays on this device what another device is playing. The resume point comes from the synced progress.
@@ -99,14 +117,27 @@ extension AppContainer {
     }
 
     /// Whether the chosen AI can be asked from the search box (one is chosen, and this is not a kids profile).
-    var aiAvailable: Bool { !parental.kidsMode && ai.load().isReady }
+    var aiAvailable: Bool { !parental.kidsMode && ai.isReadyCached() }
 
     /// Whether what was typed reads like a request (a person, a language, a mood…) and not just a title, so the search can offer smart picks. Read on the device; nothing is sent.
     func looksLikeARequest(_ text: String) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard t.count >= 6, t.contains(" "), !parental.kidsMode else { return false }
         let i = LocalIntent.parse(t) { PeopleIndex(db: db).canonicalName(for: $0) }
-        if !i.guessedPeople.isEmpty, !metadata.hasKey, !ai.load().isReady { var j = i; j.people = []; j.guessedPeople = []; return !j.isEmpty }          // a name the index does not know can only be checked with TMDB or an AI
+        if !i.guessedPeople.isEmpty, !metadata.hasKey, !ai.isReadyCached() { var j = i; j.people = []; j.guessedPeople = []; return !j.isEmpty }          // a name the index does not know can only be checked with TMDB or an AI
+        return !i.people.isEmpty || !i.genres.isEmpty || !i.languages.isEmpty || i.year != nil || i.decade != nil || i.maxMinutes != nil || i.minRating != nil || !i.excludeGenres.isEmpty || i.surprise || (i.keywords.count >= 2 && t.split(separator: " ").count >= 4)
+    }
+
+    /// The same, with the cast-index lookups off the main thread (the search box asks this each time typing pauses).
+    func looksLikeARequestAsync(_ text: String) async -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard t.count >= 6, t.contains(" "), !parental.kidsMode else { return false }
+        let db = self.db
+        let i = await Task.detached(priority: .userInitiated) { () -> WatchIntent in
+            let index = PeopleIndex(db: db)
+            return LocalIntent.parse(t) { index.canonicalName(for: $0) }
+        }.value
+        if !i.guessedPeople.isEmpty, !metadata.hasKey, !ai.isReadyCached() { var j = i; j.people = []; j.guessedPeople = []; return !j.isEmpty }
         return !i.people.isEmpty || !i.genres.isEmpty || !i.languages.isEmpty || i.year != nil || i.decade != nil || i.maxMinutes != nil || i.minRating != nil || !i.excludeGenres.isEmpty || i.surprise || (i.keywords.count >= 2 && t.split(separator: " ").count >= 4)
     }
 
@@ -117,7 +148,7 @@ extension AppContainer {
     func askWhatToWatch(_ request: String, previous: WatchIntent? = nil, useAI: Bool = true) async throws -> AskAnswer {
         guard !parental.kidsMode else { throw AIError.unavailable("The AI is not available in a kids profile.") }
         let index = PeopleIndex(db: db, alwaysRestricted: true)          // what to watch is a recommendation: locked and hidden folders stay out even when unlocked
-        let local = LocalIntent.parse(request) { words in index.canonicalName(for: words) }
+        let local = await Task.detached(priority: .userInitiated) { LocalIntent.parse(request) { words in index.canonicalName(for: words) } }.value
         var intent = local
         var aiNote: String?
         let config = useAI ? ai.load() : AIConfig(provider: .apple)

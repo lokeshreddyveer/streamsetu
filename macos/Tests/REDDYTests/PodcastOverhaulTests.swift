@@ -30,7 +30,7 @@ private final class Clock: @unchecked Sendable {
     func stop() { playing = false }
 }
 
-private func defaults() -> UserDefaults { UserDefaults(suiteName: "podcast.overhaul.\(UUID())")! }
+private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "podcast.overhaul.\(UUID())")! }
 private let show = PodcastSubscription(feedURL: URL(string: "https://feeds.example/evening.xml")!, title: "The Evening Show", author: "Radio One", artwork: URL(string: "https://img.example/s.jpg"))
 private func episode(_ n: Int, published: Date? = nil) -> PodcastEpisode {
     PodcastEpisode(id: "g\(n)", title: "Episode \(n)", summary: "About \(n)", audioURL: URL(string: "https://cdn.example/\(n).mp3")!, published: published ?? Date(timeIntervalSince1970: 1_700_000_000 + Double(n) * 86_400), duration: 1800)
@@ -385,5 +385,36 @@ private let lookupJSON = #"{"resultCount":2,"results":[{"collectionId":22,"colle
     @Test func nowPlayingSnapshotForLibraryStaysVideo() {
         let s = NowPlayingSnapshot(title: "T", subtitle: nil, isLive: false, isPlaying: true, position: 5, duration: 100, rate: 1, hasQueue: false, hasNextEpisode: false, artworkURL: nil)
         #expect(s.info[MPNowPlayingInfoPropertyMediaType] as? UInt == MPNowPlayingInfoMediaType.video.rawValue)
+    }
+}
+
+@Suite("Podcasts: ticker") @MainActor struct PodcastTickerTests {
+    @Test func theTickerRunsOnlyWhileAnEpisodeIsLoaded() {
+        let lib = PodcastLibrary(defaults: defaults())
+        let p = PodcastPlayer(library: lib, engine: FakeEngine(), autoTick: true)
+        #expect(!p.tickerIsRunning)          // nothing playing: no loop waking the main actor
+        p.play(ref(1))
+        #expect(p.tickerIsRunning)
+        p.close()
+        #expect(!p.tickerIsRunning)
+    }
+}
+
+@Suite("Podcasts: show notes and dates") struct PodcastNotesAndDatesTests {
+    @Test func tagsAreStrippedInOnePassAsBefore() {
+        #expect(PodcastParser.plain("<p>Hello <b>world</b></p>") == "Hello world")
+        #expect(PodcastParser.plain("a<br>b<br/>c") == "a\nb\nc")
+        #expect(PodcastParser.plain("1 < 2 and 3 > 2") == "1  2", "a stray < pairs with the next >, as it always did")
+        #expect(PodcastParser.plain("no closing <tag") == "no closing <tag")
+        #expect(PodcastParser.plain("Tom &amp; Jerry &lt;3") == "Tom & Jerry <3")
+    }
+
+    @Test func datesInEveryAcceptedFormatStillParse() {
+        #expect(PodcastParser.date("Mon, 02 Jan 2023 10:00:00 +0000") != nil)
+        #expect(PodcastParser.date("Mon, 02 Jan 2023 10:00:00 GMT") != nil)
+        #expect(PodcastParser.date("02 Jan 2023 10:00:00 +0000") != nil)
+        #expect(PodcastParser.date("2023-01-02T10:00:00+0000") != nil)
+        #expect(PodcastParser.date("2023-01-02T10:00:00Z") != nil)
+        #expect(PodcastParser.date("not a date") == nil)
     }
 }

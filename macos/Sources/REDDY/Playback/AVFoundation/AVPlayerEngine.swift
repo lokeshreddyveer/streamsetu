@@ -33,6 +33,8 @@ final class AVPlayerEngine: PlaybackEngine {
     private var pendingStart: TimeInterval = 0
     private var buffering = BufferingMonitor()
     private var videoOutput: AVPlayerItemVideoOutput?
+    /// A frame can be grabbed for a screenshot only when this is on. Multi-View turns it off: a BGRA output on each of four streams is paid for all the time and used rarely.
+    var capturesFrames = true
     private var audioGroup: AVMediaSelectionGroup?
     private var subtitleGroup: AVMediaSelectionGroup?
     private var desiredRate: Float = 1
@@ -100,9 +102,11 @@ final class AVPlayerEngine: PlaybackEngine {
             item.configuredTimeOffsetFromLive = CMTime(seconds: behind, preferredTimescale: 600)
         }
         item.textStyleRules = styleRules()
-        let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-        item.add(out)
-        videoOutput = out
+        if capturesFrames {
+            let out = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+            item.add(out)
+            videoOutput = out
+        }
         pendingStart = request.isLive ? 0 : request.startPosition
         observer = AVPlayerObserver(player: player, item: item) { [weak self] e in self?.handle(e, generation: generation) }
         player.replaceCurrentItem(with: item)
@@ -190,7 +194,8 @@ final class AVPlayerEngine: PlaybackEngine {
         metrics.width = Int(size.width); metrics.height = Int(size.height)
         traceTicks += 1
         if Trace.on, traceTicks % 8 == 0 { Trace.log("AVPlayer tick pos=\(String(format: "%.1f", player.currentTime().seconds)) size=\(Int(size.width))x\(Int(size.height)) rate=\(player.rate) stalls=\(buffering.stalls) bufferedAhead=\(String(format: "%.1f", metrics.bufferedAheadSeconds ?? 0))") }
-        if let e = item.accessLog()?.events.last {
+        // `accessLog()` copies every event so far: read it every second tick, not each one (the bitrates move slowly).
+        if traceTicks % 2 == 0, let e = item.accessLog()?.events.last {
             metrics.observedBitrate = e.observedBitrate
             metrics.indicatedBitrate = e.indicatedBitrate
             metrics.droppedFrames = e.numberOfDroppedVideoFrames
@@ -227,10 +232,13 @@ final class AVPlayerEngine: PlaybackEngine {
 
     func seek(to position: TimeInterval) async throws {
         guard player.currentItem != nil else { return }
-        send(.seekBegan)
         let target = CMTime(seconds: max(0, position), preferredTimescale: 600)
+        // inside what is already loaded the jump lands in a moment: no seeking and buffering states (they flashed the loader and the controls)
+        let loaded = player.currentItem?.loadedTimeRanges.map(\.timeRangeValue) ?? []
+        let fromMemory = loaded.contains { r in r.start.seconds <= target.seconds && target.seconds <= r.end.seconds - 0.5 }
+        if !fromMemory { send(.seekBegan) }
         await player.seek(to: target, toleranceBefore: .zero, toleranceAfter: .zero)
-        send(.seekEnded)
+        if !fromMemory { send(.seekEnded) }
         if userPaused { send(.pause) } else if player.timeControlStatus == .playing { send(.ready) }
     }
 

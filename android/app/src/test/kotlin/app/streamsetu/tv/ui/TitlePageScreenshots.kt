@@ -9,8 +9,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import app.streamsetu.core.data.repo.TitlePageText
 import app.streamsetu.tv.ui.components.*
-import app.streamsetu.tv.ui.phone.Ph
-import app.streamsetu.tv.ui.phone.TitlePageScaffold
 import app.streamsetu.tv.ui.theme.Accent
 import app.streamsetu.tv.ui.theme.Theme
 import app.streamsetu.tv.ui.theme.Tokens
@@ -25,7 +23,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The title page (movie, series, and a title with no wide picture) on a phone and a television in two themes. Synthetic data. Set SCREENSHOT_DIR to keep the PNG files. */
+/** The title page (movie, series, and a title with no wide picture) on a television in two themes. Synthetic data. Set SCREENSHOT_DIR to keep the PNG files. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w1280dp-h720dp-mdpi")
@@ -37,11 +35,10 @@ class TitlePageScreenshots {
 
     @Composable private fun Page(tv: Boolean, top: TitleTop, series: Boolean) {
         val extra: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {
-            if (series) item { Column(Modifier.padding(horizontal = if (tv) Tokens.safeHorizontal else Ph.gutter)) { SectionLabel("Episodes", tv); Label("Season 1   Season 2   Season 3", if (tv) Tokens.body else Ph.body, Tokens.textSecondary) } }
-            item { Box(Modifier.padding(horizontal = if (tv) Tokens.safeHorizontal else Ph.gutter)) { DetailsList(rows, tv, {}, null) } }
+            if (series) item { Column(Modifier.padding(horizontal = Tokens.safeHorizontal)) { SectionLabel("Episodes", tv); Label("Season 1   Season 2   Season 3", Tokens.body, Tokens.textSecondary) } }
+            item { Box(Modifier.padding(horizontal = Tokens.safeHorizontal)) { DetailsList(rows, tv, {}, null) } }
         }
-        if (!tv) TitlePageScaffold(top, extra)
-        else Box(Modifier.fillMaxSize().androidxBg()) { LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+        Box(Modifier.fillMaxSize().androidxBg()) { LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(22.dp)) {
             item { TitleHero(true, top, inset = Tokens.safeHorizontal) }
             item { TitleBody(true, top, Modifier.padding(horizontal = Tokens.safeHorizontal).widthIn(max = 720.dp)) }
             extra()
@@ -67,8 +64,4 @@ class TitlePageScreenshots {
     @Test fun tvMovieCinematic() = scene(true, Theme.CINEMATIC, Accent.EMBER, "tv-title-movie-cinematic")
     @Test fun tvSeriesAmoled() = scene(true, Theme.AMOLED, Accent.BLUE, "tv-title-series-amoled", series = true)
     @Test fun tvNoBackdropCinematic() = scene(true, Theme.CINEMATIC, Accent.EMBER, "tv-title-nobackdrop-cinematic", backdrop = false)
-    @Test fun phoneMovieAmoled() = scene(false, Theme.AMOLED, Accent.BLUE, "phone-title-movie-amoled")
-    @Test fun phoneMovieCinematic() = scene(false, Theme.CINEMATIC, Accent.EMBER, "phone-title-movie-cinematic")
-    @Test fun phoneSeriesCinematic() = scene(false, Theme.CINEMATIC, Accent.EMBER, "phone-title-series-cinematic", series = true)
-    @Test fun phoneNoBackdropAmoled() = scene(false, Theme.AMOLED, Accent.BLUE, "phone-title-nobackdrop-amoled", backdrop = false)
 }

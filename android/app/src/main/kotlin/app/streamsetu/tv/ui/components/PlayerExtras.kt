@@ -18,7 +18,7 @@ import app.streamsetu.tv.ui.theme.Tokens
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 
-/** One line of a player panel. The Fire TV panels and the phone sheets both draw these, so the options are the same everywhere. */
+/** One line of a player panel. The Fire TV panels draw these. */
 class PlayerEntry(val title: String, val detail: String? = null, val selected: Boolean = false, val keepOpen: Boolean = false, val action: () -> Unit)
 
 /** The extra player options (picture, sound, subtitle look, quality, chapters, go to time), built from the controller's state. */

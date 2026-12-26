@@ -125,10 +125,26 @@ final class PodcastPlayer {
 
     init(library: PodcastLibrary, engine: PodcastAudioEngine? = nil, autoTick: Bool = true) {
         self.library = library
+        self.autoTick = autoTick
         self.engine = engine ?? AVPodcastEngine()
         self.engine.onEnded = { [weak self] in self?.ended() }
-        if autoTick { ticker = Task { [weak self] in while !Task.isCancelled { try? await Task.sleep(nanoseconds: 500_000_000); self?.tick() } } }
     }
+
+    @ObservationIgnored private let autoTick: Bool
+
+    /// The half-second tick exists only while an episode is loaded: with nothing playing the app no longer wakes the main actor twice a second for a tick that returns at once.
+    private func startTicker() {
+        guard autoTick, ticker == nil else { return }
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard let self else { return }
+                self.tick()
+            }
+        }
+    }
+    private func stopTicker() { ticker?.cancel(); ticker = nil }
+    var tickerIsRunning: Bool { ticker != nil }
 
     // MARK: playing
 
@@ -141,6 +157,7 @@ final class PodcastPlayer {
         engine.load(ref.audioURL, start: position)
         engine.play(rate: speed)
         isPlaying = true; lastSave = position
+        startTicker()
         library.setPosition(ref, position: position, duration: ref.duration)
         loadExtras(ref)
     }
@@ -152,6 +169,7 @@ final class PodcastPlayer {
     func close() {
         saveNow(); engine.stop(); releaseAudio()
         current = nil; isPlaying = false; position = 0; duration = 0; panelOpen = false; chapters = []; transcript = []; sleep = .off; sleepDeadline = nil
+        stopTicker()
     }
 
     func seek(to t: TimeInterval) {

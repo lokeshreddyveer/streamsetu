@@ -77,6 +77,9 @@ extension ExploreCollection {
 struct ExploreCollectionCard: View {
     let collection: ExploreCollection
     var width: CGFloat? = 190
+    /// Names the card's category (Genres, Moods…) under its title. Only where cards of different categories are mixed; a shelf or a page of one category, or a
+    /// shelf whose titles already say what they are, would repeat the same word under every card.
+    var showsCategory = false
     let open: () -> Void
     var body: some View {
         if case .language(let raw)? = collection.tile, let l = MusicLanguage(rawValue: raw) {
@@ -87,7 +90,7 @@ struct ExploreCollectionCard: View {
     }
 
     private var cover: some View {
-        ExploreCategoryCard(title: collection.title, subtitle: [ExploreCollectionFacet.name(of: collection.category), collection.evidence == .titleMatch ? Localized.string("name match") : nil].compactMap { $0 }.joined(separator: " · "), seed: collection.id.raw, action: open, width: width, category: collection.coverCategory)
+        ExploreCategoryCard(title: collection.title, subtitle: [showsCategory ? ExploreCollectionFacet.name(of: collection.category) : nil, collection.evidence == .titleMatch ? Localized.string("name match") : nil].compactMap { $0 }.joined(separator: " · "), seed: collection.id.raw, action: open, width: width, category: collection.coverCategory)
     }
 }
 
@@ -99,7 +102,7 @@ struct ExploreCollectionsShelf: View {
     let state: DiscoverSectionState
     var body: some View {
         let list = model.collections(in: shelf)
-        ExploreShelf(title: DiscoverRegistry.descriptor(shelf.sectionID)?.title ?? "", onShowAll: { model.navigate(.collectionDirectory(shelf, ExploreCollectionFacet.overview.key)) }, state: state, onRefresh: { model.refresh(section: shelf.sectionID) }) {
+        ExploreShelf(title: DiscoverRegistry.descriptor(shelf.sectionID)?.title ?? "", onShowAll: { model.navigate(.collectionDirectory(shelf, ExploreCollectionFacet.overview.key)) }, state: DiscoverSectionState.shelf(hasItems: !list.isEmpty, section: state), onRefresh: { model.refresh(section: shelf.sectionID) }) {
             ExploreCardRow { ForEach(list.prefix(10)) { c in ExploreCollectionCard(collection: c) { model.navigate(.collection(c.id.raw)) } } }
         }
         .onAppear { model.loadCollections() }
@@ -218,7 +221,7 @@ struct ExploreCollectionsDirectory: View {
 
     private func grid(_ list: [ExploreCollection]) -> some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190, maximum: 260), spacing: MusicSpace.md)], alignment: .leading, spacing: MusicSpace.md) {
-            ForEach(list) { c in ExploreCollectionCard(collection: c, width: nil) { model.navigate(.collection(c.id.raw)) } }
+            ForEach(list) { c in ExploreCollectionCard(collection: c, width: nil, showsCategory: { if case .category = facet { false } else { true } }()) { model.navigate(.collection(c.id.raw)) } }
         }
     }
 }
@@ -445,7 +448,7 @@ struct ExploreEmergingShelf: View {
         let first = model.firstCollection(in: .emergingArtists)
         let items: [MusicBrowseItem] = { if let first, case .loaded(let i, _)? = model.collectionContent[first.id] { return i }; return [] }()
         ExploreShelf(title: DiscoverRegistry.descriptor("emergingArtists")?.title ?? "", onShowAll: { model.navigate(.collectionDirectory(.emergingArtists, ExploreCollectionFacet.overview.key)) },
-                     state: items.isEmpty && state == .content ? .loading : state, onRefresh: { model.refresh(section: "emergingArtists") }) {
+                     state: DiscoverSectionState.shelf(hasItems: !items.isEmpty, section: state, content: first.map { model.collectionContent[$0.id] }), onRefresh: { model.refresh(section: "emergingArtists") }) {
             ExploreCardRow {
                 ForEach(Array(items.prefix(12).enumerated()), id: \.offset) { _, item in
                     if case .artist(let a) = item {
@@ -479,7 +482,7 @@ struct ExploreCollectionPreviewShelf: View {
         let first = pick
         let items: [MusicBrowseItem] = { if let first, case .loaded(let i, _)? = model.collectionContent[first.id] { return i }; return [] }()
         ExploreShelf(title: DiscoverRegistry.descriptor(shelf.sectionID)?.title ?? "", onShowAll: { model.navigate(.collectionDirectory(shelf, ExploreCollectionFacet.overview.key)) },
-                     state: items.isEmpty && state == .content ? .loading : state, onRefresh: { model.refresh(section: shelf.sectionID) }) {
+                     state: DiscoverSectionState.shelf(hasItems: !items.isEmpty, section: state, content: first.map { model.collectionContent[$0.id] }), onRefresh: { model.refresh(section: shelf.sectionID) }) {
             ExploreCardRow {
                 let songs = ExploreCollectionCatalog.tracks(items)
                 ForEach(Array(items.prefix(14).enumerated()), id: \.offset) { _, item in MusicCard(result: item, queue: songs, hub: hub) }

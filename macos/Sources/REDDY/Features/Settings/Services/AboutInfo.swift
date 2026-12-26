@@ -22,7 +22,7 @@ struct AboutInfo: Sendable {
 
     Playback engines
     • Apple AVFoundation — part of macOS.
-    • libmpv with FFmpeg and its codec libraries — included in this build when "MPV" is listed as available. This build of libmpv is licensed under the GNU General Public License, version 2 or later; FFmpeg is licensed under the LGPL/GPL depending on how it was built. Source code and license texts for these libraries are published by their projects (mpv.io, ffmpeg.org).
+    • libmpv with FFmpeg and its codec libraries — included in this build when "MPV" is listed as available. As built here, FFmpeg and mpv are licensed under the GNU General Public License, version 2 or later; several of the other libraries are LGPL, BSD, MIT or ISC. They are separate programs by other people, kept unmodified in the app's Frameworks folder, and their licences apply to them. The full list, licence texts and the source offer are in ThirdPartyNotices-libmpv.txt inside the app, and in Open-Source Licenses.
 
     Data and privacy
     • Your library, favorites and history are stored only on this Mac.

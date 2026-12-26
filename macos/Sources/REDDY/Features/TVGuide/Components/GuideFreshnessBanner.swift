@@ -19,7 +19,7 @@ struct GuideFreshnessBanner: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Color.clear.frame(height: 0).task { reload() }       // a view that always exists, so the load runs even while no banner is shown
+            Color.clear.frame(height: 0).task { await reload() }       // a view that always exists, so the load runs even while no banner is shown
             if let item, !isDismissed(item.key) {
                 HStack(spacing: 8) {
                     Image(systemName: item.level == .error ? "exclamationmark.triangle.fill" : "clock.badge.exclamationmark").foregroundStyle(ColorTokens.warning).accessibilityHidden(true)
@@ -37,8 +37,9 @@ struct GuideFreshnessBanner: View {
         let p = dismissed.split(separator: "|"); guard p.count == 2, p[0] == key, let t = Double(p[1]) else { return false }
         return Date().timeIntervalSince1970 - t < 86400
     }
-    private func reload() {
-        guard let db = container?.db, let m = try? GuideSettingsModel.load(db: db) else { return }
+    /// Off the main thread: loading the model writes (registers playlist guides, which waits for any import that is writing) and counts every stored programme.
+    private func reload() async {
+        guard let db = container?.db, let m = await offMain({ try? GuideSettingsModel.load(db: db) }) else { return }
         // The worst enabled guide that has something to say; a healthy library shows nothing.
         let worst = m.rows.filter { $0.enabled && $0.freshness.level >= .warning || ($0.enabled && $0.freshness.key == "guide.endsIn") }.max { $0.freshness.level < $1.freshness.level }
         item = worst.map { ($0.freshness.key, $0.summary, $0.freshness.level) }

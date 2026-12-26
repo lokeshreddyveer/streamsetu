@@ -24,16 +24,68 @@ struct ExploreCardRow<Content: View>: View {
     }
 }
 
-/// A chart as a cover: its name, the source that gives it and when it is from. Drawn from type, not from a picture the source did not give.
+/// A picture for a card that has none of its own: the cover of a real public playlist for the card's words, through the app's keyless cover finder (`MusicGenreArtwork`,
+/// the same one Search's genre tiles use, cached on disk). Nothing is drawn until a picture arrives, so the card's own colour shows while it loads and stays when none is found.
+/// With a picture it adds a scrim on the side the card's words sit, so they stay readable on any image.
+struct ExploreCardArt: View {
+    let category: MusicCategory
+    /// Where the card's words sit: the scrim darkens that side.
+    var wordsAtTop = false
+    @State private var image: MusicDecodedImage?
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Color.clear
+            .overlay {
+                if let image {
+                    ZStack {
+                        Image(decorative: image.cg, scale: 1).resizable().scaledToFill()
+                        LinearGradient(colors: wordsAtTop ? [Color.black.opacity(0.66), Color.black.opacity(0.18)] : [.clear, Color.black.opacity(0.66)],
+                                       startPoint: wordsAtTop ? .top : .center, endPoint: .bottom)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .clipped().allowsHitTesting(false).accessibilityHidden(true)
+            .task(id: category.id) { await load() }
+    }
+
+    private func load() async {
+        let px = MusicArtworkClass.tile.pixels(scale: displayScale)
+        let service = MusicArtworkService.shared
+        if let url = MusicGenreArtwork.shared.cachedURL(for: category), let hit = service.cachedImage(url, targetPixelSize: px) { image = hit; return }
+        guard let url = await MusicGenreArtwork.shared.cover(for: category), !Task.isCancelled else { return }
+        if let hit = service.cachedImage(url, targetPixelSize: px) { image = hit; return }
+        let img = await service.load(url, targetPixelSize: px)
+        guard !Task.isCancelled, let img else { return }
+        withAnimation(MusicMotion.animation(.artwork, reduce: reduceMotion)) { image = img }
+    }
+
+    /// The words a card's cover is looked up by, from what the card already shows (nothing is listed here). A language card asks by its language.
+    static func category(title: String, seed: String, kind: ExploreCardKind, coverWords: String? = nil) -> MusicCategory {
+        if kind == .language, let l = MusicLanguage(rawValue: seed) { return ExploreTabs.languageTile(l) }
+        let words = coverWords ?? title
+        return MusicCategory(name: title, kind: .genre, target: .search(words), language: nil, stableName: words)
+    }
+}
+
+/// A chart as a cover: its name over the cover of a real playlist for its place (see `ExploreCardArt`), or with none, a colour taken from its name.
 struct ExploreChartCard: View {
     let chart: ExploreFeaturedChart
     let action: () -> Void
     static let size = CGSize(width: 220, height: 130)
 
+    /// The place's English name for the cover lookup ("United Kingdom"); a region that is not a country code is used as it is.
+    static func placeWords(_ region: String) -> String {
+        Locale(identifier: "en_US").localizedString(forRegionCode: region.uppercased()) ?? region
+    }
+
     var body: some View {
         Button(action: action) {
             ZStack(alignment: .bottomLeading) {
                 ExploreCardStyle.gradient(chart.id)
+                ExploreCardArt(category: ExploreCardArt.category(title: chart.title, seed: chart.id, kind: .generic, coverWords: Self.placeWords(chart.region)))
                 VStack(alignment: .leading, spacing: 2) {
                     Spacer(minLength: 0)
                     Text(verbatim: chart.title).font(Typography.bodyMedium).fontWeight(.semibold).lineLimit(2).multilineTextAlignment(.leading)
@@ -59,9 +111,11 @@ struct ExploreCategoryCard: View {
     /// A fixed width on a shelf; nil in a grid, where the card takes the width of its column.
     var width: CGFloat? = 190
     var kind: ExploreCardKind = .generic
+    /// The category the card stands for. Its own picture is used when the source gave one; otherwise (and for a card with no category) a cover is looked up by the card's words.
     var category: MusicCategory?
 
     private var hasArt: Bool { !(category?.thumbnails.isEmpty ?? true) }
+    private var artCategory: MusicCategory { category ?? ExploreCardArt.category(title: title, seed: seed, kind: kind) }
 
     var body: some View {
         Button(action: action) {
@@ -70,7 +124,10 @@ struct ExploreCategoryCard: View {
                     ExploreCardStyle.gradient(seed)
                     MusicCategoryArt(category: category)
                     LinearGradient(colors: [.clear, Color.black.opacity(0.62)], startPoint: .center, endPoint: .bottom)
-                } else { ExploreCardStyle.gradient(seed) }
+                } else {
+                    ExploreCardStyle.gradient(seed)
+                    ExploreCardArt(category: artCategory, wordsAtTop: kind != .generic)
+                }
                 label
             }
             .frame(width: width, height: width.map { $0 / 1.65 }).frame(maxWidth: width == nil ? .infinity : nil).aspectRatio(width == nil ? 1.65 : nil, contentMode: .fit).foregroundStyle(Color.white)

@@ -24,7 +24,7 @@ HDIUTIL="${HDIUTIL:-hdiutil}"; CODESIGN="${CODESIGN:-codesign}"; SPCTL="${SPCTL:
 BT="$(ls -d "$HOME"/Library/Android/sdk/build-tools/* 2>/dev/null | sort -V | tail -1)"
 APKSIGNER="${APKSIGNER:-$BT/apksigner}"; AAPT="${AAPT:-$BT/aapt}"
 REPO="${RELEASES_REPO:-lokeshreddyveer/streamsetu}"
-DMG_ARM="${DMG_ARM:-macos/dist/StreamSetu-$MAC-AppleSilicon.dmg}"; DMG_INTEL="${DMG_INTEL:-macos/dist/StreamSetu-$MAC-Intel.dmg}"; TV="${TV:-${ANDROID:+android/dist/$ANDROID/streamsetu-tv-$ANDROID.apk}}"; PHONE="${PHONE:-${ANDROID:+android/dist/$ANDROID/StreamSetu-Android-$ANDROID.apk}}"
+DMG_ARM="${DMG_ARM:-macos/dist/StreamSetu-$MAC-AppleSilicon.dmg}"; DMG_INTEL="${DMG_INTEL:-macos/dist/StreamSetu-$MAC-Intel.dmg}"; TV="${TV:-${ANDROID:+android/dist/$ANDROID/streamsetu-tv-$ANDROID.apk}}"
 WIN="${WIN:-${WINDOWS:+windows/native/dist/StreamSetu-Windows-$WINDOWS.zip}}"; WIN_ARM="${WIN_ARM:-${WINDOWS:+windows/native/dist/StreamSetu-Windows-$WINDOWS-arm64.zip}}"
 FAILED=0; MNT=""; MOUNTS=(); APPS=()
 ok()  { echo "  ✔ $1"; }
@@ -73,7 +73,7 @@ if [ -z "$MAC" ]; then DMG_ARM=""; DMG_INTEL=""; fi
 echo "Verifying release $TAG (${MAC:+Mac $MAC build $MAC_BUILD}${ANDROID:+, Android $ANDROID}${WINDOWS:+, Windows $WINDOWS})"
 
 echo "Files"
-for f in ${DMG_ARM:+"$DMG_ARM" "$DMG_INTEL"} ${TV:+"$TV" "$PHONE"} ${WIN:+"$WIN" "$WIN_ARM"} "$NOTES"; do [ -f "$f" ] && ok "$f" || bad "$f is missing"; done
+for f in ${DMG_ARM:+"$DMG_ARM" "$DMG_INTEL"} ${TV:+"$TV"} ${WIN:+"$WIN" "$WIN_ARM"} "$NOTES"; do [ -f "$f" ] && ok "$f" || bad "$f is missing"; done
 
 echo "Source"
 DIRTY="$(git status --porcelain -- macos android ios Scripts web windows 2>/dev/null | grep -v '^??.*dist/' | head -5)"
@@ -133,7 +133,7 @@ if [ -n "$ANDROID" ]; then
 echo "Android"
 PIN="$(tr -d '[:space:]' < android/release-signer.sha256 2>/dev/null)"
 [ -n "$PIN" ] && ok "signer pin present" || bad "android/release-signer.sha256 is missing"
-for apk in "$TV" "$PHONE"; do
+for apk in "$TV"; do
   [ -f "$apk" ] || continue
   N="$(basename "$apk")"
   OUT="$("$APKSIGNER" verify --print-certs "$apk" 2>&1)"; RC=$?
@@ -146,10 +146,9 @@ for apk in "$TV" "$PHONE"; do
   PERMS="$("$AAPT" dump permissions "$apk" 2>/dev/null | grep '^uses-permission' | sed "s/.*name='\([^']*\)'.*/\1/" | sort)"
   if [ "$PERMS" = "$(sort android/release-permissions.txt 2>/dev/null)" ]; then ok "$N: permissions are exactly the allowed ones"; else bad "$N: permissions differ from android/release-permissions.txt:"; diff <(echo "$PERMS") <(sort android/release-permissions.txt 2>/dev/null) | sed 's/^/      /'; fi
 done
-if [ -f "$TV" ] && [ -f "$PHONE" ]; then cmp -s "$TV" "$PHONE" && ok "both APKs are the same file" || bad "the two APKs differ (the build makes one file and copies it)"; fi
 SUMS="android/dist/$ANDROID/SHA256SUMS-$ANDROID.txt"
 if [ -f "$SUMS" ]; then
-  for apk in "$TV" "$PHONE"; do [ -f "$apk" ] || continue; want="$(grep -F "$(basename "$apk")" "$SUMS" | awk '{print $1}')"; have="$(shasum -a 256 "$apk" | awk '{print $1}')"
+  for apk in "$TV"; do [ -f "$apk" ] || continue; want="$(grep -F "$(basename "$apk")" "$SUMS" | awk '{print $1}')"; have="$(shasum -a 256 "$apk" | awk '{print $1}')"
     [ -n "$want" ] && [ "$want" = "$have" ] && ok "$(basename "$apk"): checksum is the one the build recorded" || bad "$(basename "$apk"): checksum differs from what the build recorded"; done
 else bad "$SUMS is missing"; fi
 fi
@@ -173,7 +172,7 @@ fi
 
 echo "Secrets"
 # No built-in key (TMDB, fanart.tv, TheTVDB) may be in a file git can see or in a shipped file (the scan never prints a key).
-SCAN_ARGS=(); for f in ${TV:+"$TV" "$PHONE"} ${WIN:+"$WIN" "$WIN_ARM"}; do [ -f "$f" ] && SCAN_ARGS+=("$f"); done; for a in ${APPS[@]+"${APPS[@]}"}; do [ -d "$a" ] && SCAN_ARGS+=("$a"); done
+SCAN_ARGS=(); for f in ${TV:+"$TV"} ${WIN:+"$WIN" "$WIN_ARM"}; do [ -f "$f" ] && SCAN_ARGS+=("$f"); done; for a in ${APPS[@]+"${APPS[@]}"}; do [ -d "$a" ] && SCAN_ARGS+=("$a"); done
 if [ -f Scripts/check_no_secrets.py ]; then
   SECRET_OUT="$(python3 -I Scripts/check_no_secrets.py --repo . ${SCAN_ARGS[@]+"${SCAN_ARGS[@]}"} 2>&1)" && ok "no built-in key in the repository files or the release files" || { bad "a built-in key (or a piece of one) is visible: run Scripts/check-no-secrets.sh"; echo "$SECRET_OUT" | grep FAIL | sed 's/^/      /'; }
 else bad "Scripts/check_no_secrets.py is missing"; fi

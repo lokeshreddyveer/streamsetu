@@ -61,6 +61,16 @@ struct MusicClaimBatch: Sendable {
     /// Shown by the UI wherever these facts appear ("TMDB"); recorded on every edge and entity the batch writes.
     var attribution: String?
     var drafts: [MusicSourceDraft] = []
+    /// The refs already in `drafts`, kept by `appendNew` (checked against the count so a direct `drafts.append` elsewhere only makes it rebuild).
+    var refsSeen: Set<MusicDraftRef> = []
+    /// Adds the draft unless one with the same ref is already there; a set lookup instead of a scan of every draft (about 300 per large release).
+    @discardableResult
+    mutating func appendNew(_ d: MusicSourceDraft) -> Bool {
+        if refsSeen.count != drafts.count { refsSeen = Set(drafts.map(\.ref)) }
+        guard refsSeen.insert(d.ref).inserted else { return false }
+        drafts.append(d)
+        return true
+    }
     var claims: [MusicClaimDraft] = []
     var negatives: [MusicNegativeResult] = []
     /// Follow-ups the source suggests (bounded).

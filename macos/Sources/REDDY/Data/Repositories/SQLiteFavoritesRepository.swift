@@ -48,6 +48,18 @@ final class SQLiteFavoritesRepository: FavoritesRepository {
         }
     }
 
+    func channelListCollections() throws -> [CatalogCollection] {
+        try db.read { c in
+            try c.query("""
+                SELECT c.id, c.name, c.created_at, (SELECT COUNT(*) FROM collection_items i WHERE i.collection_id=c.id)
+                FROM collections c
+                WHERE NOT EXISTS (SELECT 1 FROM collection_items i WHERE i.collection_id=c.id)
+                   OR EXISTS (SELECT 1 FROM collection_items i WHERE i.collection_id=c.id AND i.kind=?)
+                ORDER BY c.name COLLATE SETU_LOCALE
+                """, [ContentKind.channel.rawValue]) { CatalogCollection(id: $0.string(0), name: $0.string(1), createdAt: $0.date(2), itemCount: $0.int(3)) }
+        }
+    }
+
     func createCollection(name: String) throws -> CatalogCollection {
         let col = CatalogCollection(id: UUID().uuidString.lowercased(), name: name.trimmingCharacters(in: .whitespaces), createdAt: Date())
         try db.write { try $0.execute("INSERT INTO collections(id, name, created_at) VALUES(?,?,?)", [col.id, col.name, col.createdAt]) }

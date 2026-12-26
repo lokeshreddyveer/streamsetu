@@ -156,13 +156,15 @@ enum LocalIntent {
         if lower.contains(" series") || lower.hasPrefix("series") || lower.contains(" shows") { intent.kind = .series }
         else if lower.contains("movie") || lower.contains("film") { intent.kind = .movie }
         // A person: the longest run of words (up to three) that the cast index knows.
-        let candidates = words.enumerated().filter { !stop.contains($0.element) && !NaturalQuery.parse($0.element).isStructured && $0.element.count >= 3 && !$0.element.allSatisfy(\.isNumber) && !LanguageTags.known.map({ $0.lowercased() }).contains($0.element) }
+        let knownLanguages = Set(LanguageTags.known.map { $0.lowercased() })
+        let candidates = words.enumerated().filter { !stop.contains($0.element) && !NaturalQuery.parse($0.element).isStructured && $0.element.count >= 3 && !$0.element.allSatisfy(\.isNumber) && !knownLanguages.contains($0.element) }
+        let candidateIndexes = Set(candidates.map(\.offset))
         var used = Set<Int>()
         for size in stride(from: 3, through: 1, by: -1) {
             var i = 0
             while i + size <= words.count {
                 let range = i..<(i + size)
-                if range.allSatisfy({ !stop.contains(words[$0]) && words[$0].count >= 3 && !used.contains($0) && candidates.contains(where: { $0.offset == $0.offset && $0.offset == $0.offset }) }),
+                if range.allSatisfy({ !stop.contains(words[$0]) && words[$0].count >= 3 && !used.contains($0) && candidateIndexes.contains($0) }),
                    let name = hasPerson(words[range].joined(separator: " ")) {
                     intent.people.append(name); used.formUnion(range); i += size
                 } else { i += 1 }
@@ -170,7 +172,7 @@ enum LocalIntent {
         }
         // What is left, apart from the words the parts already explain, is looked for in titles.
         let explained = moodWords.union(intent.people.flatMap { $0.lowercased().split(separator: " ").map(String.init) } + intent.genres.map { $0.lowercased() } + Array(genreWords.keys))
-        let rest = words.filter { !stop.contains($0) && !notNameWords.contains($0) && !explained.contains($0) && !$0.allSatisfy(\.isNumber) && $0.count >= 3 && !LanguageTags.known.map({ $0.lowercased() }).contains($0) && !NaturalQuery.parse($0).isStructured }
+        let rest = words.filter { !stop.contains($0) && !notNameWords.contains($0) && !explained.contains($0) && !$0.allSatisfy(\.isNumber) && $0.count >= 3 && !knownLanguages.contains($0) && !NaturalQuery.parse($0).isStructured }
         let noNegatives = Set(intent.excludeGenres.map { $0.lowercased() })
         let themeWords = rest.filter { !noNegatives.contains($0) && !["not", "no", "without", "except", "avoid", "surprise", "anything", "recommend", "decide", "something", "tonight", "what", "should", "watch", "dont", "know"].contains($0) }
         if intent.people.isEmpty, intent.genres.isEmpty, intent.languages.isEmpty, intent.year == nil, intent.decade == nil, !themeWords.isEmpty { intent.keywords = Array(themeWords.prefix(4)) }

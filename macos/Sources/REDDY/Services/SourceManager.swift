@@ -24,16 +24,16 @@ final class SourceManager: @unchecked Sendable {
     /// Headers for a picture request: the access token, only when the address is that of one of the person's Plex servers.
     func artworkHeaders(for url: URL) -> [String: String] {
         guard let key = Self.serverKey(url) else { return [:] }
-        return lock.withLock {
-            if Date().timeIntervalSince(artworkLoadedAt) > 30 {
-                artworkTokens = [:]
-                for s in ((try? catalog.sources()) ?? []) where s.type == .plex && s.enabled {
-                    if let u = URL(string: s.baseURL), let k = Self.serverKey(u), let token = secure.credentials(for: s)?.password, !token.isEmpty { artworkTokens[k] = token }
-                }
-                artworkLoadedAt = Date()
+        let stale = lock.withLock { Date().timeIntervalSince(artworkLoadedAt) > 30 }
+        if stale {
+            // The sources and their logins are read outside the lock, so picture requests on other threads are not held behind the database and the keychain.
+            var tokens: [String: String] = [:]
+            for s in ((try? catalog.sources()) ?? []) where s.type == .plex && s.enabled {
+                if let u = URL(string: s.baseURL), let k = Self.serverKey(u), let token = secure.credentials(for: s)?.password, !token.isEmpty { tokens[k] = token }
             }
-            return artworkTokens[key].map { ["X-Plex-Token": $0] } ?? [:]
+            lock.withLock { artworkTokens = tokens; artworkLoadedAt = Date() }
         }
+        return lock.withLock { artworkTokens[key].map { ["X-Plex-Token": $0] } ?? [:] }
     }
 
     init(catalog: CatalogRepository, credentials: CredentialStore, http: HTTPClient, headers: SourceHeadersStore = SourceHeadersStore()) {
@@ -143,6 +143,8 @@ final class SourceManager: @unchecked Sendable {
     }
 
     func invalidateProvider(_ id: UUID) { lock.withLock { providers[id] = nil } }
+    /// Replaces the provider kept for a source (tests wrap or break one to see how a sync copes).
+    func useProvider(_ provider: SourceProvider) { lock.withLock { providers[provider.source.id] = provider } }
 
     // MARK: adding
 

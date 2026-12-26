@@ -223,14 +223,17 @@ struct MusicScrollSnapshot: Equatable, Sendable { var y: Double; var content: Do
 /// Remembers the scroll position under `key` and shows a back-to-top button on long pages. Needs macOS 15 or later; earlier systems get the plain page.
 struct MusicScrollTracking: ViewModifier {
     let key: String
+    /// The empty room right of the page's column. The back-to-top button sits in it when it fits, so it never covers a "Show all" or a row's buttons.
+    var trailingGutter: CGFloat?
     func body(content: Content) -> some View {
-        if #available(macOS 15.0, iOS 18.0, *) { content.modifier(MusicScrollTrackingModern(key: key)) } else { content }
+        if #available(macOS 15.0, iOS 18.0, *) { content.modifier(MusicScrollTrackingModern(key: key, trailingGutter: trailingGutter)) } else { content }
     }
 }
 
 @available(macOS 15.0, iOS 18.0, *)
 private struct MusicScrollTrackingModern: ViewModifier {
     let key: String
+    var trailingGutter: CGFloat?
     @State private var position = ScrollPosition()
     @State private var pending: Double?
     @State private var restoreGeneration = 0
@@ -239,6 +242,13 @@ private struct MusicScrollTrackingModern: ViewModifier {
 
     /// The button appears after about 400 pt and leaves again below 250 so it does not flicker at the edge.
     static func isAway(y: Double, was: Bool) -> Bool { was ? y > 250 : y > 400 }
+
+    /// The button's distance from the trailing edge: centred in the room beside the column, so it covers no content when the room holds it and at most a sliver of
+    /// the column's edge when it does not. With no measured room (a page that is not a page column) it keeps clear of the assistant button as before.
+    static func trailingPadding(gutter: CGFloat?) -> CGFloat {
+        guard let gutter, gutter.isFinite, gutter > 0 else { return MusicTokens.assistantReserve + MusicSpace.md }
+        return max(2, ((gutter - MusicBackToTopButton.size) / 2).rounded())
+    }
 
     func body(content: Content) -> some View {
         content
@@ -249,7 +259,7 @@ private struct MusicScrollTrackingModern: ViewModifier {
             .overlay(alignment: .bottomTrailing) {
                 // The animation belongs to the button alone: put on the scroll view it would also animate every offset change that lands in the same update.
                 ZStack {
-                    if away { MusicBackToTopButton { top() }.padding(.trailing, MusicTokens.assistantReserve + MusicSpace.md).padding(.bottom, MusicPageFrame.bottomInset).transition(.opacity) }
+                    if away { MusicBackToTopButton { top() }.padding(.trailing, Self.trailingPadding(gutter: trailingGutter)).padding(.bottom, MusicPageFrame.bottomInset).transition(.opacity) }
                 }
                 .animation(reduceMotion ? nil : AnimationTokens.standard, value: away)
             }
@@ -276,11 +286,12 @@ private struct MusicScrollTrackingModern: ViewModifier {
 }
 
 extension View {
-    func musicScrollMemory(key: String) -> some View { modifier(MusicScrollTracking(key: key)) }
+    func musicScrollMemory(key: String, trailingGutter: CGFloat? = nil) -> some View { modifier(MusicScrollTracking(key: key, trailingGutter: trailingGutter)) }
 }
 
 /// The round accent button that returns a long page to its top.
 struct MusicBackToTopButton: View {
+    static let size: CGFloat = MusicTokens.hitTarget
     let action: () -> Void
     @Environment(\.reddyAccent) private var accent
     @State private var hovering = false
@@ -288,7 +299,7 @@ struct MusicBackToTopButton: View {
         Button(action: action) {
             Image(systemName: "chevron.up").font(MusicTokens.iconMedium)
                 .foregroundStyle(ColorTokens.onAccent(accent))
-                .frame(width: MusicTokens.hitTarget + 8, height: MusicTokens.hitTarget + 8)
+                .frame(width: Self.size, height: Self.size)
                 .background(accent.opacity(hovering ? 0.9 : 1), in: Circle())
                 .overlay(Circle().strokeBorder(ColorTokens.line))
                 .shadow(color: ColorTokens.background.opacity(0.5), radius: 8, y: 3)

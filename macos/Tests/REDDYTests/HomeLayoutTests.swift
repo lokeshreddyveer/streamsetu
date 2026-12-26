@@ -77,7 +77,7 @@ struct HomeLayoutTests {
     }
 
     @Test func aTapChoosesAndTheChoiceIsRemembered() {
-        let d = UserDefaults(suiteName: "homelayout.\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "homelayout.\(UUID().uuidString)")!
         #expect(SMShelfModes.chosen(d, profile: "p", shelf: "genre:drama") == nil)
         SMShelfModes.markChosen(d, profile: "p", shelf: "genre:drama"); SMShelfModes.set(d, .weekly, profile: "p", shelf: "genre:drama")
         #expect(SMShelfModes.chosen(d, profile: "p", shelf: "genre:drama") == .weekly)

@@ -2,7 +2,7 @@ import Foundation
 
 /// A defaults object that lives only in memory. It never registers a preferences domain or writes a file, so a test using it leaves nothing behind (the system's preferences daemon is never involved).
 ///
-/// A named `UserDefaults(suiteName:)` writes a `.plist` into ~/Library/Preferences, and removing the domain makes the daemon write an empty copy later, whatever the test does to clean up. This avoids
+/// A named `UserDefaults.test(suiteName:)` writes a `.plist` into ~/Library/Preferences, and removing the domain makes the daemon write an empty copy later, whatever the test does to clean up. This avoids
 /// all of that. It stands in for `UserDefaults` wherever the code under test takes one.
 final class InMemoryDefaults: UserDefaults, @unchecked Sendable {
     private let lock = NSLock()

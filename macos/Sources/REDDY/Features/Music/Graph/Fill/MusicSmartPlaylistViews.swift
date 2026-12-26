@@ -7,7 +7,18 @@ import SwiftUI
 enum MusicSmartSource {
     static let dismissedKey = "music.smart.dismissed"
 
+    private static var memo: (key: [Int], value: (songs: [MusicSmartSong], tracks: [String: MusicTrack]))?
+
+    /// Built once per change of the history, likes, playlists or never-play list, however many shelves and bodies ask.
     static func songs(hub: MusicHub) -> (songs: [MusicSmartSong], tracks: [String: MusicTrack]) {
+        let key = [ObjectIdentifier(hub.library).hashValue, hub.library.historyRevision, hub.library.likedRevision, hub.library.playlistsRevision, hub.library.blacklist.hashValue]
+        if let memo, memo.key == key { return memo.value }
+        let value = build(hub: hub)
+        memo = (key, value)
+        return value
+    }
+
+    private static func build(hub: MusicHub) -> (songs: [MusicSmartSong], tracks: [String: MusicTrack]) {
         var tracks: [String: MusicTrack] = [:], plays: [String: [Date]] = [:]
         for r in hub.library.history where !hub.library.isBlacklisted(r.track) { tracks[r.track.uid] = tracks[r.track.uid] ?? r.track; plays[r.track.uid, default: []].append(r.at) }
         var out: [MusicSmartSong] = []

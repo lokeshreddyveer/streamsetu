@@ -41,8 +41,13 @@ struct OnlineSubtitleSheet: View {
         guard let c = container else { return }
         working = true
         Task {
-            do { let url = try await OnlineSubtitles(account: account).download(h); if c.playback.loadSubtitleFile(url) { dismiss() } else { message = "This player cannot load a subtitle file. Switch to MPV." } }
-            catch { message = error.localizedDescription }
+            do {
+                let url = try await OnlineSubtitles(account: account).download(h)
+                let ok = await withCheckedContinuation { (k: CheckedContinuation<Bool, Never>) in
+                    if !c.playback.loadSubtitleFile(url, completion: { k.resume(returning: $0) }) { k.resume(returning: false) }
+                }
+                if ok { dismiss() } else { message = c.playback.subtitleNotice ?? "This player could not load that subtitle file. Try another one, or switch to MPV." }
+            } catch { message = error.localizedDescription }
             working = false
         }
     }

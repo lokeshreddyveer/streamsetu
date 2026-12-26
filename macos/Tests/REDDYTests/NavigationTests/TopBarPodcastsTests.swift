@@ -287,7 +287,7 @@ import AppKit
         <?xml version="1.0"?><rss xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"><channel><title>Sample Show</title><itunes:author>Example</itunes:author>
         <item><title>Episode One</title><enclosure url="https://example.invalid/1.mp3" type="audio/mpeg"/><pubDate>Mon, 02 Nov 2026 10:00:00 +0000</pubDate></item></channel></rss>
         """.utf8)
-        let defaults = UserDefaults(suiteName: "TopBarPodcastsTests.\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "TopBarPodcastsTests.\(UUID().uuidString)")!
         let model = PodcastsBrowseModel()
         model.service = PodcastService(defaults: defaults, fetch: { _ in feed })
         model.reload(); #expect(model.subscriptions.isEmpty)

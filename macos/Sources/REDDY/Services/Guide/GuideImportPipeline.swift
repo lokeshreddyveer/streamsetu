@@ -52,10 +52,11 @@ struct GuideImportPipeline: Sendable {
                 for ch in channels { try st.run([sid, ch.id, ch.displayNames.first, ch.displayNames.first.map(MetadataNormalizer.normalize), ch.icon, ch.lang, ch.countryHint]) }
                 if wantsProgrammes {
                     try c.execute("INSERT OR REPLACE INTO guide_import_state(guide_source_id, import_id, updated_at) VALUES(?,?,?)", [sid, importID, now])
-                    try c.execute("DELETE FROM guide_programmes WHERE guide_source_id=? AND import_id != ?", [sid, importID])
                     try c.execute("UPDATE guide_sources SET window_start=?, window_end=? WHERE id=?", [stats.firstStart, stats.lastStop, sid])
                 }
             }
+            // Readers join `guide_import_state`, so the previous import is invisible from the switch on; it is removed after it, in short transactions.
+            if wantsProgrammes { try EPGSyncService.removeOtherImports(db: db, table: .hubGuide, sourceID: sid, keep: importID) }
             try repo.recordFetch(sourceID: sid, .init(outcome: "ok", httpStatus: f.status, bytes: f.bytes, stats: stats), now: now, validators: f.validators)
             return Result(outcome: "ok", stats: stats, error: nil)
         } catch {

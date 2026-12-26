@@ -85,7 +85,7 @@ import Foundation
     @Test func reorderingTheSidebarShowsAtOnceAndIsSaved() async throws {
         let c = try container()
         let (src, cats) = try seed(c, folders: 4, perFolder: 2)
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "reorder-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "reorder-\(UUID().uuidString)")!)
         state.reload()
         for _ in 0..<100 where state.folderEntries(for: .liveTV).isEmpty { try await Task.sleep(nanoseconds: 50_000_000) }     // folders load in the background
         let before = state.folderEntries(for: .liveTV).map(\.title)

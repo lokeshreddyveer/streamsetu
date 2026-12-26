@@ -47,8 +47,8 @@ struct TestIsolationTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
         let suite = "isolation.hub.\(UUID().uuidString)"
-        defer { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        let hub = await MainActor.run { MusicHub(directory: dir, defaults: UserDefaults(suiteName: suite)!) }
+        defer { UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let hub = await MainActor.run { MusicHub(directory: dir, defaults: UserDefaults.test(suiteName: suite)!) }
         let stateDir = await MainActor.run { Mirror(reflecting: hub.player).children.first { $0.label == "stateDirectory" }?.value as? URL }
         #expect(stateDir?.standardizedFileURL.path == dir.standardizedFileURL.path)
     }

@@ -204,7 +204,7 @@ struct MusicRaceTests {
 
     @Test func healthOrderBreaksTiesBetweenCloseAnswers() async {
         let lanes: [MusicRaceLane<String>] = [
-            MusicRaceLane(id: "preferred") { try await Task.sleep(nanoseconds: 20_000_000); return "preferred" },
+            MusicRaceLane(id: "preferred") { try await Task.sleep(nanoseconds: 5_000_000); return "preferred" },   // well inside the 20 ms grace the fast clock gives
             MusicRaceLane(id: "other") { "other" }
         ]
         let r = await MusicRace.run(lanes: lanes, config: MusicRace.Config(), sleep: fastClock)
@@ -613,7 +613,7 @@ private struct RaceAudio: MusicAudioProvider {
 @MainActor
 private func registry(_ ps: [RaceAudio]) throws -> MusicRegistry {
     let suite = "music.test." + UUID().uuidString
-    let d = try #require(UserDefaults(suiteName: suite))
+    let d = try #require(UserDefaults.test(suiteName: suite))
     d.removePersistentDomain(forName: suite)
     let r = MusicRegistry(defaults: d)
     for p in ps { r.register(p); r.setEnabled(true, id: p.info.id) }

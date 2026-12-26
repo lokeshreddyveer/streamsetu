@@ -23,7 +23,18 @@ final class AccountStatusService {
 
     /// Asks again unless it was asked in the last twelve hours (or `force`).
     func refresh(force: Bool = false, now: Date = Date()) async {
+        // A second ask while one is running (launch asks twice, a few seconds apart) waits for that one instead of asking every provider again.
+        if let running = inflight { await running.value; return }
         if !force, let last = defaults.object(forKey: stampKey) as? Date, now.timeIntervalSince(last) < 12 * 3600 { return }
+        let task = Task { await self.runRefresh(now: now) }
+        inflight = task
+        await task.value
+        inflight = nil
+    }
+
+    @ObservationIgnored private var inflight: Task<Void, Never>?
+
+    private func runRefresh(now: Date) async {
         checking = true; defer { checking = false }
         let sources = ((try? catalog.sources()) ?? []).filter { $0.enabled && $0.type == .xtream }
         let make = provider

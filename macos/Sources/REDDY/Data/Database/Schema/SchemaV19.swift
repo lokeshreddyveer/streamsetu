@@ -62,6 +62,11 @@ enum SchemaV19 {
     CREATE INDEX IF NOT EXISTS idx_series_recent2 ON series(COALESCE(added_at, first_seen_at, 0) DESC, id);
     CREATE INDEX IF NOT EXISTS idx_movies_rating2 ON movies(CAST(COALESCE(NULLIF(rating,''),'0') AS REAL) DESC, title COLLATE NOCASE, id);
     CREATE INDEX IF NOT EXISTS idx_series_rating2 ON series(CAST(COALESCE(NULLIF(rating,''),'0') AS REAL) DESC, title COLLATE NOCASE, id);
+    CREATE INDEX IF NOT EXISTS idx_movies_rating3 ON movies(\(RatingRule.sqlValue("rating")) DESC, title COLLATE NOCASE, id);
+    CREATE INDEX IF NOT EXISTS idx_series_rating3 ON series(\(RatingRule.sqlValue("rating")) DESC, title COLLATE NOCASE, id);
+    CREATE INDEX IF NOT EXISTS idx_movies_rating_added ON movies(\(RatingRule.sqlValue("rating")) DESC, added_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_movies_title_nc ON movies(title COLLATE NOCASE, id);
+    CREATE INDEX IF NOT EXISTS idx_series_title_nc ON series(title COLLATE NOCASE, id);
     """
 
     /// Builds them (idempotent). Never call this on the main thread.

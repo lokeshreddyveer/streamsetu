@@ -22,7 +22,7 @@ import org.robolectric.annotation.Config
 /** (The text index, search_fts, is a virtual table made outside Room, so dropped-table checking is off.) */
 class DatabaseMigrationTests {
     @get:Rule val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
-    private val current = 18          // 18 makes the insert trigger run only for a row saved without a sort key (same schema as 17); 17 gives the title sort key its accents (the schema is the same as 16); 16 adds the guide hub tables; 15 makes the two TMDB tables Room tables; 14 adds the rating checks; 13 adds the metadata hub tables; 12 adds the lower-case title and year indexes (11 added the canonical identity and Smart Mix tables)
+    private val current = 19          // 19 adds an index on the folder alone for channels, movies and series (the folder's own queries); 18 makes the insert trigger run only for a row saved without a sort key (same schema as 17); 17 gives the title sort key its accents (the schema is the same as 16); 16 adds the guide hub tables; 15 makes the two TMDB tables Room tables; 14 adds the rating checks; 13 adds the metadata hub tables; 12 adds the lower-case title and year indexes (11 added the canonical identity and Smart Mix tables)
 
     private fun SupportSQLiteDatabase.count(table: String) = query("SELECT COUNT(*) FROM $table").use { it.moveToFirst(); it.getInt(0) }
 
@@ -31,6 +31,21 @@ class DatabaseMigrationTests {
             helper.createDatabase("from$v", v).close()
             helper.runMigrationsAndValidate("from$v", current, false, *AppDatabase.MIGRATIONS).close()
         }
+    }
+
+    @Test fun versionEighteenToNineteenAddsTheFolderIndexesAndKeepsEveryRow() {
+        helper.createDatabase("v18", 18).apply {
+            execSQL("INSERT INTO sources (id, name, type, address, enabled, lastSyncAt, status, sortOrder, draft, channelCount, movieCount, seriesCount, lastOpenedAt) VALUES ('s','S','XTREAM','x',1,0,'OK',0,0,0,0,0,0)")
+            execSQL("INSERT INTO movies (id, sourceId, categoryId, title, titleSort, streamRef, addedAt) VALUES ('m1','s','c','A','a','r',1), ('m2','s','d','B','b','r',2)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("v18", 19, true, *AppDatabase.MIGRATIONS)
+        assertEquals(2, db.count("movies"))
+        for (t in listOf("channels", "movies", "series")) {
+            val names = db.query("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='$t'").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+            assertTrue("$t has an index on categoryId alone: $names", "index_${t}_categoryId" in names)
+        }
+        db.close()
     }
 
     @Test fun versionSixteenToSeventeenFoldsAccentsInTheSortKeyAndKeepsAsciiKeysAndEveryRow() {

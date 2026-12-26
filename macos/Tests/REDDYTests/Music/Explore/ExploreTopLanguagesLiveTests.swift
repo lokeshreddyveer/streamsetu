@@ -13,7 +13,7 @@ struct ExploreTopLanguagesLiveTests {
     private func model(region: String) -> (ExploreModel, () -> Void) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("exploretop-\(UUID().uuidString)", isDirectory: true)
         let suite = "exploretop.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in [ITunesChartsDiscoveryProvider.id, JioSaavnDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id, AudiusTrendingDiscoveryProvider.id, ExploreCapabilityRegistry.spotifyRegistryID] { hub.registry.setEnabled(true, id: id) }

@@ -7,7 +7,7 @@ struct WatchLaterView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var titles: [LibraryItem] = []
     @State private var loaded = false
-    @State private var sort: TitleSort = .recent
+    @Retained("library/watchLater.sort", default: TitleSort.recent) private var sort
     @State private var editing = false
     private var width: CGFloat { sizeClass == .regular ? 150 : 108 }
 
@@ -19,24 +19,23 @@ struct WatchLaterView: View {
             TitleGrid(items: sort.apply(titles), editing: editing, onRemove: { t in state.toggleWatchLater(t.id, kind: t.kind); titles.removeAll { $0.id == t.id }; if titles.isEmpty { editing = false } })
             .padding(16)
         }
+        .keepsGridPlace("library/watchLater/\(sort)", ids: sort.apply(titles).map(\.id), ready: loaded)
         .navigationTitle("Watch Later").atlasScreen("screen.ios.watchLater").themed("Watch Later")
         .editButton($editing, enabled: !titles.isEmpty)
         .listTools(sort: $sort, canClear: !titles.isEmpty, clearLabel: "Remove All from Watch Later", confirmTitle: "Remove everything from Watch Later?",
                    confirmMessage: "The titles stay in your library; they just leave this list.") {
-            for t in titles { state.toggleWatchLater(t.id, kind: t.kind) }
+            let all = titles.map { (id: $0.id, kind: $0.kind) }
+            Task { await state.removeWatchLater(all) }          // written off the main thread
             titles = []; editing = false
         }
         .miniPlayerInset()
-        .task(id: "\(state.catalogVersion)-\(state.watchLaterIDs.count)") { await load() }
+        .taskWhenShown(id: "\(state.catalogVersion)-\(state.watchLaterIDs.count)") { await load() }
     }
 
     private func load() async {
         guard let c = container else { return }
         let found = await Task.detached { () -> [LibraryItem] in
-            ((try? c.favoritesRepo.collectionItems(id: AppState.watchLaterListID)) ?? []).reversed().compactMap { entry -> LibraryItem? in
-                if entry.kind == .series { return (try? c.catalog.seriesItem(id: entry.itemID)).flatMap { $0 }.map { .series($0) } }
-                return (try? c.catalog.movie(id: entry.itemID)).flatMap { $0 }.map { .movie($0) }
-            }
+            TitleBatch.items(((try? c.favoritesRepo.collectionItems(id: AppState.watchLaterListID)) ?? []).reversed().map { (id: $0.itemID, kind: $0.kind) }, c)
         }.value
         titles = found; loaded = true
     }

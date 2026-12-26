@@ -38,5 +38,6 @@ final class SearchService: Sendable {
 
     func commit(_ term: String) { try? searchRepo.recordSearch(term) }
     func recent() -> [String] { (try? searchRepo.recentSearches(limit: 8)) ?? [] }
+    func forget(_ term: String) { try? searchRepo.forgetSearch(term) }
     func clearHistory() { try? searchRepo.clearSearchHistory() }
 }

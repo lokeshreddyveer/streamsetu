@@ -46,6 +46,18 @@ enum MusicGraphReads {
         try c.queryOne("SELECT \(snapshotColumns) \(snapshotFrom) WHERE e.rid = ?", [rid], snapshot) ?? nil
     }
 
+    /// Many snapshots in a few reads (the ids in groups, so no statement is too long). Keyed by the id asked for.
+    static func snapshots(_ c: Connection, ids: [MusicEntityID]) throws -> [MusicEntityID: MusicEntitySnapshot] {
+        var out: [MusicEntityID: MusicEntitySnapshot] = [:]
+        for start in stride(from: 0, to: ids.count, by: 400) {
+            let group = Array(ids[start..<min(start + 400, ids.count)])
+            let marks = group.map { _ in "?" }.joined(separator: ",")
+            let rows = try c.query("SELECT \(snapshotColumns) \(snapshotFrom) WHERE e.id IN (\(marks))", group.map { $0.rawValue as (any SQLConvertible)? }, snapshot)
+            for case let s? in rows { out[s.id] = s }
+        }
+        return out
+    }
+
     static func snapshot(_ c: Connection, id: MusicEntityID) throws -> MusicEntitySnapshot? {
         try c.queryOne("SELECT \(snapshotColumns) \(snapshotFrom) WHERE e.id = ?", [id.rawValue], snapshot) ?? nil
     }

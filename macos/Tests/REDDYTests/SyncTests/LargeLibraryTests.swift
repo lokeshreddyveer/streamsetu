@@ -63,7 +63,7 @@ import Foundation
         let afterHiding = try timed("one screen of channels with 5,000 hidden", 1.5) { try c.catalog.channels(ChannelQuery(sourceID: src.id, limit: 200)) }
         #expect(afterHiding.count == 200)
         // locked folders add a clause to every query
-        let parental = ParentalControls(catalog: c.catalog, defaults: UserDefaults(suiteName: "big-\(UUID().uuidString)")!)
+        let parental = ParentalControls(catalog: c.catalog, defaults: UserDefaults.test(suiteName: "big-\(UUID().uuidString)")!)
         parental.setPIN("2468")
         for cat in cats.prefix(40) { parental.setFolder(cat.id, locked: true) }
         let restricted = try timed("one screen of channels with 40 locked folders", 1.5) { try c.catalog.channels(ChannelQuery(sourceID: src.id, limit: 200)) }

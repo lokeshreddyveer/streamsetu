@@ -51,7 +51,7 @@ import Foundation
         let xml = "<tv><channel id=\"bbc1\"><display-name>BBC</display-name></channel><programme start=\"\(EPGTests.stamp(now.addingTimeInterval(-600)))\" stop=\"\(EPGTests.stamp(now.addingTimeInterval(3000)))\" channel=\"bbc1\"><title>Now Show</title></programme></tv>"
         let f = FileManager.default.temporaryDirectory.appendingPathComponent("allpl-\(UUID().uuidString).xml"); try xml.write(to: f, atomically: true, encoding: .utf8)
         _ = try c.epgSync.importFile(f, sourceID: x.id)
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "allpl-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "allpl-\(UUID().uuidString)")!)
         state.reload()
         return World(c: c, xtream: x, m3u: m, media: j, state: state)
     }

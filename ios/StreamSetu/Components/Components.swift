@@ -41,6 +41,16 @@ extension LibraryItem {
 }
 
 /// The thin "how far you have watched" bar along the bottom of a card.
+/// The resume bar of a poster: a fixed fraction when the list knows it, else the title's saved resume point from its own cell (`AppState.partialProgress`).
+struct PosterProgressStrip: View {
+    let id: String
+    let fixed: Double?
+    @Environment(AppState.self) private var state
+    var body: some View {
+        if let shown = fixed ?? state.partialProgress(id), shown > 0 { ProgressStrip(fraction: shown) }
+    }
+}
+
 struct ProgressStrip: View {
     let fraction: Double
     var body: some View {
@@ -72,6 +82,8 @@ struct PosterCard: View {
     @State private var landedRating: Double?
 
     var body: some View {
+        let _ = Perf.collecting ? Perf.bump("TileBody#" + item.title) : ()
+        let _ = Perf.event("TileBody", item.id)
         card.onMetadataLanded(for: item.id) {
             guard let c = container else { return }
             let id = item.id, needsPoster = (item.posterURL ?? "").isEmpty, needsRating = item.ratingValue == nil
@@ -80,18 +92,25 @@ struct PosterCard: View {
                 await MainActor.run { withAnimation(.easeIn(duration: 0.25)) { if let p, !p.isEmpty { landed = p }; if let r { landedRating = r } } }
             }
         }.prioritizesArtwork((item.posterURL ?? "").isEmpty || item.ratingValue == nil ? [item.id] : [])          // a tile without a poster that is on screen is matched first
+        #if STREAMSETU_PERFTEST
+        .onAppear { PerfTestDriver.shown[item.title, default: 0] += 1 }          // test copy only: which titles have a poster on screen now
+        .onDisappear { PerfTestDriver.shown[item.title, default: 1] -= 1 }
+        #endif
     }
 
     private var card: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let text = PosterText.of(item)
+        // This title's own marks (NEW, watched): the card depends on this title only, not on the app-wide sets, so one change redraws one title's cards.
+        let marks = TitleMarksStore.shared.marks(for: item.id, state: state, queue: container?.watchQueue).values
+        return VStack(alignment: .leading, spacing: 6) {
             ZStack(alignment: .bottom) {
                 ArtworkImage(url: (item.posterURL.nilIfEmpty ?? landed) ?? item.backdropURL, kind: .poster, contentMode: .fill, symbol: item.isSeries ? "rectangle.stack" : "film",
-                             tile: .init(title: item.cleanTitle, detail: ArtworkTile.Content.detail(year: item.year, quality: item.isSeries ? "Series" : MetadataNormalizer.qualityLabel(MetadataNormalizer.normalize(item.title))), showsTitle: false))
+                             tile: .init(title: text.clean, detail: text.detail, showsTitle: false))
                     .frame(width: width, height: width * 1.5)
-                if let shown = progress ?? state.partialProgress(item.id), shown > 0 { ProgressStrip(fraction: shown) }
+                PosterProgressStrip(id: item.id, fixed: progress)          // its own view: a resume point saved during playback redraws only this bar
             }
             .overlay(alignment: .topLeading) {
-                if item.isSeries, state.hasNewEpisodes(item.id) {
+                if item.isSeries, marks.isNew {
                     Text("NEW").appFont(9, .heavy).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 3)
                         .background(ColorTokens.accentDefault, in: RoundedRectangle(cornerRadius: 4)).padding(6).accessibilityLabel("New episode")
                 }
@@ -99,7 +118,7 @@ struct PosterCard: View {
             .overlay(alignment: .bottomTrailing) {
                 HStack(spacing: 4) {
                     DownloadCornerBadge(titleID: item.id)
-                    if state.isWatched(item.id) {
+                    if marks.isWatched {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 18)).symbolRenderingMode(.palette).foregroundStyle(.white, Color(red: 0.2, green: 0.72, blue: 0.4))
                             .shadow(color: .black.opacity(0.5), radius: 3).accessibilityLabel("Watched")
                     }
@@ -118,11 +137,32 @@ struct PosterCard: View {
             if let folderLine {
                 Text(folderLine ?? " ").appFont(11).foregroundStyle(.secondary).lineLimit(1).frame(width: width, alignment: .leading).accessibilityHidden(folderLine == nil)
             } else if let note { Text(note).appFont(11, .medium).foregroundStyle(ColorTokens.accentDefault).lineLimit(1).frame(width: width, alignment: .leading) }
-            else if !item.detailLine.isEmpty || uniformHeight { Text(item.detailLine.isEmpty ? " " : item.detailLine).appFont(11).foregroundStyle(.secondary).lineLimit(1).frame(width: width, alignment: .leading).accessibilityHidden(item.detailLine.isEmpty) }
+            else if !text.quiet.isEmpty || uniformHeight { Text(text.quiet.isEmpty ? " " : text.quiet).appFont(11).foregroundStyle(.secondary).lineLimit(1).frame(width: width, alignment: .leading).accessibilityHidden(text.quiet.isEmpty) }
         }
         .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 8, style: .continuous))
         .hoverEffect(.lift)          // an iPad pointer lifts the poster
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// What a poster tile prints, worked out once per title. Cleaning a provider's title runs several regular expressions, and a tile's body runs again whenever
+/// the watched ticks, the progress bars or a landed poster change, so the same title is not cleaned again on every one of those passes.
+@MainActor enum PosterText {
+    struct Entry { let clean: String; let detail: String?; let quiet: String }
+    private static var memo: [String: Entry] = [:]
+    /// Plenty for every tile of a long scroll; cleared as a whole when full (the next pass simply works them out again).
+    private static let limit = 4000
+
+    static func of(_ item: LibraryItem) -> Entry {
+        let key = "\(item.id)\u{1F}\(item.title)\u{1F}\(item.year ?? -1)\u{1F}\(item.providerGenre ?? "")\u{1F}\(item.isSeries)"
+        if let hit = memo[key] { return hit }
+        if Perf.collecting { Perf.bump("PosterTextWork") }          // a title cleaned again (the memo missed)
+        let entry = Entry(clean: item.cleanTitle,
+                          detail: ArtworkTile.Content.detail(year: item.year, quality: item.isSeries ? "Series" : MetadataNormalizer.qualityLabel(MetadataNormalizer.normalize(item.title))),
+                          quiet: item.detailLine)
+        if memo.count >= limit { memo.removeAll(keepingCapacity: true) }
+        memo[key] = entry
+        return entry
     }
 }
 
@@ -155,6 +195,16 @@ struct WideCard: View {
 /// The side inset shared by a shelf's heading and its first card, on every device.
 enum ShelfLayout { static let inset: CGFloat = 16 }
 
+/// Where each shelf of a page was scrolled to sideways, kept by the page (`.environment(memory)`): the shelves sit in a lazy stack, which lets go of a shelf far out of
+/// view and its scroll place with it, so a shelf scrolled back into view would start again at its first card. Nothing here is observed: writing it redraws nothing.
+@MainActor @Observable final class ShelfMemory {
+    @ObservationIgnored private var offsets: [String: CGFloat] = [:]
+    init() {}
+    func offset(_ shelf: String) -> CGFloat { offsets[shelf] ?? 0 }
+    func setOffset(_ x: CGFloat, for shelf: String) { offsets[shelf] = x }
+    func clear() { offsets = [:] }
+}
+
 struct Shelf<Content: View>: View {
     let title: String
     var caption: String?
@@ -164,16 +214,45 @@ struct Shelf<Content: View>: View {
     /// Genre shelves: the title becomes a link to the full list.
     var seeAll: AnyView? = nil
     @ViewBuilder var content: Content
+    @Environment(ShelfMemory.self) private var memory: ShelfMemory?
+    /// Where the row is, as a point and never as a card id: `scrollPosition(id:)` searches the lazy row for that card on every layout pass,
+    /// and on iPad Home those passes did not stop (main thread at 100% until the app was killed).
+    @State private var place = ScrollPosition()
+    /// The tallest the row has been. A lazy row is as tall as the cards it has built, so inside the page's lazy stack its height moved as cards came and went,
+    /// and each move asked for another layout pass (the page then never settled). Held at the largest height seen, it can only grow, which ends the loop.
+    @State private var rowHeight: CGFloat = 0
+    /// A place (how far the row has been moved from its start, which is also where `scrollTo(x:)` counts from) waiting for the row to be wide enough to go back to.
+    @State private var restoring: CGFloat?
+    /// The finger has moved this row since it was built.
+    @State private var moved = false
+    /// How far the row can be scrolled as it is laid out now.
+    @State private var reach: CGFloat = 0
 
     var body: some View {
+        let _ = Perf.collecting ? Perf.bump("ShelfBody") : ()
         VStack(alignment: .leading, spacing: HomeLayout.headerGap) {
             ShelfHeader(shelfTitle: title, title: Text(title.loc).appFont(18, .semibold).accessibilityAddTraits(.isHeader), caption: caption, mode: mode, onMode: onMode,
                         trailing: Group { if let seeAll { seeAll } })
             .padding(.horizontal, ShelfLayout.inset)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: HomeLayout.tileGap) { content }.padding(.horizontal, ShelfLayout.inset)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { h in if h > rowHeight { rowHeight = h } }
             }
+            .frame(height: rowHeight > 0 ? rowHeight : nil)
+            .scrollPosition($place)
+            // A finger on the row starts keeping its place; the place is read from the scroll geometry as it moves, not from the phase change
+            // (the geometry a phase change reports is the one before the last frames of the movement).
+            .onScrollPhaseChange { _, phase in if phase == .interacting { restoring = nil; moved = true } }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, x in if moved { memory?.setOffset(x, for: title) } }
+            .onAppear { if let x = memory?.offset(title), x > 0 { restoring = x; goBack() } }
+            // Back in view after the page let it go: the row goes back to where it was once it is long enough to be scrolled that far
+            // (a lazy row has no width yet when it first appears, and a scroll asked for then is cut to nothing).
+            .onScrollGeometryChange(for: CGFloat.self) { max(0, $0.contentSize.width - $0.containerSize.width + $0.contentInsets.leading) } action: { _, now in reach = now; goBack() }
         }
+    }
+
+    private func goBack() {
+        if let x = restoring, reach >= x { restoring = nil; place.scrollTo(x: x) }
     }
 }
 
@@ -274,7 +353,9 @@ struct ChannelTile: View {
     /// A series: the episode the person would watch next (or the first).
     static func series(_ s: Series, _ container: AppContainer, privately: Bool) async {
         guard let detail = try? await container.details.series(id: s.id) else { return }
-        let next = ((try? container.history.resumeTarget(seriesID: s.id)) ?? nil) ?? detail.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
+        let id = s.id
+        let found = await Task.detached { (try? container.history.resumeTarget(seriesID: id)) ?? nil }.value          // read off the main thread
+        let next = found ?? detail.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
         if let next { episode(next, detail.series, container, privately: privately) }
     }
 }
@@ -288,9 +369,11 @@ extension View {
 /// A screen that normally has its own navigation stack, or sits inside another one (the More tab on iPhone).
 struct OptionalStack<Content: View>: View {
     let embedded: Bool
+    /// The destination this screen is, when the iPad builds it again on each switch: its open pages are then kept (see `RetainedStack`).
+    var tab: IOSRouter.Tab?
     @ViewBuilder var content: Content
     var body: some View {
-        if embedded { content } else { NavigationStack { content } }
+        if embedded { content } else if let tab { RetainedStack(tab: tab) { content } } else { NavigationStack { content } }
     }
 }
 
@@ -353,18 +436,28 @@ extension View {
     func themed(_ title: String? = nil, corner: Bool = false, tabRoot: Bool = false) -> some View { modifier(Themed(title: title, tabRoot: tabRoot, corner: corner)) }
 }
 
+/// How far a page has scrolled (negative while it is pulled down). The page writes it on every frame of a scroll, but only the banner that moves with it reads it,
+/// so the rest of the page (its shelves, grid and sections) is not built again on every frame.
+@MainActor @Observable final class ScrollOffset {
+    var y: CGFloat = 0
+}
+
 /// A banner for the top of a scrolling page. The picture is taller than its frame, so as the page scrolls up it can slip down at
 /// half speed (never leaving a gap), and when the page is pulled down it stays pinned and stretches. `scrollY` is how far the page
 /// has scrolled (negative when pulled down).
 struct ParallaxBanner<Content: View>: View {
     let height: CGFloat
-    let scrollY: CGFloat
+    /// The page's scroll position. Read only here, so a scroll redraws this banner and not the page around it.
+    let offset: ScrollOffset?
+    /// Holds the picture still (Reduce Motion).
+    var still = false
     @ViewBuilder var content: Content
     private let spare: CGFloat = 140
 
     /// The picture is taller than its frame by `spare`, kept below the visible part (not above it, which cut the top of the artwork off). As the page scrolls up the
     /// picture slides up a little faster than the page, using that spare; pulled down it stays pinned and stretches.
     var body: some View {
+        let scrollY = still ? 0 : (offset?.y ?? 0)
         let up = max(0, scrollY), pull = max(0, -scrollY)
         Color.clear.frame(height: height)
             .overlay(alignment: .top) {

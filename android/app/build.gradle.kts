@@ -122,7 +122,6 @@ dependencies {
     implementation(libs.compose.material.icons)
     implementation(libs.media3.ui)
     implementation(libs.coil.compose)
-    implementation(libs.play.services.cast)             // Chromecast, used on phones only (a Fire TV has no Google Play services and never starts it)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
@@ -190,3 +189,13 @@ fun registerBuiltInKey(label: String, obj: String, envName: String, propName: St
 registerBuiltInKey("tmdb", "Tmdb", "STREAMSETU_TMDB_TOKEN", "tmdbTokenFile", "tmdb-read-token.txt") { it.startsWith("eyJ") && it.count { c -> c == '.' } == 2 }
 registerBuiltInKey("fanart", "Fanart", "STREAMSETU_FANART_KEY", "fanartKeyFile", "fanart-api-key.txt") { it.length in 24..64 }
 registerBuiltInKey("tvdb", "Tvdb", "STREAMSETU_TVDB_KEY", "tvdbKeyFile", "thetvdb-api-key.txt") { it.length in 24..64 }
+
+// What's New is one file for every app (macos/Resources/WhatsNew.json, its "android" entries): copied into the app's assets at each build.
+val whatsNewAssets = layout.buildDirectory.dir("generated/whatsnew")
+val copyWhatsNew by tasks.registering(Copy::class) {
+    from(rootProject.file("../macos/Resources/WhatsNew.json"))
+    into(whatsNewAssets)
+}
+android.sourceSets.getByName("main").assets.srcDir(whatsNewAssets)
+tasks.named("preBuild") { dependsOn(copyWhatsNew) }
+

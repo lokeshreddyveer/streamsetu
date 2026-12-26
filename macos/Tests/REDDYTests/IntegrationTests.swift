@@ -302,7 +302,7 @@ final class FakeWeb: @unchecked Sendable {
     }
 
     @Test func theChoiceIsKeptAndTheKeyIsSeparatePerProvider() {
-        let defaults = UserDefaults(suiteName: "ai-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "ai-\(UUID().uuidString)")!
         let store = AIStore(defaults: defaults, credentials: InMemoryCredentialStore())
         #expect(store.provider == .apple)
         store.save(AIConfig(provider: .claude, model: " claude-x ", base: "", key: " KEYC "))

@@ -305,7 +305,7 @@ private let songsJSON = """
     }
 
     @Test func prefsAreOffByDefaultAndMeteredNeedsItsOwnYes() {
-        let d = UserDefaults(suiteName: "motion-prefs-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "motion-prefs-\(UUID().uuidString)")!
         #expect(!MusicMotionPrefs.isOn(d) && !MusicMotionPrefs.overCellular(d))   // off until the person switches it on, as the setting says
         #expect(MusicMotionPrefs.mayFetch(enabled: true, metered: false, cellularAllowed: false))
         #expect(!MusicMotionPrefs.mayFetch(enabled: true, metered: true, cellularAllowed: false))

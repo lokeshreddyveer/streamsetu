@@ -254,7 +254,7 @@ private final class FactsTransport: MusicMetadataTransport, @unchecked Sendable 
         s.toggle(a)
         #expect(!s.contains(a) && s.contains(b))
         #expect(MusicFavoriteArtistSet(ids: ["x", "x", ""]).ids == ["x"])
-        let suite = UserDefaults(suiteName: "artist-gaps-" + UUID().uuidString)!
+        let suite = UserDefaults.test(suiteName: "artist-gaps-" + UUID().uuidString)!
         MusicFavoriteArtists(defaults: suite).toggle(a)
         #expect(MusicFavoriteArtists(defaults: suite).isFavorite(a), "a favorite survives a restart")
     }

@@ -21,6 +21,7 @@ struct MenuCommands: Commands {
     /// A service is on screen: ⌘R and ⌘← / ⌘→ belong to it (Reload, Back, Forward), so the playlist refresh and the 10-second skips step aside.
     private var serviceShowing: Bool { services?.activeService != nil }
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.openURL) private var openURL
 
     var body: some Commands {
         CommandGroup(after: .appInfo) {
@@ -36,6 +37,13 @@ struct MenuCommands: Commands {
             Button("Send Feedback…") { openWindow(id: "feedback") }.disabled(locked).atlas("menu.help.sendFeedback")
             Button("Get Set Up…") { NotificationCenter.default.post(name: .openFirstRunSetup, object: nil) }.disabled(locked || serviceShowing).atlas("menu.help.getSetUp")
             Button("Keyboard Shortcuts") { openWindow(id: "shortcuts") }.keyboardShortcut("/", modifiers: .command).disabled(locked).atlas("menu.help.keyboardShortcuts")
+            Divider()
+            Button("StreamSetu Support") { openURL(AppLinks.support) }.atlas("menu.help.support")
+            Button("User Guide") { openURL(AppLinks.guide) }.atlas("menu.help.userGuide")
+            Button("Release Notes") { openURL(AppLinks.releaseNotes) }.atlas("menu.help.releaseNotes")
+            Button("Privacy Policy") { openURL(AppLinks.privacy) }.atlas("menu.help.privacyPolicy")
+            Button("Report a Security Issue…") { openURL(AppLinks.securityReport) }.atlas("menu.help.reportSecurity")
+            Divider()
             if AssistantFeature.isOn { Button("Ask Setu") { AssistantLauncher.shared.ask(nil) }.keyboardShortcut("/", modifiers: [.command, .option]).disabled(locked || serviceShowing).atlas("menu.help.askSetu") }
         }
         // View menu: the Music sidebar and details panel (HIG: a menu command and a shortcut for hidden panes; titles say Show or Hide; items are greyed out, not hidden).

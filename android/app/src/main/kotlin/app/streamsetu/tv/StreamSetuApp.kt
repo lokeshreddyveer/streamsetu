@@ -60,7 +60,6 @@ class AppContainer @Inject constructor(
     val updates: app.streamsetu.tv.update.UpdateManager,
     val globalSearch: app.streamsetu.core.data.repo.GlobalSearch,
     val stats: app.streamsetu.core.data.repo.StatisticsRepository,
-    val cast: CastSupport,
     val channelPrefs: app.streamsetu.core.data.repo.ChannelPrefs,
     val addons: app.streamsetu.core.data.repo.AddonRegistry,
 ) {
@@ -259,8 +258,11 @@ class AppContainer @Inject constructor(
     val watchedTitles: kotlinx.coroutines.flow.StateFlow<Set<String>> = db.user().watchedTitles().map { it.toSet() }
         .stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptySet<String>())
 
-    /** How far along each started movie or series is (0 to 1), for the bar on posters. */
-    val partialTitles: kotlinx.coroutines.flow.StateFlow<Map<String, Float>> = db.user().partialTitles().map { rows -> rows.associate { it.id to it.fraction.toFloat().coerceIn(0f, 0.99f) } }
+    /**
+     * How far along each started movie or series is (0 to 1), for the bar on posters. In steps of 2 percent (a few pixels of the bar): the player saves its position every
+     * 10 seconds, and a new fraction each time made a new map, which redrew every poster on screen (they all read this map) while something played.
+     */
+    val partialTitles: kotlinx.coroutines.flow.StateFlow<Map<String, Float>> = db.user().partialTitles().map { rows -> rows.associate { it.id to (Math.round(it.fraction.toFloat() * 50f) / 50f).coerceIn(0.02f, 0.99f) } }
         .stateIn(appScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyMap<String, Float>())
 
     /** The titles lined up to play after the one on screen. */
@@ -751,6 +753,11 @@ class StreamSetuApp : Application(), coil.ImageLoaderFactory {
     private val images = okhttp3.Dispatcher().apply { maxRequests = 16; maxRequestsPerHost = 6 }
 
     private val decodeDispatcher = java.util.concurrent.Executors.newFixedThreadPool(2) { r -> Thread { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }.apply { name = "artwork-decode" } }.asCoroutineDispatcher()
+    /**
+     * Reading a picture from the disk cache, and copying a downloaded one into it, waits on storage and the network, not on the cores: it has its own few threads, so a slow download
+     * no longer holds one of the two decode threads while pictures already on the device wait behind it.
+     */
+    private val fetchDispatcher = java.util.concurrent.Executors.newFixedThreadPool(4) { r -> Thread { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND); r.run() }.apply { name = "artwork-fetch" } }.asCoroutineDispatcher()
 
     override fun newImageLoader(): coil.ImageLoader = coil.ImageLoader.Builder(this)
         .okHttpClient(okhttp3.OkHttpClient.Builder().dispatcher(images).addInterceptor(ImageRetry()).addNetworkInterceptor(ArtworkAuth(container.sources, container.credentials)).build())          // per hop: a redirect to another host never carries the Plex token
@@ -760,9 +767,54 @@ class StreamSetuApp : Application(), coil.ImageLoaderFactory {
         .memoryCache { coil.memory.MemoryCache.Builder(this).maxSizePercent(if (Perf.lowEnd(this)) 0.12 else 0.22).build() }
         // Pictures are decoded on two threads of low priority, never on every core: a held scroll used to start hundreds of decodes that took the cores from drawing.
         .decoderDispatcher(decodeDispatcher)
-        .fetcherDispatcher(decodeDispatcher)
+        .fetcherDispatcher(fetchDispatcher)
+        // The rounded corners are drawn into each poster on the CPU; on Coil's default (the IO pool, up to 64 threads) a held scroll ran them on every core at once. Same two threads as decoding.
+        .transformationDispatcher(decodeDispatcher)
         .allowRgb565(true)                  // posters have no transparency: half the memory and decoding work
         .build()
+
+    /** Test builds only (registered when [app.streamsetu.tv.trace.TestHooks.on]): one scenario command; the answer is logged under SSTEST as JSON. */
+    private fun testCommand(cmd: String) {
+        val verb = cmd.substringBefore(' '); val arg = cmd.substringAfter(' ', "")
+        val c = container
+        fun answer(vararg kv: Pair<String, Any?>) {
+            val o = org.json.JSONObject(); o.put("cmd", cmd); for ((k, v) in kv) o.put(k, v ?: org.json.JSONObject.NULL)
+            android.util.Log.w("SSTEST", o.toString())          // warn: release-type builds strip Log.v/d/i (proguard-rules.pro)
+        }
+        c.appScope.launch(Dispatchers.Main) {
+            suspend fun movie() = kotlinx.coroutines.withContext(Dispatchers.IO) { c.catalog.search(arg, 5).movies.firstOrNull { it.title.contains(arg, ignoreCase = true) } }
+            when (verb) {
+                "play" -> movie()?.let { c.playback.play(MoviePlayable(it)); answer("id" to it.id) } ?: answer("error" to "no movie")
+                "seek" -> { c.playback.goTo(((arg.toDoubleOrNull() ?: 0.0) * 1000).toLong()); answer() }
+                "pause", "resume" -> { val playing = c.playback.state.value == app.streamsetu.core.playback.PlaybackState.Playing; if ((verb == "pause") == playing) c.playback.togglePause(); answer() }
+                "stop" -> { c.playback.stop(); answer() }
+                "fav", "watched", "unwatched" -> {
+                    val m = movie() ?: return@launch answer("error" to "no movie")
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        when (verb) {
+                            "fav" -> c.user.setFavourite(m.id, ContentKind.MOVIE, m.id !in c.user.favouriteIds().first())
+                            "watched" -> c.user.setWatched(m.id, ContentKind.MOVIE, null, true)
+                            else -> { c.user.setWatched(m.id, ContentKind.MOVIE, null, false); c.user.clearResumePoint(m.id) }
+                        }
+                    }
+                    answer("id" to m.id)
+                }
+                "marks" -> {
+                    val m = movie() ?: return@launch answer("error" to "no movie")
+                    val store = app.streamsetu.tv.ui.components.TitleMarksStore.latest
+                    val fav = kotlinx.coroutines.withContext(Dispatchers.IO) { m.id in c.user.favouriteIds().first() }
+                    answer("id" to m.id, "progress" to (store?.progress(m.id) ?: -1f).toDouble(), "watched" to (store?.watched(m.id) ?: false), "favorite" to fav)
+                }
+                "perf" -> when (arg) {
+                    "on" -> { app.streamsetu.tv.trace.TestCounters.reset(); app.streamsetu.tv.trace.TestCounters.collecting = true; answer() }
+                    "off" -> { app.streamsetu.tv.trace.TestCounters.collecting = false; answer() }
+                    else -> answer("counts" to org.json.JSONObject(app.streamsetu.tv.trace.TestCounters.snapshot() as Map<*, *>))
+                }
+                "state" -> answer("position" to c.playback.positionMs / 1000.0, "playing" to (c.playback.current.value != null), "state" to c.playback.state.value.toString())
+                else -> answer("error" to "unknown command")
+            }
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -813,6 +865,10 @@ class StreamSetuApp : Application(), coil.ImageLoaderFactory {
         if (app.streamsetu.tv.trace.TestHooks.on) {          // test hooks only (see TestHooks): `adb shell am broadcast -a app.streamsetu.tv.test.PROJECTOR -p app.streamsetu.tv --ez on true` turns Projector Mode on or off, so the same remote workload can be run in both modes
             val flip = object : android.content.BroadcastReceiver() { override fun onReceive(c: android.content.Context, i: android.content.Intent) { container.ui.setProjectorMode(i.getBooleanExtra("on", false)) } }
             androidx.core.content.ContextCompat.registerReceiver(this, flip, android.content.IntentFilter("app.streamsetu.tv.test.PROJECTOR"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
+            // The scenario commands of the device tests, the same words as the iPhone test copy: `am broadcast -a app.streamsetu.tv.test.CMD -p <package> --es cmd "seek 120"`.
+            // Each answer is one log line, tag SSTEST, as JSON.
+            val cmds = object : android.content.BroadcastReceiver() { override fun onReceive(ctx: android.content.Context, i: android.content.Intent) { testCommand(i.getStringExtra("cmd").orEmpty()) } }
+            androidx.core.content.ContextCompat.registerReceiver(this, cmds, android.content.IntentFilter("app.streamsetu.tv.test.CMD"), androidx.core.content.ContextCompat.RECEIVER_EXPORTED)
         }
         container.appScope.launch {
             // The language chosen in Settings (Appearance), now and whenever it changes.
@@ -840,14 +896,6 @@ class StreamSetuApp : Application(), coil.ImageLoaderFactory {
             // Once a day, a little after start and never while something plays: is there a newer release? (Settings, About, Updates.)
             kotlinx.coroutines.delay(20_000)
             container.updates.checkIfDue()
-        }
-        if (app.streamsetu.tv.ui.phone.isPhoneDevice(this)) container.appScope.launch {
-            // Phones: while something plays, the media service keeps it alive in the background and shows the lock-screen controls.
-            var running = false
-            container.playback.current.collect { item ->
-                if (item != null && !running) running = PlaybackService.start(this@StreamSetuApp)
-                if (item == null) running = false
-            }
         }
         container.appScope.launch {
             container.playback.state.collect { st ->

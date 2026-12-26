@@ -10,6 +10,7 @@ struct FullscreenPlayerView: View {
         ZStack {
             Color.black
             VideoSurface(playback: playback, owner: .fullscreen)
+            PlayerCinematicIntro(playback: playback)          // fades up from black, with a short title card
             PlayerControlsOverlay(playback: playback, program: program, nextProgram: nextProgram, isFullscreenPlayer: true, onToggleFullscreen: onClose, onChannelList: nil, onClose: onClose)
         }
         .ignoresSafeArea()
@@ -25,6 +26,7 @@ struct PlayerWindowView: View {
         ZStack {
             Color.black
             VideoSurface(playback: playback, owner: .popout)
+            PlayerCinematicIntro(playback: playback)          // fades up from black, with a short title card
             PlayerControlsOverlay(playback: playback, onToggleFullscreen: { NSApp.keyWindow?.toggleFullScreen(nil) })
         }
         .onAppear { playback.isPoppedOut = true }

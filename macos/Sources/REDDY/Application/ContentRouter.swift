@@ -26,10 +26,10 @@ struct ContentRouter: View {
             }
         }
         .id(router.tab)
-        // A short crossfade with an 8 pt rise between pages (only the fade with Reduce Motion).
-        .transition(BrandMotion.reduced(reduceMotion) ? .opacity : .opacity.combined(with: .offset(y: 8)))
+        // A cinematic change of page: a crossfade with a slight settle of scale and an 8 pt rise (only the fade with Reduce Motion).
+        .transition(BrandMotion.reduced(reduceMotion) ? .opacity : .opacity.combined(with: .scale(scale: 0.985)).combined(with: .offset(y: 8)))
         .animation(AnimationTokens.page, value: router.tab)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(ColorTokens.contentBackground)
+        .background(CinematicBackground(color: ColorTokens.contentBackground))          // a vignette behind the page, never over its text or pictures
     }
 }

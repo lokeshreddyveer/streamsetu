@@ -125,8 +125,8 @@ struct HomeAuditFixesTests {
     @MainActor @Test func theBrowsingSourceIsPartOfWhatAFeedWasMadeUnder() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("feedsources-\(UUID().uuidString)", isDirectory: true)
         let suite = "feedsources.\(UUID().uuidString)"
-        defer { try? FileManager.default.removeItem(at: root); UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }
-        let hub = MusicHub(directory: root, defaults: UserDefaults(suiteName: suite)!)
+        defer { try? FileManager.default.removeItem(at: root); UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite) }
+        let hub = MusicHub(directory: root, defaults: UserDefaults.test(suiteName: suite)!)
         let metadata = hub.registry.all.filter { $0 is any MusicMetadataProvider && !MusicRegistry.isDiscovery($0.id) }.map(\.id)
         try #require(metadata.count >= 2, "need two sources that can browse")
         for id in metadata.prefix(2) { hub.registry.setEnabled(true, id: id) }

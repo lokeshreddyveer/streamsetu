@@ -9,6 +9,9 @@ final class DatabaseManager: @unchecked Sendable {
     private let writer: Connection
     private struct Reader { let connection: Connection; let queue: DispatchQueue }
     private let readers: [Reader]
+    /// A read connection only the main thread uses. The pool above is shared with long background reads (a broad search, a catalog page), and a main-thread read that queued
+    /// behind one froze the screen until it finished (and got the app killed when that happened while it was leaving the foreground). Main-thread reads are short.
+    private let mainReader: Reader
     /// How many reads each connection is running or has waiting; a new read goes to the least busy one.
     private let load = OSAllocatedUnfairLock(initialState: [Int]())
     private let writeQueue = DispatchQueue(label: "app.reddy.db.write")
@@ -19,10 +22,11 @@ final class DatabaseManager: @unchecked Sendable {
     /// `migrator` brings the file up to date on the writer before the readers open. The default is the app's own migration list; another store
     /// (the music graph) passes its own, so its file never receives the app's tables.
     init(path: String, readerCount: Int = DatabaseManager.defaultReaderCount, readerCacheKiB: Int = DatabaseManager.defaultReaderCacheKiB,
+         walCheckpointPages: Int = 8000, writerCacheKiB: Int = 32_768,
          migrator: (Connection) throws -> Void = DatabaseMigrator.migrate) throws {
         self.path = path
         writer = try Connection(path: path, readOnly: false)
-        try writer.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000;")
+        try writer.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000; PRAGMA wal_autocheckpoint=\(walCheckpointPages); PRAGMA cache_size=-\(writerCacheKiB);")
         try migrator(writer)
         var pool: [Reader] = []
         for i in 0..<max(1, readerCount) {
@@ -31,6 +35,9 @@ final class DatabaseManager: @unchecked Sendable {
             pool.append(Reader(connection: c, queue: DispatchQueue(label: "app.reddy.db.read.\(i)", qos: .userInitiated)))
         }
         readers = pool
+        let mc = try Connection(path: path, readOnly: true)
+        try mc.exec("PRAGMA busy_timeout=5000; PRAGMA query_only=ON; PRAGMA cache_size=-\(max(2_048, readerCacheKiB / 4)); PRAGMA mmap_size=268435456; PRAGMA temp_store=MEMORY;")
+        mainReader = Reader(connection: mc, queue: DispatchQueue(label: "app.reddy.db.read.main", qos: .userInteractive))
         let n = pool.count
         load.withLock { $0 = Array(repeating: 0, count: n) }
     }
@@ -45,6 +52,10 @@ final class DatabaseManager: @unchecked Sendable {
     }
 
     func read<T>(_ body: (Connection) throws -> T) throws -> T {
+        if Thread.isMainThread {
+            let m = mainReader
+            return try Perf.main("dbRead", owner: path) { try m.queue.sync { try body(m.connection) } }
+        }
         let i = load.withLock { l -> Int in
             let k = l.indices.min { l[$0] < l[$1] } ?? 0
             l[k] += 1

@@ -120,12 +120,17 @@ final class BackupService: @unchecked Sendable {
 
     @MainActor
     func export(_ options: BackupOptions, settings: AppSettings, channelPrefs: ChannelPlaybackPrefs? = nil) throws -> Data {
+        try export(options, preferences: options.contains(.preferences) ? settings.snapshot().filter { AppSettings.knownKeys.contains($0.key) } : [:], channelPrefs: channelPrefs)
+    }
+
+    /// The same, with the preferences already read (so the database reads can run off the main thread).
+    func export(_ options: BackupOptions, preferences: [String: String], channelPrefs: ChannelPlaybackPrefs? = nil) throws -> Data {
         var b = ReddyBackup()
         b.includes = options.labels
         if options.contains(.sources) {
             b.sources = try catalog.sources().map { .init(id: $0.id.uuidString.lowercased(), name: $0.name, type: $0.type.rawValue, address: $0.baseURL, guide: $0.epgURL, enabled: $0.enabled) }
         }
-        if options.contains(.preferences) { b.preferences = settings.snapshot().filter { AppSettings.knownKeys.contains($0.key) } }
+        if options.contains(.preferences) { b.preferences = preferences }
         try db.read { c in
             if options.contains(.favorites) {
                 b.favorites = try c.query("SELECT item_id, kind FROM favorites ORDER BY kind, sort_order") { .init(itemID: $0.string(0), kind: $0.string(1)) }

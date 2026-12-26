@@ -95,6 +95,7 @@ enum AtlasIOSScreens {
         c("control.ios.multiView.preset", "Saved set", "Loads a set of channels you saved. Saved sets are on the empty screen and in the Multi-View menu.", ["Playback", "Multi-View", "Saved set"], reviewed: true),
         c("control.ios.multiView.tileRetry", "Try Again or Change", "Retries a tile that failed, or swaps its channel.", ["Playback", "Multi-View", "Try Again or Change"], reviewed: true),
         c("control.ios.playback.useMPV", "Use MPV", "Switches the player engine to MPV after the warning. MPV has no Picture in Picture or AirPlay. Only builds that include MPV show it.", ["Settings", "Playback", "Use MPV"], reviewed: true),
+        c("control.ios.player.subtitleEncoding", "Subtitle text encoding", "Under Add subtitle file, after loading a file: reads it again as the encoding you pick, such as Central European or Cyrillic, when letters look wrong. Automatic works the encoding out and marks the menu when it is unsure. Needs the MPV engine.", ["Player", "Add subtitle file"], reviewed: true),
         c("control.ios.player.addSubtitle", "Add subtitle file", "Loads a subtitle file (.srt, .vtt or .ass) from Files. It needs the MPV engine.", ["Player", "Add subtitle file"], reviewed: true),
         c("control.ios.player.aspect", "Picture shape", "Changes the shape of the picture: Original, 16:9, 4:3, 21:9, 2.35:1 or 1:1.", ["Player", "Picture shape"], reviewed: true),
         c("control.ios.player.audioChip", "Audio chip", "Shows the sound details and lets you choose a track.", ["Player", "Audio chip"], reviewed: true),

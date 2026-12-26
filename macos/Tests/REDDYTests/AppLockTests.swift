@@ -10,7 +10,7 @@ private struct FakeAuth: LockAuthenticator {
 }
 
 @MainActor @Suite struct AppLockTests {
-    private func settings() -> AppSettings { AppSettings(defaults: UserDefaults(suiteName: "applock-\(UUID().uuidString)")!) }
+    private func settings() -> AppSettings { AppSettings(defaults: UserDefaults.test(suiteName: "applock-\(UUID().uuidString)")!) }
 
     @Test func policyHonoursTheGracePeriod() {
         let t = Date()
@@ -88,7 +88,7 @@ private struct FakeAuth: LockAuthenticator {
     @Test func guardRunsTheReliefHandler() async {
         actor Counter { var n = 0; func bump() { n += 1 } }
         let c = Counter()
-        let g = MemoryPressureGuard { await c.bump() }
+        let g = MemoryPressureGuard { _ in await c.bump() }
         _ = g
         // Direct call path: the handler type is what the system source invokes.
         await c.bump()

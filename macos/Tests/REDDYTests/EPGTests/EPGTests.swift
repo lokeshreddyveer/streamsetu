@@ -160,3 +160,36 @@ import Foundation
         #expect(p.title == "News & Weather" && p.description == "Tom & Jerry")
     }
 }
+
+@Suite struct LegacyXMLTVParserLimitTests {
+    private func file(programmes: Int, channels: Int = 1) throws -> URL {
+        var x = "<?xml version=\"1.0\"?><tv>"
+        for c in 0..<channels { x += "<channel id=\"c\(c)\"><display-name>C\(c)</display-name></channel>" }
+        for i in 0..<programmes { x += "<programme start=\"20300101\(String(format: "%02d", i % 24))0000 +0000\" stop=\"20300101\(String(format: "%02d", i % 24))3000 +0000\" channel=\"c0\"><title>T\(i)</title></programme>" }
+        x += "</tv>"
+        let u = FileManager.default.temporaryDirectory.appendingPathComponent("legacy-\(UUID().uuidString).xml")
+        try x.write(to: u, atomically: true, encoding: .utf8)
+        return u
+    }
+    private let wide = Date(timeIntervalSince1970: 0)...Date(timeIntervalSince1970: 4_000_000_000)
+
+    @Test func tooManyProgrammesStopsTheRead() throws {
+        let u = try file(programmes: 10); defer { try? FileManager.default.removeItem(at: u) }
+        var l = GuideLimits.standard; l.maxProgrammes = 5
+        let p = XMLTVParser(window: wide, limits: l, onChannel: { _ in }, onBatch: { _ in })
+        #expect(throws: GuideReadError.tooManyProgrammes) { try p.parse(fileURL: u) }
+    }
+
+    @Test func tooManyChannelsStopsTheRead() throws {
+        let u = try file(programmes: 1, channels: 5); defer { try? FileManager.default.removeItem(at: u) }
+        var l = GuideLimits.standard; l.maxChannels = 2
+        let p = XMLTVParser(window: wide, limits: l, onChannel: { _ in }, onBatch: { _ in })
+        #expect(throws: GuideReadError.tooManyChannels) { try p.parse(fileURL: u) }
+    }
+
+    @Test func aNormalGuideStillReads() throws {
+        let u = try file(programmes: 10); defer { try? FileManager.default.removeItem(at: u) }
+        let p = XMLTVParser(window: wide, onChannel: { _ in }, onBatch: { _ in })
+        #expect(try p.parse(fileURL: u).programmesKept == 10)
+    }
+}

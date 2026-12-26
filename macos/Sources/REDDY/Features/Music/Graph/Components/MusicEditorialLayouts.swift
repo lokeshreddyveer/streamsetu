@@ -116,7 +116,8 @@ struct MusicSongGrid: View {
     }
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: MusicSpace.md, alignment: .top)], alignment: .leading, spacing: 0) {
+        let options = self.options          // once per body: asked for by every row, it redid the whole list each time (rows × rows)
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: MusicSpace.md, alignment: .top)], alignment: .leading, spacing: 0) {
             ForEach(Array(tracks.enumerated()), id: \.element.uid) { i, t in MusicTrackRow(track: t, index: ranked ? i : nil, queue: queue ?? tracks, hub: hub, options: options) }
         }
     }

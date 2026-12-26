@@ -6,20 +6,26 @@ struct FolderRowsView: View {
     let kind: ContentKind
     let posterWidth: CGFloat
     let memoryKey: String
-    @Binding var topRow: String?
+    /// The page's scroll place (the row at the top), and how the page moves the view to a row (a return lands on the row that was at the top).
+    let anchor: ScrollKeeper
+    let restore: (String) -> Void
     let open: (FolderRowsModel.Row) -> Void
     @Environment(AppState.self) private var state
     @Environment(\.container) private var container
     @State private var model: FolderRowsModel
+    /// The inputs the last load was started for (see HomeView.loadedKey): a hidden tab loads a library change when it comes back into view.
+    @State private var loadedKey = ""
+    @Environment(\.tabActive) private var tabActive
 
-    init(kind: ContentKind, posterWidth: CGFloat, memoryKey: String, topRow: Binding<String?>, open: @escaping (FolderRowsModel.Row) -> Void) {
-        self.kind = kind; self.posterWidth = posterWidth; self.memoryKey = memoryKey; _topRow = topRow; self.open = open
+    init(kind: ContentKind, posterWidth: CGFloat, memoryKey: String, anchor: ScrollKeeper, restore: @escaping (String) -> Void, open: @escaping (FolderRowsModel.Row) -> Void) {
+        self.kind = kind; self.posterWidth = posterWidth; self.memoryKey = memoryKey; self.anchor = anchor; self.restore = restore; self.open = open
         _model = State(initialValue: FolderRowsModel(kind: kind))
     }
 
     private var reloadKey: String { "\(kind.rawValue)-\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.folderLayoutRevision)-\(container?.parental.restrictionRevision ?? 0)-\(container?.profiles.activeID ?? "")" }
 
     var body: some View {
+        let _ = Perf.collecting ? Perf.bump("FolderRowsViewBody") : ()
         LazyVStack(alignment: .leading, spacing: 22) {
             if !model.loaded {
                 ForEach(0..<3, id: \.self) { _ in
@@ -33,7 +39,7 @@ struct FolderRowsView: View {
                     .frame(maxWidth: .infinity, minHeight: 320)
             } else {
                 ForEach(model.visible) { row in
-                    FolderRowCell(row: row, kind: kind, posterWidth: posterWidth, model: model, open: open).id(row.id)
+                    FolderRowCell(row: row, kind: kind, posterWidth: posterWidth, model: model, open: open)
                         .onAppear { if row.id == model.visible.last?.id { model.more() } }
                 }
                 if model.hasMore { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 8) }
@@ -41,12 +47,12 @@ struct FolderRowsView: View {
         }
         .scrollTargetLayout().atlasScreen("screen.ios.folderRows")
         .padding(.top, 8)
-        .task(id: reloadKey) {
+        .task(id: tabActive || loadedKey.isEmpty ? reloadKey : loadedKey) {
             guard let c = container else { return }
+            loadedKey = reloadKey
             await model.reload(c, sourceID: state.activeSourceID, profile: c.profiles.activeID, restrictionKey: "\(c.parental.restrictionRevision)-\(c.profiles.activeID)-\(state.activeSourceID?.uuidString ?? "")")
-            if topRow == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { topRow = saved }
+            if anchor.id == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { restore(saved) }
         }
-        .onChange(of: topRow) { _, id in if let id { FolderScrollMemory.shared.set(memoryKey, id) } }
     }
 }
 
@@ -112,11 +118,17 @@ struct LiveFolderRowsView: View {
     @Environment(AppState.self) private var state
     @Environment(\.container) private var container
     @State private var model = FolderRowsModel(kind: .channel)
-    @State private var topRow: String?
+    /// The row at the top. Not view state: SwiftUI writes it at every row crossing while scrolling (see `ScrollAnchor`).
+    @State private var anchor = ScrollAnchor<String>()
+    @State private var jumps = 0
+    @State private var loadedKey = ""
+    @Environment(\.tabActive) private var tabActive
 
     private var reloadKey: String { "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.folderLayoutRevision)-\(container?.parental.restrictionRevision ?? 0)-\(container?.profiles.activeID ?? "")" }
 
     var body: some View {
+        let _ = jumps
+        let _ = anchor.track { FolderScrollMemory.shared.set("live", $0) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
                 if !model.loaded {
@@ -130,20 +142,20 @@ struct LiveFolderRowsView: View {
                     EmptyState(symbol: "tv", title: "No channels yet", message: state.isSyncing ? "Channels appear as soon as the playlist has been read." : "This playlist has no live channels.").frame(maxWidth: .infinity, minHeight: 320)
                 } else {
                     ForEach(model.visible) { row in
-                        LiveRowCell(row: row, model: model, play: play, open: open).id(row.id)
+                        LiveRowCell(row: row, model: model, play: play, open: open)
                             .onAppear { if row.id == model.visible.last?.id { model.more() } }
                     }
                 }
             }
             .scrollTargetLayout().atlasScreen("screen.ios.folderRows").padding(.vertical, 8)
         }
-        .scrollPosition(id: $topRow, anchor: .top)
-        .task(id: reloadKey) {
+        .scrollPosition(id: anchor.binding, anchor: .top)
+        .task(id: tabActive || loadedKey.isEmpty ? reloadKey : loadedKey) {
             guard let c = container else { return }
+            loadedKey = reloadKey
             await model.reload(c, sourceID: state.activeSourceID, profile: c.profiles.activeID, restrictionKey: "\(c.parental.restrictionRevision)-\(c.profiles.activeID)-\(state.activeSourceID?.uuidString ?? "")")
-            if topRow == nil, let saved = FolderScrollMemory.shared.get("live"), model.reveal(saved) { topRow = saved }
+            if anchor.id == nil, let saved = FolderScrollMemory.shared.get("live"), model.reveal(saved) { anchor.place(saved); jumps &+= 1 }
         }
-        .onChange(of: topRow) { _, id in FolderScrollMemory.shared.set("live", id) }
     }
 }
 

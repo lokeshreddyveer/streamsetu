@@ -105,9 +105,6 @@ treats a stream stuck in buffering as a failure (18 s live, 30 s movies) so retr
 * Xtream accounts say which live formats they allow (`allowed_output_formats`). Many allow only `ts`; asking for `m3u8` is refused. `StreamResolver` follows the account.
 * Playlists contain divider rows ("#### Bulgaria ####") that are not streams; they are dropped at sync.
 
-## Verified on a Fire TV Stick 4K (AFTKM, Fire OS 7) with a real Xtream account
-Live TV (MPEG-TS) on ExoPlayer and MPV, movies (MP4) on both, series episodes, engine fallback, add-playlist with the on-screen keyboard, focus and back navigation.
-
 ## Not built yet
 1. Subtitle styling settings; the aspect ratio / zoom controls of the Mac player.
 2. Secure-DNS fallback for blocked server names (done on Apple; same idea fits `StreamResolver`).
@@ -124,10 +121,6 @@ export JAVA_HOME=/opt/homebrew/opt/openjdk@17 ANDROID_HOME=$HOME/Library/Android
 adb connect <fire-tv-ip>:5555 && adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 On a Fire TV: Settings → My Fire TV → Developer Options → ADB debugging (and Apps from unknown sources) → on.
-SMARTMIX_BENCH=1 runs the timing benchmark on synthetic libraries (`SmartMixBenchmark`); it measures the JVM, not a television.
-
-## Verification status
-Unit tests (about 580 in `app`, 360 in `data`): parsers, retry policy, parental words, the privacy matrix (every surface against locked, hidden, adult and twin copies), the identity layer and its upgrade, Smart Mix, folder rows, the details service limits, the build policy. Real-device behaviour (focus feel, memory and frame time on a stick) is checked by hand.
 
 ## In-app updates
 
@@ -135,7 +128,7 @@ Unit tests (about 580 in `app`, 360 in `data`): parsers, retry policy, parental 
 
 ## Search
 
-`data/.../repo/GlobalSearch.kt` is the one search for the Android phone and the Fire TV: the text index for channels, movies and series, plus episodes, guide programmes, folders and collections, grouped by kind. `SmartSearch.kt` reads "hindi movies 2024" and fixes misspellings from the library's own words (the same rules as the Mac and iPhone `GlobalSearchService`).
+`data/.../repo/GlobalSearch.kt` is the one search for the Fire TV and Android TV: the text index for channels, movies and series, plus episodes, guide programmes, folders and collections, grouped by kind. `SmartSearch.kt` reads "hindi movies 2024" and fixes misspellings from the library's own words (the same rules as the Mac and iPhone `GlobalSearchService`).
 
 
 ## Folder rules in one place

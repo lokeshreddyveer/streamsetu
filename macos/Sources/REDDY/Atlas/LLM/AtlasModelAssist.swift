@@ -49,7 +49,8 @@ enum AtlasModelAssist {
         func plain(_ rejected: [String] = []) -> AtlasModelResult { AtlasModelResult(answer: baseline, assisted: false, note: nil, rejected: rejected) }
         guard !options.kids, let model, isStillOn(), options.availability.usable, !options.cooldown.isCooling(), !Task.isCancelled, AtlasModelBudget.isEnglish(text) else { return plain() }
         if model.isRemote && !options.remoteAllowed { return plain() }
-        let r = engine.retrieve(text, platform: platform, appStore: appStore, related: conversation.lastEntries, limit: options.candidateLimit)
+        let related = conversation.lastEntries, limit = options.candidateLimit
+        let r = await Task.detached(priority: .userInitiated) { engine.retrieve(text, platform: platform, appStore: appStore, related: related, limit: limit) }.value          // ranking is pure: keep it off the main thread
         guard !r.hits.isEmpty else { return plain() }
         // Conservative: a model may help only when the engine is unsure and its lead is thin; a clear engine answer stands.
         let confident = baseline.decision == .confident || (r.ratio >= options.overrideBelowRatio && r.decision != .weak)

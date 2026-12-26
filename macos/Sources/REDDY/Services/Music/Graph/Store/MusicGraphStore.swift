@@ -95,7 +95,7 @@ actor MusicGraphStore: MusicGraphStoring {
         let m = try manager()
         if isReadOnly { throw MusicGraphError.readOnly }
         do {
-            if unpinnedData, try m.read({ try MusicGraphReads.usedBytes($0) }) > limits.hardStopBytes { throw MusicGraphError.full }
+            if unpinnedData, try sizeIsOverLimit(m) { throw MusicGraphError.full }
             return try m.write { c in
                 let r = try body(c)
                 try MusicGraphWrites.bumpRev(c)
@@ -105,6 +105,17 @@ actor MusicGraphStore: MusicGraphStoring {
             try? quarantine()
             throw e
         }
+    }
+
+    private var sizeChecked = Date.distantPast
+    private var sizeWasOver = false
+    /// The file's size is looked at once every few seconds, not before every write (a write adds a little; the limit is far above that).
+    private func sizeIsOverLimit(_ m: DatabaseManager) throws -> Bool {
+        let t = clock()
+        if t.timeIntervalSince(sizeChecked) < 5, t >= sizeChecked, !sizeWasOver { return false }
+        sizeWasOver = try m.read({ try MusicGraphReads.usedBytes($0) }) > limits.hardStopBytes
+        sizeChecked = t
+        return sizeWasOver
     }
 
     private func readPool() throws -> DatabaseManager { try manager() }
@@ -143,6 +154,13 @@ actor MusicGraphStore: MusicGraphStoring {
         // A person row whose "name" is a wiki template word or markup is not shown by any page.
         if let snap, !MusicPersonNameGuard.isShowable(kind: snap.kind, name: snap.name) { return nil }
         return snap
+    }
+
+    func entities(_ ids: [MusicEntityID]) async throws -> [MusicEntityID: MusicEntitySnapshot] {
+        guard !ids.isEmpty else { return [:] }
+        let m = try readPool()
+        let found = try await Self.read(m) { try MusicGraphReads.snapshots($0, ids: ids) }
+        return found.filter { MusicPersonNameGuard.isShowable(kind: $0.value.kind, name: $0.value.name) }
     }
 
     func externalIDs(of id: MusicEntityID) async throws -> [ExternalID] {
@@ -249,6 +267,8 @@ actor MusicGraphStore: MusicGraphStoring {
         return try await Self.read(m) { try MusicGraphReads.counts($0) }
     }
 
+    func graphRevision() async -> Int? { try? await graphRev() }
+
     func graphRev() async throws -> Int {
         let m = try readPool()
         return try await Self.read(m) { try MusicGraphReads.graphRev($0) }
@@ -262,9 +282,12 @@ actor MusicGraphStore: MusicGraphStoring {
         let now = clock(), lim = limits
         let m = try manager()
         if isReadOnly { throw MusicGraphError.readOnly }
-        let rep = try m.write { try MusicGraphEviction.run($0, limits: lim, now: now) }
-        if rep.total > 0 { try m.maintenance { MusicGraphEviction.compact($0) } }
-        return rep
+        // Run off the store actor: the delete batches and the compaction can take seconds, and while this actor ran them no graph read could start.
+        return try await Task.detached(priority: .utility) {
+            let rep = try m.write { try MusicGraphEviction.run($0, limits: lim, now: now) }
+            if rep.total > 0 { try m.maintenance { MusicGraphEviction.compact($0) } }
+            return rep
+        }.value
     }
 
     /// "Clear metadata cache": everything except user decisions, affinity and library-pinned entities.

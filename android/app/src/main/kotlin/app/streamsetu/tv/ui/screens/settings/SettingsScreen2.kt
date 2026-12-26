@@ -165,9 +165,9 @@ fun SearchSettings(c: AppContainer) {
 @Composable
 fun FavouriteSettings(c: AppContainer) {
     val scope = rememberCoroutineScope()
-    val favs by c.user.favouriteIds(app.streamsetu.core.data.repo.UserRepository.FAVOURITES).collectAsState(initial = emptySet())
-    val later by c.user.favouriteIds(app.streamsetu.core.data.repo.UserRepository.WATCH_LATER).collectAsState(initial = emptySet())
-    val history by c.user.history(500).collectAsState(initial = emptyList())
+    val favs by remember(c) { c.user.favouriteIds(app.streamsetu.core.data.repo.UserRepository.FAVOURITES) }.collectAsState(initial = emptySet())
+    val later by remember(c) { c.user.favouriteIds(app.streamsetu.core.data.repo.UserRepository.WATCH_LATER) }.collectAsState(initial = emptySet())
+    val history by remember(c) { c.user.history(500) }.collectAsState(initial = emptyList())
     var order by remember { mutableStateOf(c.ui.homeOrder(HomeViewModel.DEFAULT_ORDER)) }
     var msg by remember { mutableStateOf<String?>(null) }
     val names = mapOf("continue" to "Continue Watching", "live" to "Recently Watched Live TV", "favorites" to "Favorites", "later" to "Watch Later", "foryou" to "For You", "movies" to "Recently Added Movies", "series" to "Recently Added Series", "categories" to "Browse by Category")

@@ -37,9 +37,12 @@ struct MusicBackupSettingsGroup: View {
         case .failure(let e): note = hub.loadError(e)
         case .success(let url):
             let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            do { _ = try hub.library.importJSON(try Data(contentsOf: url)); note = Localized.string("Library imported.") }
-            catch { note = Localized.string("That file is not a music library backup.") }
+            // The file is read off the main thread (access to it is held until it is read); the library takes it in on the main actor.
+            Task { @MainActor in
+                let data = await Task.detached { () -> Data? in defer { if scoped { url.stopAccessingSecurityScopedResource() } }; return try? Data(contentsOf: url) }.value
+                do { guard let data else { throw CocoaError(.fileReadUnknown) }; _ = try hub.library.importJSON(data); note = Localized.string("Library imported.") }
+                catch { note = Localized.string("That file is not a music library backup.") }
+            }
         }
     }
 }

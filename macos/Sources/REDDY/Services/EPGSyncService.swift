@@ -61,6 +61,8 @@ final class EPGSyncService: Sendable {
             }.value
             try catalog.recordSync(sourceID: source.id, scope: "epg", success: true, itemCount: result.programmes,
                                    etag: download.etag, lastModified: download.lastModified, error: nil)
+            // A big guide import changes the table sizes the planner's statistics describe; refresh them off the caller's thread so the next programme search keeps its plan.
+            if result.programmes > 0 { let d = db; Task.detached(priority: .utility) { d.optimize() } }
             return result
         } catch {
             if !(error is CancellationError) {
@@ -126,14 +128,42 @@ final class EPGSyncService: Sendable {
                 try st.run([sid, ch.id, name, name.map(MetadataNormalizer.normalize), ch.icon])
             }
             try c.execute("INSERT OR REPLACE INTO epg_state(source_id, import_id, updated_at) VALUES(?,?,?)", [sid, importID, now])
-            try c.execute("DELETE FROM epg_programs WHERE source_id=? AND import_id != ?", [sid, importID])
         }
+        // Every reader joins `epg_state`, so the previous import is invisible from the switch on; it is removed after it, in short transactions.
+        try Self.removeOtherImports(db: db, table: .playlistGuide, sourceID: sid, keep: importID)
         let mapped = try XMLTVChannelMatcher(db: db).rebuild(sourceID: sourceID).mapped
         recordDiagnostics(sid, outcome: "ok", stats: stats, mapped: mapped, error: nil)
         return EPGSyncResult(skipped: false, channels: stats.channels, programmes: stats.programmesKept, mapped: mapped)
     }
 }
 
+
+extension EPGSyncService {
+    /// The programme tables whose rows carry an `import_id`. Fixed names: nothing from outside is put into the statement.
+    enum ProgrammeTable {
+        case playlistGuide, hubGuide
+        var name: String { self == .playlistGuide ? "epg_programs" : "guide_programmes" }
+        var sourceColumn: String { self == .playlistGuide ? "source_id" : "guide_source_id" }
+    }
+    /// Rows looked at per transaction when an old import is removed.
+    static let removalChunk = 20_000
+
+    /// Removes the rows of every import of `sourceID` except `keep`, walking the table by row id in ranges of `removalChunk`.
+    /// One `DELETE` of a whole previous import (hundreds of thousands of rows, three indexes) held the single writer for seconds, and every other write
+    /// in the app (a favourite, a setting, a play record) waited behind it. Each range is a short transaction found by the primary key, so other writes
+    /// get in between. The result is the same as the one statement; a removal cut short leaves rows no reader sees, which the next import removes.
+    static func removeOtherImports(db: DatabaseManager, table: ProgrammeTable, sourceID: String, keep: Int) throws {
+        // MIN and MAX of the row id are read from the ends of the table; an empty table gives NULL, read as 0, and the loop below does nothing harmful.
+        let (low, high) = try db.read { c in try c.queryOne("SELECT MIN(rowid), MAX(rowid) FROM \(table.name)") { ($0.int(0), $0.int(1)) } } ?? (0, -1)
+        let sql = "DELETE FROM \(table.name) WHERE rowid >= ? AND rowid < ? AND \(table.sourceColumn) = ? AND import_id != ?"
+        var from = low
+        while from <= high {
+            let to = from + removalChunk
+            try db.write { try $0.execute(sql, [from, to, sourceID, keep]) }
+            from = to
+        }
+    }
+}
 
 private final class ImportIDBox: @unchecked Sendable {
     private let lock = NSLock(); private var last = 0

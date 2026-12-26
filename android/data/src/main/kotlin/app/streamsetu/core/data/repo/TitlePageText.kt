@@ -1,6 +1,6 @@
 package app.streamsetu.core.data.repo
 
-/** The short texts of the title page (movie and series), as pure functions so the phone, the TV and the tests read the same words. */
+/** The short texts of the title page (movie and series), as pure functions so the TV and the tests read the same words. */
 object TitlePageText {
     /** "★ 7.4", or null for anything that is not a credible rating (0, 10.0, unknown, text). */
     fun rating(raw: String?): String? = DisplayRating.starText(raw)

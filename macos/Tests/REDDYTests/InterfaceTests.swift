@@ -6,7 +6,7 @@ import Foundation
     func container() throws -> AppContainer {
         try AppContainer(databasePath: FileManager.default.temporaryDirectory.appendingPathComponent("reddy-ui-\(UUID().uuidString).sqlite").path, credentials: InMemoryCredentialStore())
     }
-    func state(_ c: AppContainer) -> AppState { AppState(container: c, defaults: UserDefaults(suiteName: "ui-\(UUID().uuidString)")!) }
+    func state(_ c: AppContainer) -> AppState { AppState(container: c, defaults: UserDefaults.test(suiteName: "ui-\(UUID().uuidString)")!) }
 
     // MARK: sidebar
 

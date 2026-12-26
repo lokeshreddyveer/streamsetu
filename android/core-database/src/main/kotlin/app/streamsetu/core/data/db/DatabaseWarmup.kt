@@ -35,7 +35,7 @@ object DatabaseWarmup {
     private var owner: java.lang.ref.WeakReference<Context>? = null
 
     /**
-     * One opener per application object. A phone has exactly one, so this is one database for the life of the process; the only time the application
+     * One opener per application object. A device has exactly one, so this is one database for the life of the process; the only time the application
      * object changes is in tests, where each test builds its own app, and then the old opener is closed and a fresh one starts, so no test inherits a
      * database (or its threads) from another.
      */

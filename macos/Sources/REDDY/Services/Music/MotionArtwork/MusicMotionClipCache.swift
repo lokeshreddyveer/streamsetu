@@ -81,7 +81,7 @@ struct MusicMotionClipCache: Sendable {
     func existing(forKey key: String, now: Date = Date()) -> URL? {
         let url = fileURL(forKey: key)
         guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 0 else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+        MusicFileTouch.touch(url, now: now)
         return url
     }
 

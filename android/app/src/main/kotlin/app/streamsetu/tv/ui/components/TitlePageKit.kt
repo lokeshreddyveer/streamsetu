@@ -33,9 +33,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.streamsetu.core.data.repo.TitlePageText
-import app.streamsetu.tv.ui.phone.IconTap
-import app.streamsetu.tv.ui.phone.Ph
-import app.streamsetu.tv.ui.phone.PillButton
 import app.streamsetu.tv.ui.theme.Tokens
 import coil.compose.AsyncImage
 
@@ -57,27 +54,26 @@ private fun sp(v: Int) = v.sp
 
 /** The picture at the top with the title on its gradient. With no wide picture: the poster at its own size on a dimmed wash of itself (no blur, no motion); never an empty box. */
 @Composable
-fun TitleHero(tv: Boolean, t: TitleTop, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = if (tv) 330.dp else 280.dp, inset: androidx.compose.ui.unit.Dp = Ph.gutter) {
+fun TitleHero(tv: Boolean, t: TitleTop, modifier: Modifier = Modifier, height: androidx.compose.ui.unit.Dp = 330.dp, inset: androidx.compose.ui.unit.Dp = 16.dp) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(modifier.fillMaxWidth().height(height).background(Tokens.card).testTag("title-hero")) {
         val back = t.backdrop?.takeIf { it.isNotBlank() }
         val poster = t.poster?.takeIf { it.isNotBlank() }
-        if (back != null) AsyncImage(if (tv) artworkRequest(context, back, 1280, 720) else back, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (back != null) AsyncImage(artworkRequest(context, back, 1280, 720), null, Modifier.fillMaxSize().kenBurns(back), contentScale = ContentScale.Crop)          // a slow push-in
         else if (poster != null) {
             WashBehindPoster(poster)
-            PosterArt(t.title, remember(poster) { artworkRequest(context, poster, 360, 540) }, Modifier.align(Alignment.TopCenter).padding(top = if (tv) 48.dp else 56.dp, bottom = 84.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(10.dp)).testTag("hero-poster-wash"))
+            PosterArt(t.title, remember(poster) { artworkRequest(context, poster, 360, 540) }, Modifier.align(Alignment.TopCenter).padding(top = 48.dp, bottom = 84.dp).fillMaxHeight().aspectRatio(2f / 3f, matchHeightConstraintsFirst = true).clip(RoundedCornerShape(10.dp)).testTag("hero-poster-wash"))
         } else PosterPlaceholder(t.title, Modifier.fillMaxSize(), showTitle = false)
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66000000), 0.35f to Color.Transparent, 0.62f to Tokens.background.copy(alpha = 0.55f), 1f to Tokens.background)))
+        Box(Modifier.fillMaxSize().cinematicSurface(vignette = 0.45f, enabled = !Tokens.projector))          // the lens vignette of a film still
         val logo = t.logo?.takeIf { it.isNotBlank() }
-        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = inset, vertical = 6.dp)) {
+        Box(Modifier.align(Alignment.BottomStart).padding(horizontal = inset, vertical = 6.dp).cinematicRise()) {
             // With a logo the title text stays (invisible) so nothing moves when the logo arrives and the page is still read aloud by name.
-            Label(t.title, if (tv) Tokens.display else Ph.title, Tokens.text, FontWeight.Bold, maxLines = 2, modifier = Modifier.alpha(if (logo != null) 0f else 1f).testTag("detail-title"))
-            if (logo != null) AsyncImage(logo, null, Modifier.align(Alignment.CenterStart).widthIn(max = if (tv) 460.dp else 300.dp).heightIn(max = if (tv) 110.dp else 80.dp).testTag("title-logo"), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
+            Label(t.title, Tokens.display, Tokens.text, FontWeight.Bold, maxLines = 2, modifier = Modifier.alpha(if (logo != null) 0f else 1f).testTag("detail-title"))
+            if (logo != null) AsyncImage(logo, null, Modifier.align(Alignment.CenterStart).widthIn(max = 460.dp).heightIn(max = 110.dp).testTag("title-logo"), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
         }
-        if (!tv) t.onBack?.let { IconTap(Icons.Filled.ArrowBack, "Back", it, Modifier.align(Alignment.TopStart).windowInsetsPadding(WindowInsets.statusBars).padding(start = 4.dp, top = 4.dp), filled = true) }
         t.onMenu?.let { m ->
-            if (tv) TvIconButton(Icons.Filled.MoreHoriz, "Menu", m, Modifier.align(Alignment.TopEnd).padding(top = 8.dp).testTag("title-menu"))
-            else IconTap(Icons.Filled.MoreHoriz, "Menu", m, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars).padding(end = 4.dp, top = 4.dp).testTag("title-menu"), filled = true)
+            TvIconButton(Icons.Filled.MoreHoriz, "Menu", m, Modifier.align(Alignment.TopEnd).padding(top = 8.dp).testTag("title-menu"))
         }
     }
 }
@@ -85,9 +81,9 @@ fun TitleHero(tv: Boolean, t: TitleTop, modifier: Modifier = Modifier, height: a
 /** The part under the hero: the quiet line, the version picker, Play, the five actions, the synopsis and the genres. */
 @Composable
 fun TitleBody(tv: Boolean, t: TitleTop, modifier: Modifier = Modifier) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 12.dp)) {
-        if (t.meta.isNotBlank()) Label(t.meta, if (tv) Tokens.small else Ph.small, Tokens.textSecondary, maxLines = 2, modifier = Modifier.testTag("title-meta"))
-        t.nextEpisode?.takeIf { it.isNotBlank() }?.let { Label(it, if (tv) Tokens.caption else Ph.caption, Tokens.textSecondary, FontWeight.Medium, modifier = Modifier.background(Tokens.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("next-episode")) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (t.meta.isNotBlank()) Label(t.meta, Tokens.small, Tokens.textSecondary, maxLines = 2, modifier = Modifier.testTag("title-meta"))
+        t.nextEpisode?.takeIf { it.isNotBlank() }?.let { Label(it, Tokens.caption, Tokens.textSecondary, FontWeight.Medium, modifier = Modifier.background(Tokens.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp).testTag("next-episode")) }
         val playReq = t.playFocus ?: remember { FocusRequester() }
         t.pickerLabel?.let { VersionPickerLine(it, tv, t.onPicker, playReq) }
         val firstAction = remember { FocusRequester() }
@@ -102,9 +98,9 @@ fun TitleBody(tv: Boolean, t: TitleTop, modifier: Modifier = Modifier) {
 @Composable
 fun VersionPickerLine(text: String, tv: Boolean, onClick: () -> Unit, down: FocusRequester? = null) {
     val sem = Modifier.then(if (down != null && tv) Modifier.focusProperties { this.down = down } else Modifier).testTag("version-picker").semantics { contentDescription = text.removeSuffix(" ▾") + ", choose version"; role = Role.Button }
-    if (tv) Focusable(onClick, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Color.Transparent, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ ->
+    Focusable(onClick, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Color.Transparent, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ ->
         Label(text, Tokens.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
-    } else Label(text, Ph.small, Tokens.accent, FontWeight.SemiBold, modifier = sem.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 2.dp))
+    }
 }
 
 /** Full width, the brightest thing on the page. A thin bar shows how far a started title is. */
@@ -112,7 +108,7 @@ fun VersionPickerLine(text: String, tv: Boolean, onClick: () -> Unit, down: Focu
 fun PlayButton(text: String, tv: Boolean, progress: Float?, onClick: () -> Unit, focus: FocusRequester?, down: FocusRequester? = null) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val m = Modifier.fillMaxWidth().then(if (down != null && tv) Modifier.focusProperties { this.down = down } else Modifier).testTag("title-play").semantics { contentDescription = text }.then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
-        if (tv) TvButton(text, onClick, m, icon = Icons.Filled.PlayArrow, primary = true) else PillButton(text, onClick, m, icon = Icons.Filled.PlayArrow, primary = true)
+        TvButton(text, onClick, m, icon = Icons.Filled.PlayArrow, primary = true)
         if (progress != null && progress > 0f) Box(Modifier.fillMaxWidth().height(3.dp).background(Tokens.elevated, RoundedCornerShape(2.dp))) { Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Tokens.accent, RoundedCornerShape(2.dp))) }
     }
 }
@@ -121,18 +117,17 @@ fun PlayButton(text: String, tv: Boolean, progress: Float?, onClick: () -> Unit,
 @Composable
 fun TitleActionRow(actions: List<TitleAction>, tv: Boolean, first: FocusRequester? = null) {
     if (actions.isEmpty()) return
-    Row(Modifier.fillMaxWidth().testTag("action-row"), horizontalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 6.dp)) {
+    Row(Modifier.fillMaxWidth().testTag("action-row"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.forEachIndexed { i, a ->
             val sem = Modifier.weight(1f).then(if (i == 0 && first != null && tv) Modifier.focusRequester(first) else Modifier).testTag(a.tag).semantics(mergeDescendants = true) { contentDescription = a.spoken; role = Role.Button; selected = a.on }
             val content: @Composable (Boolean) -> Unit = { f ->
                 val ink = if (f && tv) Tokens.onBright else if (a.on) Tokens.accent else Tokens.text
-                Column(Modifier.fillMaxWidth().padding(vertical = if (tv) 8.dp else 10.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Image(a.icon, null, Modifier.size(if (tv) 22.dp else 24.dp), colorFilter = ColorFilter.tint(ink))
-                    Label(a.label, if (tv) Tokens.caption else Ph.caption, ink, FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp, horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Image(a.icon, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(ink))
+                    Label(a.label, Tokens.caption, ink, FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
                 }
             }
-            if (tv) Focusable(a.onClick, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Color(0x26FFFFFF), focusedContainer = Color.White, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { f -> content(f) }
-            else Box(sem.clip(RoundedCornerShape(12.dp)).background(Tokens.elevated).clickable(role = Role.Button, onClick = a.onClick)) { content(false) }
+            Focusable(a.onClick, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Color(0x26FFFFFF), focusedContainer = Color.White, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { f -> content(f) }
         }
     }
 }
@@ -142,12 +137,11 @@ fun TitleActionRow(actions: List<TitleAction>, tv: Boolean, first: FocusRequeste
 fun Synopsis(text: String, tv: Boolean) {
     var more by remember(text) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label(text, if (tv) Tokens.body else Ph.body, Tokens.textSecondary, maxLines = if (more) 40 else 3, modifier = Modifier.testTag("title-synopsis"))
+        Label(text, Tokens.body, Tokens.textSecondary, maxLines = if (more) 40 else 3, modifier = Modifier.testTag("title-synopsis"))
         if (text.length > 150) {
             val go = { more = !more }
             val word = if (more) "Less" else "More"
-            if (tv) Focusable(go, Modifier.testTag("synopsis-more"), shape = RoundedCornerShape(Tokens.radiusSmall), container = Color.Transparent, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ -> Label(word, Tokens.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
-            else Label(word, Ph.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.testTag("synopsis-more").clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = go).padding(vertical = 6.dp, horizontal = 2.dp))
+            Focusable(go, Modifier.testTag("synopsis-more"), shape = RoundedCornerShape(Tokens.radiusSmall), container = Color.Transparent, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ -> Label(word, Tokens.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)) }
         }
     }
 }
@@ -157,7 +151,7 @@ fun Synopsis(text: String, tv: Boolean) {
 @Composable
 fun GenreChips(genres: List<String>, tv: Boolean) {
     FlowRow(Modifier.testTag("genre-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        genres.forEach { g -> Label(g, if (tv) Tokens.caption else Ph.caption, Tokens.textSecondary, modifier = Modifier.background(Tokens.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) }
+        genres.forEach { g -> Label(g, Tokens.caption, Tokens.textSecondary, modifier = Modifier.background(Tokens.card, RoundedCornerShape(50)).padding(horizontal = 10.dp, vertical = 4.dp)) }
     }
 }
 
@@ -173,17 +167,16 @@ fun DetailsList(rows: List<TitlePageText.Row>, tv: Boolean, onPerson: (String) -
         SectionLabel("Details", tv)
         rows.forEach { r ->
             Column(Modifier.testTag("detail-${r.label}"), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                if (!r.folder) Label(r.label, if (tv) Tokens.caption else Ph.caption, Tokens.textTertiary, maxLines = 2)
+                if (!r.folder) Label(r.label, Tokens.caption, Tokens.textTertiary, maxLines = 2)
                 when {
                     r.folder -> folder?.invoke()
-                    r.names.isNotEmpty() -> FlowRow(horizontalArrangement = Arrangement.spacedBy(if (tv) 8.dp else 4.dp), verticalArrangement = Arrangement.spacedBy(if (tv) 6.dp else 0.dp)) {
+                    r.names.isNotEmpty() -> FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         r.names.forEach { n ->
                             val sem = Modifier.testTag("person-link-$n").semantics { contentDescription = "$n, open page"; role = Role.Button }
-                            if (tv) Focusable({ onPerson(n) }, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Tokens.card, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ -> Label(n, Tokens.small, Tokens.text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
-                            else Label(n, Ph.body, Tokens.accent, modifier = sem.clip(RoundedCornerShape(6.dp)).clickable(role = Role.Button) { onPerson(n) }.padding(vertical = 6.dp, horizontal = 4.dp))
+                            Focusable({ onPerson(n) }, sem, shape = RoundedCornerShape(Tokens.radiusSmall), container = Tokens.card, focusedContainer = Tokens.focusedSurface, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { _ -> Label(n, Tokens.small, Tokens.text, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)) }
                         }
                     }
-                    else -> Label(r.value.orEmpty(), if (tv) Tokens.small else Ph.body, Tokens.text, maxLines = 6)
+                    else -> Label(r.value.orEmpty(), Tokens.small, Tokens.text, maxLines = 6)
                 }
             }
         }
@@ -191,7 +184,7 @@ fun DetailsList(rows: List<TitlePageText.Row>, tv: Boolean, onPerson: (String) -
 }
 
 @Composable
-fun SectionLabel(text: String, tv: Boolean) = Label(text, if (tv) Tokens.heading else Ph.heading, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
+fun SectionLabel(text: String, tv: Boolean) = Label(text, Tokens.heading, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(bottom = 2.dp))
 
 /** Opens the official trailer (TMDB gives a video key) in whatever app plays it. Nothing about the person or the library is sent. */
 fun openTrailer(context: android.content.Context, key: String) {

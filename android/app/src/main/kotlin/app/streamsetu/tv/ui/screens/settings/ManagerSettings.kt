@@ -258,7 +258,7 @@ fun ScheduledRecordingsSettings(c: AppContainer) {
 fun RemindersSettings(c: AppContainer) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    val list by c.db.extras().reminders().collectAsState(initial = emptyList())
+    val list by remember(c) { c.db.extras().reminders() }.collectAsState(initial = emptyList())
     val time = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
     SettingGroup("Programme reminders", "Open the TV Guide, choose a programme that has not started, and pick Remind me. A notification arrives a minute before it starts.") {
         var lead by remember { mutableStateOf(Reminders.leadMinutes(context)) }

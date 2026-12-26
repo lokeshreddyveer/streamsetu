@@ -67,9 +67,16 @@ final class AppCoordinator {
             #if DEBUG
             await Self.loadUITestFixture(c, s)
             #endif
+            // Another device (iCloud or the local network) or a profile switch changed what is on screen. With local-network sync on this comes every 90 seconds while
+            // another device plays, so the reads (favourites, lists, playlists and the counts, a scan of the library) run off the main thread, then the screens reload once.
             c.onCloudChange = { [weak s] r in
-                s?.reload(); s?.catalogVersion += 1
-                for id in r.newSources { if let u = UUID(uuidString: id) { s?.sync(u) } }          // a playlist added on another device: load it here too
+                guard let s else { return }
+                Task { @MainActor [weak s] in
+                    guard let s else { return }
+                    await s.reloadAsync(); s.catalogVersion += 1
+                    if r.tables.contains("playback_progress") { s.reloadWatched() }          // the progress bars on posters
+                    for id in r.newSources { if let u = UUID(uuidString: id) { s.sync(u) } }          // a playlist added on another device: load it here too
+                }
             }
             if !migrated.isEmpty { s.toasts.show("Moved \(Localized.plural(migrated.count, one: "%@ source", other: "%@ sources")) into the new library", symbol: "arrow.right.circle.fill", kind: .info) }
             if migrated.isEmpty == false { s.syncAll() }
@@ -77,11 +84,12 @@ final class AppCoordinator {
             phase = .ready                                  // the app opens now; iCloud starts in the background, it is never waited for
             if let note = recoveryNote { s.toasts.show(note, symbol: "lifepreserver", kind: .warning); recoveryNote = nil }
             afterOpening { Task { await c.startCloudIfEnabled() } }
-            Task { try? await Task.sleep(nanoseconds: 12_000_000_000); await c.accounts.refresh()
+            Task { try? await Task.sleep(nanoseconds: 12_000_000_000); await c.accounts.refresh()          // joins a refresh already running (see `AccountStatusService.refresh`)
                 if let w = c.accounts.warnings().first { s.toasts.show("\(w.sourceName): \(w.text)", symbol: "exclamationmark.triangle.fill", kind: .warning) } }
             Task { try? await Task.sleep(nanoseconds: 20_000_000_000); c.startPeopleIndex() }          // after the first screens are up and playing
-            afterOpening { c.autoBackup.runIfDue(); self.resumeLastChannelIfWanted(c, s) }
-            Task { await AtlasSpotlight.reindexPlainItemsIfNeeded(AtlasSpotlight.indexable(Atlas.entries, platform: .mac, appStore: AtlasAssistant.appStore), suppressed: c.parental.kidsMode) }          // Spotlight finds screens and settings
+            afterOpening { Task { await c.autoBackup.runIfDueInBackground() }; self.resumeLastChannelIfWanted(c, s) }
+            // Spotlight finds screens and settings. The first read of `Atlas.entries` builds every entry of the Atlas on the main thread, so it waits for the opening to end.
+            afterOpening { Task { await AtlasSpotlight.reindexPlainItemsIfNeeded(AtlasSpotlight.indexable(Atlas.entries, platform: .mac, appStore: AtlasAssistant.appStore), suppressed: c.parental.kidsMode) } }
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -91,6 +99,18 @@ final class AppCoordinator {
     /// UI tests only (debug builds, and only with STREAMSETU_TESTING so the data folder is a throwaway one): loads the M3U file named by STREAMSETU_UITEST_M3U as the one playlist. Never in a release build, never touches the real library.
     private static func loadUITestFixture(_ c: AppContainer, _ s: AppState) async {
         let env = ProcessInfo.processInfo.environment
+        // A real provider for load runs: the file (KEY=VALUE lines XTREAM_URL, XTREAM_USER, XTREAM_PASS, kept outside the repository) is read here and nowhere else; the login goes to the throwaway keychain.
+        if env["STREAMSETU_TESTING"] != nil, let file = env["STREAMSETU_UITEST_XTREAM_FILE"], s.sources.isEmpty,
+           let text = try? String(contentsOfFile: file, encoding: .utf8) {
+            var kv: [String: String] = [:]
+            for line in text.split(separator: "\n") { if let eq = line.firstIndex(of: "=") { kv[String(line[..<eq])] = String(line[line.index(after: eq)...]) } }
+            if let url = kv["XTREAM_URL"], let user = kv["XTREAM_USER"], let pass = kv["XTREAM_PASS"] {
+                _ = try? await c.sources.addXtream(name: "Load test", server: url, username: user, password: pass, verify: true)
+                s.reload()
+                s.syncAll()
+            }
+            return
+        }
         guard env["STREAMSETU_TESTING"] != nil, let path = env["STREAMSETU_UITEST_M3U"], s.sources.isEmpty else { return }
         _ = try? await c.sources.addM3UFile(name: "UITest Fixture", fileURL: URL(fileURLWithPath: path)).id.uuidString
         s.reload()
@@ -125,6 +145,7 @@ final class AppCoordinator {
 
     func shutdown() {
         container?.playback.stop()
+        container?.playback.flushBookkeeping()          // the session just closed is on disk before the app ends
         container?.scheduler.stop()
         Task { await container?.sync.cancelAll() }
     }

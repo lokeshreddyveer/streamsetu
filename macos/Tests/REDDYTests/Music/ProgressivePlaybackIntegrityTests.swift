@@ -102,10 +102,10 @@ private func song(_ id: String) -> MusicTrack { MusicTrack(id: id, providerID: "
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("progressive-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let suite = "progressive.\(UUID().uuidString)"
-        let h = MusicHub(directory: root, defaults: UserDefaults(suiteName: suite)!)
+        let h = MusicHub(directory: root, defaults: UserDefaults.test(suiteName: suite)!)
         h.library.settings.consentDone = true
         h.player.stopAndClear()
-        return (h, { UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) })
+        return (h, { UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) })
     }
 
     @Test func normalPlayKeepsTheListsOrderWhenTheRestJoins() throws {

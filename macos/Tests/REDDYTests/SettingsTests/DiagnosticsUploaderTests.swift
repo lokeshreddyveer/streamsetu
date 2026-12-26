@@ -34,7 +34,7 @@ import Foundation
     }
 
     @Test func sharingIsOffUntilTheyTurnItOn() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let u = DiagnosticsUploader(defaults: d)
         #expect(!u.isEnabled, "nobody has been asked yet, so nothing is shared")
         u.isEnabled = true
@@ -45,19 +45,19 @@ import Foundation
     }
 
     @Test func aFailedStreamSendsNothingUntilTheyHaveSaidYes() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         DiagnosticsUploader(defaults: d).playbackFailed()
         #expect(d.object(forKey: "diagnostics.lastAuto") == nil, "never asked: nothing is sent and nothing is recorded as sent")
     }
 
     @Test func theInstallNumberIsRandomAndStaysTheSame() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let a = DiagnosticsUploader(defaults: d), b = DiagnosticsUploader(defaults: d)
         #expect(a.installID == b.installID && a.installID.count >= 8)
     }
 
     @Test func aPayloadNeverCarriesPlaylistNamesOrLogins() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let p = DiagnosticsUploader(defaults: d).payload(trigger: "manual", note: "it fails")
         #expect(Set(p.keys) == ["install_id", "trigger", "platform", "app_version", "build", "os_version", "device", "note", "log"])
         #expect(p["note"] as? String == "it fails")
@@ -71,7 +71,7 @@ import Foundation
     }
 
     @Test func theFirstLaunchNoticeIsShownOnce() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let u = DiagnosticsUploader(defaults: d)
         #expect(!u.noticeShown)
         u.noticeShown = true
@@ -79,7 +79,7 @@ import Foundation
     }
 
     @Test func turningItOffStopsAutomaticReports() {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let u = DiagnosticsUploader(defaults: d)
         u.isEnabled = false
         u.playbackFailed()
@@ -89,7 +89,7 @@ import Foundation
     // The App Store build of the iPhone and iPad app sends no reports for now; the Mac app is unchanged.
 
     @Test func aBuildThatCannotSendAsksForNothingAndSendsNothing() async {
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let u = DiagnosticsUploader(defaults: d, available: false)
         u.isEnabled = true
         #expect(!u.isEnabled, "the switch cannot be turned on in a build that cannot send")
@@ -104,7 +104,7 @@ import Foundation
 
     @Test func theMacBuildCanStillSend() {
         #expect(DiagnosticsUploader.availableInThisBuild, "only the App Store build (STREAMSETU_APPSTORE) turns sending off")
-        let d = UserDefaults(suiteName: "diag-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "diag-test-\(UUID().uuidString)")!
         let u = DiagnosticsUploader(defaults: d, available: true)
         u.isEnabled = true
         #expect(u.isEnabled)

@@ -15,7 +15,25 @@ enum ExploreSpotifyCharts {
 
     static var overrideFile: URL { MusicStorage.root.appendingPathComponent("spotify-charts.json") }
 
-    static func overrides(from url: URL = overrideFile) -> [String: String] {
+    /// Read again only when the file changes: every Explore render asks, many times over.
+    private static let overrideMemo = OverrideMemo()
+    private final class OverrideMemo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var held: (path: String, stamp: Date?, map: [String: String])?
+        func map(for url: URL, read: (URL) -> [String: String]) -> [String: String] {
+            let stamp = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            return lock.withLock {
+                if let h = held, h.path == url.path, h.stamp == stamp { return h.map }
+                let m = stamp == nil ? [:] : read(url)
+                held = (url.path, stamp, m)
+                return m
+            }
+        }
+    }
+
+    static func overrides(from url: URL = overrideFile) -> [String: String] { overrideMemo.map(for: url, read: readOverrides) }
+
+    private static func readOverrides(from url: URL) -> [String: String] {
         guard let data = try? Data(contentsOf: url), data.count < 100_000, let map = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
         return map
     }

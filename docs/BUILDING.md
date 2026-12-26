@@ -6,14 +6,14 @@ Compatibility, the folders of this repository, and the commands to build and tes
 
 ## Platforms and compatibility
 
-| | Mac | iPhone and iPad | Android phone / tablet and Fire TV / Android TV |
+| | Mac | iPhone and iPad | Fire TV / Android TV |
 |---|---|---|---|
 | Language | Swift, SwiftUI, AppKit | Swift, SwiftUI | Kotlin, Jetpack Compose |
 | Players | AVPlayer and mpv | AVPlayer and mpv, MPVKit | Media3 ExoPlayer and mpv |
 | Formats | HLS and MP4 through AVPlayer; MKV, AVI, DASH, RTSP and unusual codecs through mpv | The same as the Mac | HLS, MP4, DASH and MPEG-TS through ExoPlayer; MKV, AVI and unusual formats through mpv |
 | Minimum | macOS 14 | iOS 18 | Android 5.1, mpv needs Android 8 |
 
-The Fire TV app has been developed and tested on a Fire TV Stick 4K (Fire OS 7). The Android phone layout has been tried on one Samsung phone running Android 16. Other devices should work but have not all been tested.
+The Fire TV app has been developed and tested on a Fire TV Stick 4K (Fire OS 7). Other devices should work but have not all been tested.
 
 ## Repository layout
 
@@ -24,8 +24,7 @@ The Fire TV app has been developed and tested on a Fire TV Stick 4K (Fire OS 7).
 | `appcast.xml` | The update feed the Mac app reads |
 | `docs/RELEASING.md` | Where each download comes from and how a release is made |
 | `ios/` | The iPhone and iPad app, shares most code with the Mac app |
-| `android/` | The Fire TV, Android TV, Android phone and tablet app |
-| `windows/native/` | The Windows app (a zip for x64 and one for arm64); see its README |
+| `android/` | The Fire TV and Android TV app |
 | `legal/` | Privacy policy and terms |
 | `branding/` | Icons and artwork |
 

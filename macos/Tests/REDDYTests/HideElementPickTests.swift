@@ -5,7 +5,7 @@ import AppKit
 
 /// Hide Element's second route (pick mode) and its failure paths. Fixture pages only, loaded from strings under a service's own host name; nothing real.
 @MainActor private enum PickRig {
-    static func store() -> TidyStore { TidyStore(defaults: UserDefaults(suiteName: "pick-test-" + UUID().uuidString)!) }
+    static func store() -> TidyStore { TidyStore(defaults: UserDefaults.test(suiteName: "pick-test-" + UUID().uuidString)!) }
     static func def(_ id: ProviderID) -> ProviderDefinition { ProviderCatalog.all.first { $0.id == id }! }
     static func web(zoom: CGFloat = 1) -> WKWebView {
         let cfg = WKWebViewConfiguration(); cfg.websiteDataStore = .nonPersistent()

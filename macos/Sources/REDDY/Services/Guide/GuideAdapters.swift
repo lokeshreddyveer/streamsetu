@@ -32,6 +32,8 @@ final class IPTVOrgIndexSource: EPGSource, @unchecked Sendable {
     private let database: IPTVOrgDatabase
     private let loaded = LockedBox<IPTVOrgIndex?>(nil)
     init(database: IPTVOrgDatabase) { self.database = database }
+    /// The index this source read in the current run, so the enrichment pass after it does not decode the same files again.
+    var currentIndex: IPTVOrgIndex? { loaded.value }
 
     func describe() -> GuideSourceInfo {
         GuideSourceInfo(name: "Public channel database", host: "iptv-org.github.io", kind: .publicIndex, creditKey: "iptvorg",

@@ -110,17 +110,17 @@ fun PersonContent(name: String, photo: String?, state: PersonPageState, tv: Bool
             if (restoreKey != null && i >= 0) { grid.scrollToItem(HEADER_ITEMS + i + (if (split in 0..i) 1 else 0)); focusKey = restoreKey }
         }
     }
-    val h = if (tv) Tokens.safeHorizontal else 16.dp
+    val h = Tokens.safeHorizontal
     Box(Modifier.fillMaxSize().background(Tokens.background)) {
-        LazyVerticalGrid(GridCells.Adaptive(if (tv) 154.dp else 104.dp), Modifier.fillMaxSize().testTag("person-grid"), state = grid,
-            contentPadding = PaddingValues(start = h, end = h, top = if (tv) Tokens.safeVertical else 48.dp, bottom = 32.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (tv) Tokens.gutter else 10.dp), verticalArrangement = Arrangement.spacedBy(if (tv) Tokens.gutter else 12.dp)) {
+        LazyVerticalGrid(GridCells.Adaptive(154.dp), Modifier.fillMaxSize().testTag("person-grid"), state = grid,
+            contentPadding = PaddingValues(start = h, end = h, top = Tokens.safeVertical, bottom = 32.dp),
+            horizontalArrangement = Arrangement.spacedBy(Tokens.gutter), verticalArrangement = Arrangement.spacedBy(Tokens.gutter)) {
             item(span = { GridItemSpan(maxLineSpan) }, key = "header") { PersonHeader(name, photo, state, tv) }
             item(span = { GridItemSpan(maxLineSpan) }, key = "switch") {
                 if (!kids && state.fullList) Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SegButton("All films", all, !only, tv, "seg-all") { onLibraryOnly(false) }
                     SegButton("In your library", inLib, only, tv, "seg-library") { onLibraryOnly(true) }
-                } else Label(if (state.loading && state.tiles.isEmpty()) "Looking in your library…" else "%,d in your library".format(inLib), if (tv) Tokens.small else sp(13), Tokens.textSecondary)
+                } else Label(if (state.loading && state.tiles.isEmpty()) "Looking in your library…" else "%,d in your library".format(inLib), Tokens.small, Tokens.textSecondary)
             }
             item(span = { GridItemSpan(maxLineSpan) }, key = "controls") {
                 if (state.fullList) androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -133,16 +133,16 @@ fun PersonContent(name: String, photo: String?, state: PersonPageState, tv: Bool
             item(span = { GridItemSpan(maxLineSpan) }, key = "note") {
                 val msg = state.note ?: if (state.loading && state.tiles.isNotEmpty()) "Updating…" else null
                 if (msg != null) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Label(msg, if (tv) Tokens.small else sp(13), Tokens.textTertiary, modifier = Modifier.weight(1f, fill = false))
+                    Label(msg, Tokens.small, Tokens.textTertiary, modifier = Modifier.weight(1f, fill = false))
                     if (state.retry && onRetry != null) ChoiceChip("Retry", false, tv, "Retry loading this person") { onRetry() }
                 } else Spacer(Modifier.height(1.dp))
             }
             if (state.loading && state.tiles.isEmpty()) {
-                items(12, key = { "sk$it" }, contentType = { "skeleton" }) { Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(if (tv) Tokens.radius else 12.dp)).background(Tokens.card)) }
+                items(12, key = { "sk$it" }, contentType = { "skeleton" }) { Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(Tokens.radius)).background(Tokens.card)) }
             } else if (shown.isEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }, key = "empty") {
                     val first = name.substringBefore(' ')
-                    Label(if (only && state.fullList) "None of $first's films are in your library yet." else if (only) "Nothing in your library yet" else "No films found.", if (tv) Tokens.body else sp(15), Tokens.textSecondary, modifier = Modifier.padding(vertical = 24.dp).testTag("person-empty"), maxLines = 3)
+                    Label(if (only && state.fullList) "None of $first's films are in your library yet." else if (only) "Nothing in your library yet" else "No films found.", Tokens.body, Tokens.textSecondary, modifier = Modifier.padding(vertical = 24.dp).testTag("person-empty"), maxLines = 3)
                 }
             } else {
                 val tile: @Composable (Int) -> Unit = { i ->
@@ -155,7 +155,7 @@ fun PersonContent(name: String, photo: String?, state: PersonPageState, tv: Bool
                 val firstGroup = if (split >= 0) split else shown.size
                 items(firstGroup, key = { shown[it].key }, contentType = { "film" }) { i -> tile(i) }
                 if (split >= 0) {
-                    item(span = { GridItemSpan(maxLineSpan) }, key = "secondary-head") { Label("Voice and cameo credits", if (tv) Tokens.small else sp(13), Tokens.textTertiary, FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).testTag("secondary-head")) }
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "secondary-head") { Label("Voice and cameo credits", Tokens.small, Tokens.textTertiary, FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp).testTag("secondary-head")) }
                     items(shown.size - split, key = { shown[split + it].key }, contentType = { "film" }) { j -> tile(split + j) }
                 }
             }
@@ -169,7 +169,7 @@ fun PersonContent(name: String, photo: String?, state: PersonPageState, tv: Bool
 private fun PersonHeader(name: String, photo: String?, state: PersonPageState, tv: Boolean) {
     val info = state.info
     val pic = info?.photo ?: photo
-    val size = if (tv) 160.dp else 112.dp
+    val size = 160.dp
     var expanded by remember { mutableStateOf(false) }
     val bio = info?.biography?.takeIf { it.isNotBlank() }
     Column(Modifier.padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -179,16 +179,16 @@ private fun PersonHeader(name: String, photo: String?, state: PersonPageState, t
                 else AsyncImage(pic, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Label(name, if (tv) Tokens.display else sp(24), Tokens.text, FontWeight.Bold, maxLines = 2)
+                Label(name, Tokens.display, Tokens.text, FontWeight.Bold, maxLines = 2)
                 if (info != null) {
-                    PersonText.born(info)?.let { Label(it, if (tv) Tokens.small else sp(13), Tokens.textSecondary, maxLines = 2) }
-                    PersonText.knownFor(info.department, FilmographyView.knownFor(state.tiles.map { it.credit }))?.let { Label("Known for: $it", if (tv) Tokens.small else sp(13), Tokens.textSecondary, maxLines = 3) }
-                    PersonText.alsoKnownAs(info)?.let { Label("Also known as $it", if (tv) Tokens.caption else sp(12), Tokens.textTertiary, maxLines = 1) }
+                    PersonText.born(info)?.let { Label(it, Tokens.small, Tokens.textSecondary, maxLines = 2) }
+                    PersonText.knownFor(info.department, FilmographyView.knownFor(state.tiles.map { it.credit }))?.let { Label("Known for: $it", Tokens.small, Tokens.textSecondary, maxLines = 3) }
+                    PersonText.alsoKnownAs(info)?.let { Label("Also known as $it", Tokens.caption, Tokens.textTertiary, maxLines = 1) }
                 }
             }
         }
         if (bio != null) {
-            Label(bio, if (tv) Tokens.small else sp(14), Tokens.text, maxLines = if (expanded) 200 else 4, modifier = Modifier.widthIn(max = 860.dp).testTag("person-bio"))
+            Label(bio, Tokens.small, Tokens.text, maxLines = if (expanded) 200 else 4, modifier = Modifier.widthIn(max = 860.dp).testTag("person-bio"))
             if (bio.length > 220) TextButton(if (expanded) "Less" else "More", tv) { expanded = !expanded }
         }
     }
@@ -196,27 +196,24 @@ private fun PersonHeader(name: String, photo: String?, state: PersonPageState, t
 
 @Composable
 private fun TextButton(text: String, tv: Boolean, onClick: () -> Unit) {
-    if (tv) Focusable(onClick, Modifier.testTag("person-more"), shape = RoundedCornerShape(Tokens.radius), browse = true) { _ -> Label(text, Tokens.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
-    else Label(text, sp(14), Tokens.accent, FontWeight.SemiBold, modifier = Modifier.testTag("person-more").clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClick).padding(vertical = 8.dp, horizontal = 4.dp))
+    Focusable(onClick, Modifier.testTag("person-more"), shape = RoundedCornerShape(Tokens.radius), browse = true) { _ -> Label(text, Tokens.small, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) }
 }
 
 /** One of the two buttons: "All films (42)" / "In your library (5)". Spoken as "All films, 42, selected". */
 @Composable
 private fun SegButton(text: String, count: Int, on: Boolean, tv: Boolean, tag: String, onClick: () -> Unit) {
     val spoken = "$text, $count" + if (on) ", selected" else ""
-    val body: @Composable () -> Unit = { Label("$text ($count)", if (tv) Tokens.body else sp(14), if (on) Color.White else Tokens.text, if (on) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = if (tv) 10.dp else 9.dp)) }
+    val body: @Composable () -> Unit = { Label("$text ($count)", Tokens.body, if (on) Color.White else Tokens.text, if (on) FontWeight.SemiBold else FontWeight.Medium, modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) }
     val sem = Modifier.testTag(tag).semantics(mergeDescendants = true) { contentDescription = spoken; role = Role.RadioButton; selected = on }
-    if (tv) Focusable(onClick, sem, shape = RoundedCornerShape(50), container = if (on) Tokens.accent else Tokens.card, focusedContainer = if (on) Tokens.accent else Tokens.focusedSurface, browse = true) { _ -> body() }
-    else Box(sem.clip(RoundedCornerShape(50)).background(if (on) Tokens.accent else Tokens.card).clickable(role = Role.RadioButton, onClick = onClick)) { body() }
+    Focusable(onClick, sem, shape = RoundedCornerShape(50), container = if (on) Tokens.accent else Tokens.card, focusedContainer = if (on) Tokens.accent else Tokens.focusedSurface, browse = true) { _ -> body() }
 }
 
-/** The choice chip of the filmography bar (sort, kind, acting only): one choice at a time, TV focus ring or phone tap. (The phone's selectable pill is PhoneKit's Chip; a static label is StatusChip.) */
+/** The choice chip of the filmography bar (sort, kind, acting only): one choice at a time, TV focus ring. */
 @Composable
 private fun ChoiceChip(text: String, on: Boolean, tv: Boolean, spoken: String, onClick: () -> Unit) {
-    val body: @Composable () -> Unit = { Label(text, if (tv) Tokens.small else sp(13), if (on) Tokens.text else Tokens.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(horizontal = 12.dp, vertical = if (tv) 6.dp else 6.dp)) }
+    val body: @Composable () -> Unit = { Label(text, Tokens.small, if (on) Tokens.text else Tokens.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) }
     val sem = Modifier.testTag("chip-$text").semantics(mergeDescendants = true) { contentDescription = spoken + if (on) ", selected" else ""; role = Role.RadioButton; selected = on }
-    if (tv) Focusable(onClick, sem, shape = RoundedCornerShape(50), container = if (on) Tokens.focusedSurface else Color.Transparent, focusedContainer = Tokens.focusedSurface, hairline = !on, browse = true) { _ -> body() }
-    else Box(sem.clip(RoundedCornerShape(50)).background(if (on) Tokens.focusedSurface else Tokens.card).clickable(role = Role.RadioButton, onClick = onClick)) { body() }
+    Focusable(onClick, sem, shape = RoundedCornerShape(50), container = if (on) Tokens.focusedSurface else Color.Transparent, focusedContainer = Tokens.focusedSurface, hairline = !on, browse = true) { _ -> body() }
 }
 
 /** One poster with its year, rating and library label. */
@@ -230,24 +227,21 @@ private fun FilmTileView(t: FilmTile, tv: Boolean, focus: Modifier, onFocus: () 
     val labelColor = if (t.inLibrary) Tokens.success else Tokens.textTertiary
     val label = if (t.inLibrary) "In your library" else "Not in your library"
     val spoken = remember(t) { filmSpoken(t) }
-    val menu = app.streamsetu.tv.ui.phone.LocalTileMenu.current
+    val menu = app.streamsetu.tv.ui.components.LocalTileMenu.current
     val itemId = t.hit?.movie?.id ?: t.hit?.series?.id
     val long: (() -> Unit)? = if (menu != null && itemId != null) ({ menu(itemId) }) else null          // a title in your library opens the shared menu
     val tag = c.tag
-    val art: @Composable () -> Unit = { Box(Modifier.fillMaxSize()) { PosterArt(title, if (tv) rememberArtwork(poster, 154.dp, 3 to 2, Tokens.radius) else poster?.takeIf { it.isNotBlank() }, Modifier.fillMaxSize(), year = c.year?.toString())
-        if (tag != null) Label(tag, if (tv) Tokens.caption else sp(11), Tokens.text, FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart).padding(5.dp).background(Tokens.chipScrim, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp).testTag("tag-${c.key}"))
+    val art: @Composable () -> Unit = { Box(Modifier.fillMaxSize()) { PosterArt(title, rememberArtwork(poster, 154.dp, 3 to 2, Tokens.radius), Modifier.fillMaxSize(), year = c.year?.toString())
+        if (tag != null) Label(tag, Tokens.caption, Tokens.text, FontWeight.SemiBold, modifier = Modifier.align(Alignment.TopStart).padding(5.dp).background(Tokens.chipScrim, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 1.dp).testTag("tag-${c.key}"))
         c.rating?.let { app.streamsetu.tv.ui.components.RatingBadge(it, Modifier.align(Alignment.TopEnd).padding(5.dp), small = !tv) } } }          // the same star as on every tile
     val caption: @Composable () -> Unit = {
-        Label(title, if (tv) Tokens.caption else sp(12), Tokens.text, FontWeight.Medium, maxLines = 2, modifier = Modifier.padding(horizontal = 2.dp))
-        Label(sub, if (tv) Tokens.caption else sp(11), Tokens.textTertiary, modifier = Modifier.padding(horizontal = 2.dp))
-        if (c.kind != CreditKind.CREW) c.role?.takeIf { it.isNotBlank() }?.let { Label("as $it", if (tv) Tokens.caption else sp(11), Tokens.textTertiary, maxLines = 1, modifier = Modifier.padding(horizontal = 2.dp).testTag("as-${c.key}")) }
-        Label(label, if (tv) Tokens.caption else sp(11), labelColor, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
+        Label(title, Tokens.caption, Tokens.text, FontWeight.Medium, maxLines = 2, modifier = Modifier.padding(horizontal = 2.dp))
+        Label(sub, Tokens.caption, Tokens.textTertiary, modifier = Modifier.padding(horizontal = 2.dp))
+        if (c.kind != CreditKind.CREW) c.role?.takeIf { it.isNotBlank() }?.let { Label("as $it", Tokens.caption, Tokens.textTertiary, maxLines = 1, modifier = Modifier.padding(horizontal = 2.dp).testTag("as-${c.key}")) }
+        Label(label, Tokens.caption, labelColor, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 2.dp))
     }
-    if (tv) Column(Modifier.testTag("film-${t.key}").semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.testTag("film-${t.key}").semantics(mergeDescendants = true) { contentDescription = spoken }, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Focusable(onClick, focus.fillMaxWidth().aspectRatio(2f / 3f), onLongClick = long, container = Tokens.card, focusedContainer = Tokens.focusedSurface, browse = true, onFocus = { if (it) onFocus() }, ringBand = true) { _ -> art() }
-        caption()
-    } else Column(Modifier.testTag("film-${t.key}").clip(RoundedCornerShape(12.dp)).semantics(mergeDescendants = true) { contentDescription = spoken; role = Role.Button }.combinedClickable(onClick = onClick, onLongClick = long), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).clip(RoundedCornerShape(12.dp)).background(Tokens.card)) { art() }
         caption()
     }
 }
@@ -260,17 +254,16 @@ private fun InfoSheet(t: FilmTile, tv: Boolean, onClose: () -> Unit) {
     androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
         Column(Modifier.widthIn(max = 560.dp).clip(RoundedCornerShape(16.dp)).background(Tokens.panel).padding(20.dp).testTag("film-sheet"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(Modifier.width(if (tv) 130.dp else 100.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Tokens.card)) { PosterArt(c.title, c.poster?.takeIf { it.isNotBlank() }, Modifier.fillMaxSize(), year = c.year?.toString()) }
+                Box(Modifier.width(130.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)).background(Tokens.card)) { PosterArt(c.title, c.poster?.takeIf { it.isNotBlank() }, Modifier.fillMaxSize(), year = c.year?.toString()) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Label(c.title, if (tv) Tokens.title else sp(18), Tokens.text, FontWeight.Bold, maxLines = 3)
-                    Label(listOfNotNull(c.year?.toString(), if (c.series) "Series" else "Film", c.rating?.let(app.streamsetu.core.data.repo.DisplayRating::star)).joinToString(" · "), if (tv) Tokens.small else sp(13), Tokens.textSecondary)
-                    c.role?.takeIf { it.isNotBlank() }?.let { Label(it, if (tv) Tokens.small else sp(13), Tokens.textTertiary, maxLines = 2) }
-                    Label("Not in your library", if (tv) Tokens.small else sp(13), Tokens.textTertiary, FontWeight.SemiBold)
+                    Label(c.title, Tokens.title, Tokens.text, FontWeight.Bold, maxLines = 3)
+                    Label(listOfNotNull(c.year?.toString(), if (c.series) "Series" else "Film", c.rating?.let(app.streamsetu.core.data.repo.DisplayRating::star)).joinToString(" · "), Tokens.small, Tokens.textSecondary)
+                    c.role?.takeIf { it.isNotBlank() }?.let { Label(it, Tokens.small, Tokens.textTertiary, maxLines = 2) }
+                    Label("Not in your library", Tokens.small, Tokens.textTertiary, FontWeight.SemiBold)
                 }
             }
-            c.overview?.takeIf { it.isNotBlank() }?.let { Label(it, if (tv) Tokens.small else sp(14), Tokens.text, maxLines = 8) }
-            if (tv) Focusable(onClose, Modifier.focusRequester(close).testTag("film-sheet-close"), container = Tokens.card, focusedContainer = Tokens.focusedSurface) { _ -> Label("Close", Tokens.body, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
-            else Label("Close", sp(15), Tokens.accent, FontWeight.SemiBold, modifier = Modifier.testTag("film-sheet-close").clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClick = onClose).padding(vertical = 8.dp, horizontal = 4.dp))
+            c.overview?.takeIf { it.isNotBlank() }?.let { Label(it, Tokens.small, Tokens.text, maxLines = 8) }
+            Focusable(onClose, Modifier.focusRequester(close).testTag("film-sheet-close"), container = Tokens.card, focusedContainer = Tokens.focusedSurface) { _ -> Label("Close", Tokens.body, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp, vertical = 10.dp)) }
         }
     }
     if (tv) LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); runCatching { close.requestFocus() } }

@@ -172,7 +172,7 @@ enum MusicWikipediaParser {
                 let key = "wikipedia|" + lang + "|" + article + "|" + MusicGraphText.latin(n)
                 d.externalIDs = [ExternalID(.canon, key)]
                 let r = MusicDraftRef.local(.person, key)
-                if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, d)) }
+                b.appendNew(MusicSourceDraft(r, d))
                 var a = EdgeAttributes(); a.characterName = ch; if pred == .hasCast { a.creditOrder = i }
                 var c = MusicClaimDraft(subject: film, predicate: pred, object: r, role: role, attributes: a, order: pred == .hasCast ? i : nil, creditLevel: .film, confidence: 0.7,
                                         evidence: ["wikipedia-" + evidence, lang + "wiki"], sourceRef: lang + "wiki:" + article)

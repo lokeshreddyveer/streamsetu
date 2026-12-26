@@ -2,6 +2,9 @@ import Foundation
 import Observation
 #if canImport(FoundationModels)
 import FoundationModels
+
+/// One session for the service's requests (a new one per request was never invalidated and kept no connection).
+private let aiSession: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 60; return URLSession(configuration: c) }()
 #endif
 
 /// The AI the person has chosen to ask. They bring their own account: an API key from the provider (kept in the Keychain and sent only to that provider), or Apple Intelligence, which runs
@@ -127,8 +130,7 @@ struct AIClient: Sendable {
     var onDevice: @Sendable (_ system: String, _ prompt: String) async throws -> String = AIClient.askAppleIntelligence
 
     static let live: Transport = { request in
-        let cfg = URLSessionConfiguration.ephemeral; cfg.timeoutIntervalForRequest = 60
-        let (data, response) = try await URLSession(configuration: cfg).data(for: request)
+        let (data, response) = try await aiSession.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw AIError.network("No answer.") }
         return (data, http)
     }
@@ -323,7 +325,22 @@ struct AIStore: @unchecked Sendable {
                         key: p.needsKey ? ((try? credentials.load(ref: ref(p)))?.password ?? "") : "")
     }
 
+    private final class ReadyMemo: @unchecked Sendable {
+        let lock = NSLock(); var at = Date.distantPast; var value = false
+    }
+    private static let readyMemo = ReadyMemo()
+
+    /// Whether the chosen AI is ready, remembered for a few seconds: the key is in the Keychain, and a view asks this every time it draws.
+    func isReadyCached(now: Date = Date()) -> Bool {
+        let m = Self.readyMemo
+        if let v = m.lock.withLock({ now.timeIntervalSince(m.at) < 5 ? m.value : nil }) { return v }
+        let v = load().isReady
+        m.lock.withLock { m.at = now; m.value = v }
+        return v
+    }
+
     func save(_ c: AIConfig) {
+        Self.readyMemo.lock.withLock { Self.readyMemo.at = .distantPast }
         provider = c.provider
         defaults.set(c.model.trimmingCharacters(in: .whitespaces), forKey: modelKey(c.provider))
         if c.provider == .ollama { defaults.set(c.base.trimmingCharacters(in: .whitespaces), forKey: baseKey) }

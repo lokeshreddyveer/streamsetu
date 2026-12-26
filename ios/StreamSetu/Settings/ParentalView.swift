@@ -37,11 +37,14 @@ struct UnlockSheet: View {
 
     private func unlock() {
         guard let p = container?.parental else { return }
-        switch p.unlock(pin: pin) {
-        case .noPIN where p.kidsMode: error = ParentalControls.kidsUnlockNote; pin = ""
-        case .unlocked, .noPIN: dismiss(); onUnlocked()
-        case .wrongPIN(let n): error = "That isn't the PIN. \(n) tries left."; pin = ""
-        case .tooManyAttempts(let t): error = "Too many tries. Wait \(Int(t.rounded(.up))) seconds."; pin = ""
+        let entered = pin
+        p.afterPreparing(entered) {
+            switch p.unlock(pin: entered) {
+            case .noPIN where p.kidsMode: error = ParentalControls.kidsUnlockNote; pin = ""
+            case .unlocked, .noPIN: dismiss(); onUnlocked()
+            case .wrongPIN(let n): error = "That isn't the PIN. \(n) tries left."; pin = ""
+            case .tooManyAttempts(let t): error = "Too many tries. Wait \(Int(t.rounded(.up))) seconds."; pin = ""
+            }
         }
     }
 }
@@ -145,8 +148,12 @@ private struct SetPINSheet: View {
 
     private func save() {
         guard new == again else { error = "The two PINs don't match."; return }
-        if container?.parental.setPIN(new, current: changing ? current : nil) == true { done(); dismiss() }
-        else { error = changing ? "The current PIN isn't right." : "That PIN couldn't be saved." }
+        guard let p = container?.parental else { return }
+        let newPIN = new, old = current
+        p.afterPreparing(changing ? old : "", new: newPIN) {
+            if p.setPIN(newPIN, current: changing ? old : nil) { done(); dismiss() }
+            else { error = changing ? "The current PIN isn't right." : "That PIN couldn't be saved." }
+        }
     }
 }
 
@@ -175,6 +182,10 @@ private struct RemovePINSheet: View {
     }
 
     private func remove() {
-        if container?.parental.removePIN(current: pin) == true { done(); dismiss() } else { error = "That isn't the PIN."; pin = "" }
+        guard let p = container?.parental else { return }
+        let entered = pin
+        p.afterPreparing(entered) {
+            if p.removePIN(current: entered) { done(); dismiss() } else { error = "That isn't the PIN."; pin = "" }
+        }
     }
 }

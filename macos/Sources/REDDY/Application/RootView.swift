@@ -93,7 +93,9 @@ struct MainShell: View {
     let services: ServiceNavigation
     let hosts: ServiceHostRegistry
     private let podcasts = PodcastsHub.shared
-    private let music = MusicHub.shared
+    /// Music is made when it is first needed (see `startMusic`), not while the first window is being built: building it reads the whole music library from disk
+    /// (liked songs, playlists, up to 50,000 history entries) and starts its services, all on the main thread.
+    private var music: MusicHub { MusicHub.shared }
     @State private var servicePrefs = ServicePreferences.load()
     @State private var tabModes = TopBarTabModes.load()
     @State private var switchingProfile = false
@@ -191,13 +193,12 @@ struct MainShell: View {
         .background(PendingFolderUnlock(parental: container.parental, pending: $pendingUnlockFolder))
         .background(ServiceWebParkingAnchor().frame(width: 1, height: 1))
         .overlay { FirstRunSetupHost(services: services, state: state, blocked: { container.parental.kidsMode || container.appLock.isLocked }) }
-        .background(ServiceGuards(services: services, hosts: hosts, router: router, playback: playback, lock: container.appLock, podcast: podcasts.player, music: music, profileID: container.profiles.activeID))
+        .background(ServiceGuards(services: services, hosts: hosts, router: router, playback: playback, lock: container.appLock, podcast: podcasts.player, music: { MusicHub.shared }, profileID: container.profiles.activeID))
         .onAppear {
             PodcastGlobalSearch.install(service: container.podcasts, allowed: { services.podcastsAllowed })
-            MusicAssistantRegistry.handler = MusicAssistantBridge(hub: music, showMusic: { services.selectMusic() })
             podcasts.attach(container: container, ownership: hosts.ownership)
             services.onShowPodcastsInMusic = { music.openPodcasts() }          // Podcasts is a page of Music: every old way in lands there
-            music.attach(ownership: hosts.ownership, allowed: services.musicAllowed)
+            if services.active == .music { startMusic() }          // the app reopened on Music: it is needed now
             // The native video player is one participant of the audio coordinator (Podcasts and every service register themselves). It claims before it starts
             // (`PlaybackCoordinator.claimAudio`); another source taking the audio pauses it, or stops it for Podcasts as before.
             hosts.ownership.register(ClosureAudioParticipant(.nativePlayer,
@@ -234,9 +235,12 @@ struct MainShell: View {
             if router.isSearching { search.term = router.searchQuery; search.schedule() }
         }
         .onChange(of: playback.isFullscreen) { _, on in container.fullscreen.request(on) }
+        // Music starts once the opening is gone (at most ten seconds), or at once when the person goes to it: its global search results, media keys, remote-control host,
+        // refresh and import schedules all run from then on, as before, without holding up the first frames.
+        .modifier(MusicStartup(showingMusic: services.active == .music, start: startMusic))
         #if DEBUG
-        .onAppear { ExploreTestDriver.container = container }
-        .task { await ExploreTestDriver.run(hub: music) }          // the Debug driver belongs to the app shell, so it keeps answering on every screen
+        .onAppear { PerfLogWriter.startIfRequested(); ExploreTestDriver.container = container; ExploreTestDriver.router = router; ExploreTestDriver.state = state }
+        .task { if ProcessInfo.processInfo.environment["STREAMSETU_TESTING"] != nil { await ExploreTestDriver.run(hub: music) } }          // the Debug driver belongs to the app shell, so it keeps answering on every screen (test runs only, so a plain Debug run builds Music as a release run does)
         #endif
         #if os(macOS)
         .onChange(of: playback.wantsPlayerWindow, initial: true) { _, _ in container.playerWindow.sync() }
@@ -252,6 +256,14 @@ struct MainShell: View {
         .onReceive(NotificationCenter.default.publisher(for: StreamingServicesSettingsModel.preferencesDidChange)) { _ in servicePrefs = ServicePreferences.load() }
         .onReceive(NotificationCenter.default.publisher(for: TopBarTabModes.didChange)) { _ in tabModes = TopBarTabModes.load() }
         .atlasShowMeHost()
+    }
+
+    /// Connects Music to the app (safe to call again: the hub's first attach wins). The assistant's Music handler is set with it.
+    private func startMusic() {
+        MusicAssistantRegistry.handler = MusicAssistantBridge(hub: music, showMusic: { services.selectMusic() })
+        music.attach(ownership: hosts.ownership, allowed: services.musicAllowed)
+        // The language table is built on first use (a few hundred locale lookups); build it now, off the main thread, so no screen pays for it.
+        Task.detached(priority: .utility) { _ = MusicLanguageCatalog.all }
     }
 
     /// Room the podcast bar takes at the bottom (nothing while the library's own bar or popup is the player).
@@ -600,6 +612,9 @@ struct MainShell: View {
             onSubmit: { submitSearch() },
             onSubmitMode: { submitSearch($0) },
             onResultsFocus: { router.searchResultsFocus += 1 },
+            loadRecents: { let c = container; return await Task.detached { c.search.recent() }.value },
+            onRemoveRecent: { t in let c = container; Task.detached { c.search.forget(t) } },
+            onClearRecents: { let c = container; Task.detached { c.search.clearHistory() } },
             onAsk: { askSetu($0) },
             onSelectTab: { router.navigate($0) },
             onTabAction: { tab, action in tabAction(tab, action) },
@@ -610,7 +625,7 @@ struct MainShell: View {
     }
 
     private var searchResultsPage: some View {
-        SearchResultsPage(model: search, focusToken: router.searchResultsFocus, isFavorite: { state.isFavorite($0) }, onActivate: activate,
+        SearchResultsPage(model: search, focusToken: router.searchResultsFocus, isFavorite: { TitleMarksStore.shared.marks(for: $0, state: state, queue: nil).values.isFavorite }, onActivate: activate,
                           onAsk: { askSetu($0) }, onOpenAtlas: { openAtlas($0) }, onShowAtlas: { showAtlas($0) })
             .atlasScreen("screen.searchResults")
     }
@@ -629,6 +644,7 @@ struct MainShell: View {
         case .search: break
         }
         if let r = search.selected ?? search.visible.first { activate(r); return }
+        if search.searched, !q.isEmpty { remember(q) }
         guard search.searched, !q.isEmpty else { return }
         if let row = AtlasPaletteSource.rows(for: q, engine: Atlas.engine, platform: .mac, appStore: AtlasAssistant.appStore, limit: 1).first { row.canOpen ? openAtlas(row.id) : showAtlas(row.id); return }
         if !kids, AssistantFeature.isOn, mode != .forceSearch { askSetu(q) }
@@ -673,16 +689,29 @@ struct MainShell: View {
         ShowMeController.shared.openCurrentScreen()
     }
 
+    /// Keeps a search that found something, so the empty box can offer it again.
+    private func remember(_ term: String) {
+        let c = container
+        Task.detached { c.search.commit(term) }
+    }
+
     private func activate(_ result: SearchResult) {
+        remember(router.searchQuery)
         router.clearSearch(); search.clear()
         SearchActions.perform(result, container: container, router: router, state: state)
     }
 
+    /// Runs every minute while the window is open: nothing is written when nothing changed, so an idle minute redraws nothing.
     private func loadProgram(_ playback: PlaybackCoordinator) async {
-        guard let id = playback.currentChannel?.id else { program = nil; nextProgram = nil; return }
+        guard let id = playback.currentChannel?.id else {
+            if program != nil { program = nil }
+            if nextProgram != nil { nextProgram = nil }
+            return
+        }
         let list = await Task.detached { [container] in (try? container.epgRepo.nowNext(channelIDs: [id], at: Date()))?[id] ?? [] }.value
-        program = list.first { $0.isLive() }
-        nextProgram = list.first { $0.start > Date() }
+        let now = list.first { $0.isLive() }, next = list.first { $0.start > Date() }
+        if program != now { program = now }
+        if nextProgram != next { nextProgram = next }
     }
 
     /// Plain-key shortcuts. Only called when the user is not typing in a text field (see PlayerKeyMonitor).
@@ -770,14 +799,15 @@ private struct ServiceGuards: View {
     let playback: PlaybackCoordinator
     let lock: AppLock
     let podcast: PodcastPlayer
-    let music: MusicHub
+    /// Read when a rule fires, so Music is not built just to watch for these changes.
+    let music: () -> MusicHub
     var profileID: String? = nil
     var body: some View {
         Color.clear
             .onChange(of: services.podcastsAllowed) { _, allowed in if !allowed { podcast.close() } }
             .onChange(of: lock.isLocked) { _, locked in if locked { podcast.close() } }
-            .onChange(of: services.musicAllowed) { _, allowed in if allowed { music.resumeAfterGate() } else { music.shutDown() } }
-            .onChange(of: lock.isLocked) { _, locked in if locked { music.shutDown() } else if services.musicAllowed { music.resumeAfterGate() } }
+            .onChange(of: services.musicAllowed) { _, allowed in if allowed { music().resumeAfterGate() } else { music().shutDown() } }
+            .onChange(of: lock.isLocked) { _, locked in if locked { music().shutDown() } else if services.musicAllowed { music().resumeAfterGate() } }
             .onChange(of: services.isBlocked) { _, blocked in if blocked { ServiceGuardActions.leave(services: services, pauseServiceMedia: { hosts.safetyStop(.blocked) }) } }
             .onChange(of: profileID) { _, _ in hosts.safetyStop(.profileSwitched) }          // another profile never inherits a playing service
             .onChange(of: lock.isLocked) { _, locked in if locked { ServiceGuardActions.leave(services: services, pauseServiceMedia: { hosts.safetyStop(.locked) }) } }
@@ -808,3 +838,21 @@ private struct PlaylistScopeEffects: ViewModifier {
             } message: { _ in Text("Its channels, movies, series, favorites and history are removed from this Mac. The provider's account is not affected.") }
     }
 }
+
+/// Starts Music once the opening is gone (at most ten seconds), or at once when the person goes to it. Its own modifier: added to MainShell's long
+/// chain of modifiers, it made that expression too large for the compiler to type-check.
+private struct MusicStartup: ViewModifier {
+    let showingMusic: Bool
+    let start: () -> Void
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: showingMusic) { _, now in if now { start() } }
+            .task {
+                for _ in 0..<100 where OpeningCoordinator.shared.isVisible { try? await Task.sleep(nanoseconds: 100_000_000) }
+                if !MusicHub.sharedExists { await MusicLibrary.preload(directory: MusicHub.supportDirectory) }          // decode the library off main first
+                if !Task.isCancelled { start() }
+                MusicJSONPreload.discardAll()          // whatever the library did not take is not kept
+            }
+    }
+}
+

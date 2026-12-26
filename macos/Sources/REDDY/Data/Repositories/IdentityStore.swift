@@ -62,18 +62,26 @@ struct IdentityStore: Sendable {
     /// Derives identity for up to `batch` titles that have none, in one short transaction. Returns how many it did; zero means nothing is left. Safe to stop at any time and to run again.
     @discardableResult
     func backfill(batch: Int = 2000) throws -> Int {
+        var cursors: [String: String] = [:]
+        return try backfill(batch: batch, cursors: &cursors)
+    }
+
+    /// One batch, continuing after the last id each table reached (`cursors`), so a long run does not walk the finished rows again for every batch.
+    func backfill(batch: Int, cursors: inout [String: String]) throws -> Int {
         var done = 0
         for (table, kind) in [("movies", ContentKind.movie), ("series", .series)] {
             let left = batch - done
             if left <= 0 { break }
+            let after = cursors[table] ?? ""
             let rows: [(Row, UUID)] = try db.read { c in
                 try c.query("""
                     SELECT m.id, m.title, m.category_name, m.release_year, m.source_id FROM \(table) m
                     LEFT JOIN content_identity ci ON ci.item_id = m.id
-                    WHERE ci.item_id IS NULL OR ci.ident_ver <> ? LIMIT ?
-                    """, [IdentityKey.version, left]) { (Row(id: $0.string(0), title: $0.string(1), category: $0.optString(2), year: $0.optInt(3)), $0.uuid(4) ?? UUID()) }
+                    WHERE m.id > ? AND (ci.item_id IS NULL OR ci.ident_ver <> ?) ORDER BY m.id LIMIT ?
+                    """, [after, IdentityKey.version, left]) { (Row(id: $0.string(0), title: $0.string(1), category: $0.optString(2), year: $0.optInt(3)), $0.uuid(4) ?? UUID()) }
             }
             guard !rows.isEmpty else { continue }
+            if let last = rows.last?.0.id { cursors[table] = last }   // the query is ordered by id
             try db.write { c in
                 for (source, group) in Dictionary(grouping: rows, by: { $0.1 }) {
                     try Self.apply(rows: group.map(\.0), removedIDs: [], source: source, kind: kind, in: c, onlyThese: true)
@@ -86,7 +94,8 @@ struct IdentityStore: Sendable {
 
     /// Runs the backfill to the end in batches, giving up the write lock between them. Never call it on the main thread.
     func backfillAll(batch: Int = 2000, pause: TimeInterval = 0.02) {
-        while !Task.isCancelled, ((try? backfill(batch: batch)) ?? 0) > 0 { Thread.sleep(forTimeInterval: pause) }
+        var cursors: [String: String] = [:]
+        while !Task.isCancelled, ((try? backfill(batch: batch, cursors: &cursors)) ?? 0) > 0 { Thread.sleep(forTimeInterval: pause) }
     }
 
     // MARK: twin playlists

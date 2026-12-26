@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: 22 November 2026
+Last updated: 25 December 2026
 
 By using StreamSetu you agree to these terms.
 
@@ -36,4 +36,4 @@ These terms may change. The current version is always in the app and on the webs
 
 ## Contact
 
-Questions: contact@lokeshreddy.dev
+Questions: contact@reddyapps.app

@@ -79,18 +79,37 @@ struct BackupView: View {
 
     private func export() {
         guard let c = container else { return }
-        do {
-            let data = try c.backup.export(include, settings: settings, channelPrefs: c.playback.channelPrefs)
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("StreamSetu-backup-\(Date().formatted(.iso8601.year().month().day())).json")
-            try data.write(to: url, options: .atomic)
-            exportURL = url; say("Backup created. Use Share to save it.")
-        } catch { say("The backup could not be created.", failure: true) }
+        let options = include
+        let prefs = options.contains(.preferences) ? settings.snapshot().filter { AppSettings.knownKeys.contains($0.key) } : [:]
+        let channelPrefs = c.playback.channelPrefs
+        Task {
+            // The database reads and the file write run off the main thread; the settings were read first, here.
+            let result = await Task.detached { () -> Result<URL, Error> in
+                do {
+                    let data = try c.backup.export(options, preferences: prefs, channelPrefs: channelPrefs)
+                    let url = FileManager.default.temporaryDirectory.appendingPathComponent("StreamSetu-backup-\(Date().formatted(.iso8601.year().month().day())).json")
+                    try data.write(to: url, options: .atomic)
+                    return .success(url)
+                } catch { return .failure(error) }
+            }.value
+            switch result {
+            case .success(let url): exportURL = url; say("Backup created. Use Share to save it.")
+            case .failure: say("The backup could not be created.", failure: true)
+            }
+        }
     }
 
     private func load(_ url: URL) {
         guard let c = container else { return }
-        do { plan = try c.backup.plan(from: Data(contentsOf: url)) }
-        catch { say((error as? LocalizedError)?.errorDescription ?? "That isn't a StreamSetu backup.", failure: true) }
+        Task {
+            let result = await Task.detached { () -> Result<RestorePlan, Error> in
+                do { return .success(try c.backup.plan(from: Data(contentsOf: url))) } catch { return .failure(error) }
+            }.value
+            switch result {
+            case .success(let p): plan = p
+            case .failure(let error): say((error as? LocalizedError)?.errorDescription ?? "That isn't a StreamSetu backup.", failure: true)
+            }
+        }
     }
 
     private func apply(_ p: RestorePlan) {

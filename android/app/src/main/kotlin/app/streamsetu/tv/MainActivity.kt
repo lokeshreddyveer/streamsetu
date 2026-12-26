@@ -51,10 +51,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         app.streamsetu.tv.trace.Diag.refresh(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0)
         app.streamsetu.tv.trace.SSTrace.refresh()          // before the first screen is built, so the navigation trace (started when the screen is first composed) is on from the start
-        // A television keeps the remote layout, sideways. A phone or tablet gets the touch layout and turns with the person.
-        val phone = app.streamsetu.tv.ui.phone.isPhoneDevice(this)
-        if (phone) androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-        else requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        // A television is used sideways.
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         // The notification permission is asked for only when the first Sports reminder is made (Android 13 and later); nothing asks at launch.
         val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { }
         container.askNotificationPermission = { if (android.os.Build.VERSION.SDK_INT >= 33) runCatching { askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS) } }
@@ -78,24 +76,18 @@ class MainActivity : ComponentActivity() {
                 androidx.compose.runtime.snapshotFlow { app.streamsetu.tv.opening.startup.StartupCoordinator.machine.initOk }.first { it != null }
                 runCatching { this@MainActivity.reportFullyDrawn() }
             }
-            val watched by container.watchedTitles.collectAsStateWithLifecycle()
-            val partial by container.partialTitles.collectAsStateWithLifecycle()
+            // Resume points and watched ticks go into one per-title store, filled here outside composition: a change redraws only the posters of that title.
+            val titleMarks = androidx.compose.runtime.remember(container) { app.streamsetu.tv.ui.components.TitleMarksStore() }
+            androidx.compose.runtime.LaunchedEffect(container) { container.partialTitles.collect { titleMarks.applyProgress(it) } }
+            androidx.compose.runtime.LaunchedEffect(container) { container.watchedTitles.collect { titleMarks.applyWatched(it) } }
             // Built off the main thread and only published when it really changes (a new 5 percent step, a new state): a download's progress does not redraw every poster.
             val downloadStatus by androidx.compose.runtime.remember(container) { container.downloads.items.map { app.streamsetu.tv.ui.components.downloadStatusOf(it) }.distinctUntilChanged().flowOn(kotlinx.coroutines.Dispatchers.Default) }.collectAsStateWithLifecycle(emptyMap())
-            androidx.compose.runtime.CompositionLocalProvider(app.streamsetu.tv.ui.components.LocalWatched provides watched, app.streamsetu.tv.ui.components.LocalDownloadStatus provides downloadStatus, app.streamsetu.tv.ui.components.LocalPartialProgress provides partial) {
-                if (phone) androidx.compose.foundation.layout.Box {
-                    app.streamsetu.tv.ui.phone.PhoneApp(container, nav, onExit = { finish() })
-                    app.streamsetu.tv.ui.screens.settings.ViewingBlockOverlay(container)
-                    var picked by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(profileChosen) }
-                    val many by container.profiles.profiles.collectAsStateWithLifecycle()
-                    if (!picked && many.size > 1) app.streamsetu.tv.ui.screens.settings.ProfilePickerOverlay(container) { picked = true; profileChosen = true }
-                    app.streamsetu.tv.opening.presentation.OpeningLayer(phone = true)
-                    app.streamsetu.tv.opening.presentation.WhatsNewLayer(phone = true)
-                } else androidx.compose.foundation.layout.Box {
+            androidx.compose.runtime.CompositionLocalProvider(app.streamsetu.tv.ui.components.LocalTitleMarks provides titleMarks, app.streamsetu.tv.ui.components.LocalDownloadStatus provides downloadStatus) {
+                androidx.compose.foundation.layout.Box {
                     StreamSetuTV(container, nav, onExit = { finish() })
                     app.streamsetu.tv.ui.screens.settings.ViewingBlockOverlay(container)
-                    app.streamsetu.tv.opening.presentation.OpeningLayer(phone = false)
-                    app.streamsetu.tv.opening.presentation.WhatsNewLayer(phone = false)
+                    app.streamsetu.tv.opening.presentation.OpeningLayer()
+                    app.streamsetu.tv.opening.presentation.WhatsNewLayer()
                 }
             }
         }
@@ -112,6 +104,18 @@ class MainActivity : ComponentActivity() {
 
     /** `streamsetu://play?kind=channel|movie|series&q=name` or `?id=`: starts something by name or id (used for testing and voice shortcuts). */
     private fun handle(intent: android.content.Intent?) {
+        // Performance test builds only (the benchmark build, never a release or debug one): `seed_m3u` adds that playlist once and reads it, the same way the Add
+        // Playlist screen does, so a device test starts from a known library without typing on a TV. Ignored when the playlist is already there.
+        if (BuildConfig.FRAME_LOG) intent?.getStringExtra("seed_m3u")?.let { url ->
+            val c = container
+            c.appScope.launch {
+                if (c.sources.all().none { it.address == url }) {
+                    val s = c.sources.add(app.streamsetu.core.model.Source(id = "", name = "Perf test library", type = app.streamsetu.core.model.SourceType.M3U, address = url), null)
+                    runCatching { c.syncWithGuide(s.id) { } }
+                }
+            }
+            return
+        }
         // A Sports reminder notification carries only the reminder's id; the event is found and checked again inside the app.
         // With Sports off, a Sports link is ignored: nothing is remembered and nothing opens.
         app.streamsetu.tv.sports.personal.AndroidReminderNotifier.openIdFrom(intent)?.let { id -> if (app.streamsetu.tv.sports.SportsFeature.enabled) { nav.pendingSportsReminder = id; if (nav.base == Base.Shell) nav.go(Tab.SPORTS) }; return }
@@ -304,10 +308,8 @@ fun StreamSetuTV(c: AppContainer, nav: Navigator, onExit: () -> Unit) {
     }
     // The real size of the screen, published before anything below reads a size (the layout is scaled by it; nothing is drawn through a scaled canvas).
     androidx.compose.ui.platform.LocalConfiguration.current.let { cfg -> remember(cfg.screenWidthDp, cfg.screenHeightDp) { app.streamsetu.tv.ui.theme.UiScale.apply(cfg.screenWidthDp.toFloat(), cfg.screenHeightDp.toFloat()); true } }
-    // One shared menu behind every poster, on phones and on the television (the same items and order as the television's), and every item of it offered to the screen reader on the poster.
-    val tileMenu = app.streamsetu.tv.ui.phone.rememberTileMenu(c, nav, app.streamsetu.tv.ui.phone.isPhoneDevice(androidx.compose.ui.platform.LocalContext.current))
-    val tileFavs = tileMenu?.vm?.favouriteIds?.collectAsState(); val tileLater = tileMenu?.vm?.watchLaterIds?.collectAsState()          // held as State, read only inside a tile while a screen reader is on
-    val screenReaderOn = app.streamsetu.tv.ui.phone.rememberScreenReaderOn()
+    // One shared menu behind every poster (the same items and order as the television's), and every item of it offered to the screen reader on the poster.
+    val tileMenu = app.streamsetu.tv.ui.components.rememberTileMenu(c, nav)
     val ratingValues = remember(c) { c.ratingBadges }.values.collectAsState()
     androidx.compose.runtime.CompositionLocalProvider(
         app.streamsetu.core.ui.motion.LocalReducedMotion provides reduced,
@@ -318,9 +320,7 @@ fun StreamSetuTV(c: AppContainer, nav: Navigator, onExit: () -> Unit) {
         app.streamsetu.tv.ui.components.LocalRatings provides remember(c) { c.ratingBadges },
         app.streamsetu.tv.ui.components.LocalRatingValues provides ratingValues,
         app.streamsetu.tv.ui.components.LocalTileVisibility provides remember(c) { { id: String, on: Boolean -> c.artworkExpress.tileVisible(id, on) } },
-        app.streamsetu.tv.ui.phone.LocalTileMenu provides tileMenu?.let { m -> { id: String -> m.openMenu(id) } },
-        app.streamsetu.tv.ui.phone.LocalTileActions provides tileMenu?.let { m -> androidx.compose.runtime.remember(m) { app.streamsetu.tv.ui.phone.TileActionSource({ (tileFavs?.value?.hashCode() ?: 0) * 31 + (tileLater?.value?.hashCode() ?: 0) }) { id -> m.actionsFor(id) } } },
-        app.streamsetu.tv.ui.phone.LocalScreenReaderOn provides screenReaderOn,
+        app.streamsetu.tv.ui.components.LocalTileMenu provides tileMenu?.let { m -> { id: String -> m.openMenu(id) } },
     ) {
     // A movie or series page covers the whole screen. Once it has fully faded in, the page behind it is not drawn at all (it stays alive underneath, so Back finds it exactly as it was): a Fire TV Stick's GPU
     // otherwise redraws that whole page, its big picture included, on every frame of the page above.
@@ -353,7 +353,7 @@ fun StreamSetuTV(c: AppContainer, nav: Navigator, onExit: () -> Unit) {
         if (nav.top != Overlay.Player) app.streamsetu.tv.ui.components.TvMiniPlayer(c)
         // The one video surface: above the screens, below the player's controls.
         app.streamsetu.tv.ui.components.PersistentVideo(c, nav)
-        tileMenu?.let { app.streamsetu.tv.ui.phone.TileMenuHost(it, Modifier.align(Alignment.BottomCenter)) }
+        tileMenu?.let { app.streamsetu.tv.ui.components.TileMenuHost(it, Modifier.align(Alignment.BottomCenter)) }
         androidx.compose.runtime.CompositionLocalProvider(app.streamsetu.tv.ui.components.LocalInOverlay provides true) {
             // A page opens with a quick fade and a slight settle, and closes with a fade. The one that is leaving cannot take the remote while it fades.
             androidx.compose.animation.AnimatedContent(
@@ -486,7 +486,7 @@ private fun Shell(c: AppContainer, nav: Navigator, sidebarEntry: androidx.compos
 
 /**
  * Closes the fullscreen player. On a TV ([embeddedLive]) a live channel keeps playing and Back lands on Live TV with that channel in the picture beside the list, wherever it was opened
- * from (Home, Search, the Guide...), so opening the same channel again is instant. Anything else (a movie or episode, a catch-up programme, a phone) stops. Stopping on purpose
+ * from (Home, Search, the Guide...), so opening the same channel again is instant. Anything else (a movie or episode, a catch-up programme) stops. Stopping on purpose
  * ("Close player") calls `playback.stop()` itself first.
  */
 fun closePlayer(c: AppContainer, nav: Navigator, embeddedLive: Boolean = false) {

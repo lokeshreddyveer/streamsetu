@@ -16,7 +16,7 @@ final class FakeSegments: SponsorSegmentsFetching, @unchecked Sendable {
 }
 
 @MainActor enum EnhancementRig {
-    static func suite() -> UserDefaults { UserDefaults(suiteName: "enhancement-test-" + UUID().uuidString)! }
+    static func suite() -> UserDefaults { UserDefaults.test(suiteName: "enhancement-test-" + UUID().uuidString)! }
     /// A runtime over a throwaway UserDefaults suite (never the real one), not restricted unless asked.
     static func runtime(_ client: SponsorSegmentsFetching = FakeSegments(), restricted: Bool = false, defaults: UserDefaults? = nil) -> EnhancementRuntime {
         let r = EnhancementRuntime(store: EnhancementStore(defaults: defaults ?? suite()), client: client)

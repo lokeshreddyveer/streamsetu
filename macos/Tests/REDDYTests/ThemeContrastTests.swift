@@ -67,7 +67,7 @@ import SwiftUI
         #expect(names[i + 1] == "Liquid Glass Blue", "Blue sits right after Liquid Glass in the picker")
         #expect(names.count == 29)
         #expect(names.last == "Custom")
-        let d = UserDefaults(suiteName: "lg-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "lg-\(UUID().uuidString)")!
         d.set(true, forKey: "settings.design2")
         d.set("Liquid Glass", forKey: "settings.theme")
         #expect(AppSettings(defaults: d).theme == .liquidGlass, "a saved Liquid Glass gets the new look, not Blue")
@@ -115,7 +115,7 @@ import SwiftUI
             ThemeStore.current = t
             #expect(ColorTokens.accent == Color(hex: t.palette.accent))
         }
-        let d = UserDefaults(suiteName: "acc-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "acc-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         s.accent = .magenta
         #expect(ColorTokens.accent == AccentChoice.magenta.color)

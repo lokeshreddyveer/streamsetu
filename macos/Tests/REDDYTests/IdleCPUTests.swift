@@ -97,7 +97,7 @@ extension IdleCPUTests {
             ("Idle control", AnyView(Color.clear)),
         ]
         for (name, view) in items {
-            let host = NSHostingView(rootView: view.frame(width: 700, height: 400).environment(AppSettings(defaults: UserDefaults(suiteName: "audit-\(UUID().uuidString)")!))); host.frame = NSRect(x: 0, y: 0, width: 700, height: 400)
+            let host = NSHostingView(rootView: view.frame(width: 700, height: 400).environment(AppSettings(defaults: UserDefaults.test(suiteName: "audit-\(UUID().uuidString)")!))); host.frame = NSRect(x: 0, y: 0, width: 700, height: 400)
             let win = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
             win.contentView = host; win.setFrameOrigin(NSPoint(x: 40, y: 40)); win.makeKeyAndOrderFront(nil)
             let settle = Date().addingTimeInterval(1.5); while Date() < settle { try await Task.sleep(nanoseconds: 50_000_000) }

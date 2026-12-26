@@ -21,7 +21,7 @@ import AppKit
         try FixtureLibrary.seed(c)
         for i in 1..<max(1, playlists) { try FixtureLibrary.seedEmpty(c, name: "Playlist \(i + 1)") }
         try FixtureLibrary.seedUserData(c)
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "snap-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "snap-\(UUID().uuidString)")!)
         state.reload(); state.loaded = true
         let router = AppRouter()
         router.navigate(tab, selection)
@@ -112,7 +112,7 @@ import AppKit
     }
     @Test func onboarding() async throws {
         let c = try AppContainer(databasePath: FileManager.default.temporaryDirectory.appendingPathComponent("snap-\(UUID().uuidString).sqlite").path, credentials: InMemoryCredentialStore())
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "snap-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "snap-\(UUID().uuidString)")!)
         state.reload(); state.loaded = true
         let s = Scene(container: c, state: state, router: AppRouter())
         try await capture(shell(s), size: Self.sizes[0].1, name: "onboarding-1440")

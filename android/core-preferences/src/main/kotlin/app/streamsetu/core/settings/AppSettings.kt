@@ -181,7 +181,7 @@ class AppSettings(context: Context) {
     // ---- Background audio and backups ----
     private val isTelevision = context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) || context.packageManager.hasSystemFeature("amazon.hardware.fire_tv")
     private val _bgAudio = flow(prefs.getBoolean("bgAudio", !isTelevision))
-    /** On (the default on a phone): leaving the app keeps the sound playing, with controls on the lock screen and in the notification shade. */
+    /** On: leaving the app keeps the sound playing, with controls on the lock screen and in the notification shade. */
     val backgroundAudio: StateFlow<Boolean> = _bgAudio
     fun setBackgroundAudio(v: Boolean) { prefs.edit().putBoolean("bgAudio", v).apply(); _bgAudio.value = v }
     private val _autoBackup = flow(prefs.getBoolean("autoBackup", true))

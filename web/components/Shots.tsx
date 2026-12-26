@@ -34,12 +34,10 @@ const gallery: (Shot & { label: string; kind: "tv" | "mac" | "phone" })[] = [
   { src: "/shots/firetv-live-channels.jpg", alt: "Live TV on a Fire TV, with folders, channels and a live preview", label: "Fire TV · Live TV", kind: "tv" },
   { src: "/shots/ios-series.jpg", alt: "Series on an iPhone", label: "iPhone · Series", kind: "phone" },
   { src: "/shots/mac-live.jpg", alt: "Live TV on a Mac with channel groups and a player", label: "Mac · Live TV", kind: "mac" },
-  { src: "/shots/android-movies.jpg", alt: "Movies on an Android phone", label: "Android · Movies", kind: "phone" },
   { src: "/shots/firetv-movies.jpg", alt: "Movies on a Fire TV", label: "Fire TV · Movies", kind: "tv" },
   { src: "/shots/ios-live.jpg", alt: "Live TV on an iPhone", label: "iPhone · Live TV", kind: "phone" },
   { src: "/shots/mac-series.jpg", alt: "Series on a Mac", label: "Mac · Series", kind: "mac" },
   { src: "/shots/firetv-series.jpg", alt: "Series on a Fire TV with a featured banner", label: "Fire TV · Series", kind: "tv" },
-  { src: "/shots/android-live.jpg", alt: "Live TV on an Android phone", label: "Android · Live TV", kind: "phone" },
 ];
 
 export function Gallery() {

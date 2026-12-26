@@ -43,7 +43,7 @@ struct MusicAlbumTracksSection: View {
         let local = Set(page.tracks.filter { $0.providerID == MusicStatsRules.localProviderID }.map(\.uid))
         return Set(page.tracks.map(\.uid)).intersection(liked.union(done).union(local))
     }
-    private var played: Set<String> { Set(hub.library.history.filter { HomeTaste.counts($0) }.map(\.track.uid)) }
+    private var played: Set<String> { hub.library.historyIndex.countedUIDs }
     private var isPlainView: Bool { query.trimmingCharacters(in: .whitespaces).isEmpty && sort == .releaseOrder && filter == .all }
 
     private var items: [MusicAlbumTrackItem] {

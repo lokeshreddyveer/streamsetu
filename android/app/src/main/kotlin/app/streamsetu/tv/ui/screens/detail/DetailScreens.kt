@@ -1,5 +1,6 @@
 package app.streamsetu.tv.ui.screens.detail
 
+import kotlinx.coroutines.flow.collectLatest
 import app.streamsetu.tv.ui.screens.library.riseIn
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawBehind
@@ -75,9 +76,9 @@ fun MovieDetailScreen(movie0: Movie, c: AppContainer, nav: Navigator) {
     val overrides by c.collections.overrides.collectAsState(initial = emptyMap())
     val movie = overrides[movie0.id]?.let { o -> movie0.copy(title = o.title ?: movie0.title, posterUrl = o.posterUrl ?: movie0.posterUrl, plot = movie0.plot ?: o.plot) } ?: movie0
     var editing by remember { mutableStateOf(false) }
-    val favs by c.user.favouriteIds(UserRepository.FAVOURITES).collectAsState(initial = emptySet())
-    val later by c.user.favouriteIds(UserRepository.WATCH_LATER).collectAsState(initial = emptySet())
-    val allProgress by c.user.allProgress().collectAsState(initial = emptyMap())
+    val favs by remember(c) { c.user.favouriteIds(UserRepository.FAVOURITES) }.collectAsState(initial = emptySet())          // the flow is made once: a new one on each recomposition restarted the query
+    val later by remember(c) { c.user.favouriteIds(UserRepository.WATCH_LATER) }.collectAsState(initial = emptySet())
+    val allProgress by remember(c) { c.user.allProgress() }.collectAsState(initial = emptyMap())
     val progress = allProgress[movie.id]
     var info by remember { mutableStateOf<app.streamsetu.core.sync.SyncService.MovieInfo?>(null) }
     var variants by remember { mutableStateOf<List<Movie>>(emptyList()) }
@@ -94,8 +95,8 @@ fun MovieDetailScreen(movie0: Movie, c: AppContainer, nav: Navigator) {
     // The extra parts start after the page has come in, so their work does not land on the frames of the opening transition.
     LaunchedEffect(movie.id) { kotlinx.coroutines.delay(350); info = runCatching { c.sync.movieInfo(movie) }.getOrNull() }
     LaunchedEffect(movie.id) { kotlinx.coroutines.delay(350); variants = runCatching { c.search.movieVariants(movie.title) }.getOrDefault(emptyList()) }
-    val pictures by c.artwork.filled.collectAsState()          // the timeline is read again when another picture has been found
-    LaunchedEffect(movie.id, pictures) { kotlinx.coroutines.delay(400); franchise = runCatching { c.search.franchiseOf(movie) }.getOrDefault(emptyList()) }
+    // The timeline is read again when another picture has been found. The count is followed inside the effect, not read by the page, so a found picture no longer redraws the whole page.
+    LaunchedEffect(movie.id) { c.artwork.filled.collectLatest { kotlinx.coroutines.delay(400); franchise = runCatching { c.search.franchiseOf(movie) }.getOrDefault(emptyList()) } }
     // The same film in other languages (or in another playlist), read off the screen's thread after the page has come in.
     var otherLanguages by remember { mutableStateOf<List<Pair<app.streamsetu.core.data.repo.OtherVersions.Version, Movie>>?>(null) }
     val tmdbState = app.streamsetu.tv.ui.components.rememberTmdbDetailsState(c, movie.id, movie.title, movie.year, false, movie.categoryId)
@@ -106,10 +107,12 @@ fun MovieDetailScreen(movie0: Movie, c: AppContainer, nav: Navigator) {
     LaunchedEffect(movie.id) { kotlinx.coroutines.delay(450); otherLanguages = runCatching { c.search.otherVersionsOf(movie, app.streamsetu.tv.ui.components.preferredLanguage(c)) }.getOrDefault(emptyList()) }
     // "More like this" is ranked once, from what is already on the device, and shown as it is: it does not grow or reshuffle a few seconds later.
     var relatedLoaded by remember(movie.id) { mutableStateOf(false) }
-    LaunchedEffect(movie.id, pictures) {          // read again when another picture has been found: the same titles in the same order, now with the picture
-        kotlinx.coroutines.delay(450)
-        runCatching { c.search.similarMovies(movie, null) { null }.collect { related = it } }
-        relatedLoaded = true
+    LaunchedEffect(movie.id) {          // read again when another picture has been found: the same titles in the same order, now with the picture
+        c.artwork.filled.collectLatest {
+            kotlinx.coroutines.delay(450)
+            runCatching { c.search.similarMovies(movie, null) { null }.collect { related = it } }
+            relatedLoaded = true
+        }
     }
     val resumable = progress?.takeIf { !it.completed && it.positionMs > 30_000 }
     val container = movie.streamRef.substringAfterLast(':', "").uppercase().takeIf { it.length in 2..4 }
@@ -131,7 +134,6 @@ fun MovieDetailScreen(movie0: Movie, c: AppContainer, nav: Navigator) {
             add(app.streamsetu.tv.ui.components.TitleAction(if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", isFav, "Favourite, " + if (isFav) "on" else "off", "action-favourite") { scope.launch { c.user.setFavourite(movie.id, ContentKind.MOVIE, !isFav) } })
             add(app.streamsetu.tv.ui.components.TitleAction(if (isLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, "Watch Later", isLater, "Watch Later, " + if (isLater) "on" else "off", "action-later") { scope.launch { c.user.setFavourite(movie.id, ContentKind.MOVIE, !isLater, UserRepository.WATCH_LATER) } })
             tmdb.trailerKey?.let { k -> add(app.streamsetu.tv.ui.components.TitleAction(Icons.Filled.Movie, "Trailer", tag = "action-trailer") { app.streamsetu.tv.ui.components.openTrailer(c.context, k) }) }
-            add(app.streamsetu.tv.ui.components.TitleAction(Icons.Filled.Share, "Share", tag = "action-share") { app.streamsetu.tv.ui.phone.shareTitle(c.context, "movie", movie.title) })
         },
         synopsis = (info?.plot ?: movie.plot ?: tmdb.plot), genres = app.streamsetu.core.data.repo.TitlePageText.genres(info?.genre), onMenu = { moreMenu = true })
     val rows = app.streamsetu.core.data.repo.TitlePageText.details(info?.director, info?.cast ?: tmdb.cast.take(6).joinToString(", ") { it.name }, null, null, info?.releaseDate, movie.categoryId != null)
@@ -141,7 +143,7 @@ fun MovieDetailScreen(movie0: Movie, c: AppContainer, nav: Navigator) {
             item(key = "hero") { app.streamsetu.tv.ui.components.TitleHero(true, top, inset = Tokens.safeHorizontal) }
             item(key = "top") { app.streamsetu.tv.ui.components.TitleBody(true, top, pad.widthIn(max = 720.dp)) }
             if (rows.isNotEmpty()) item(key = "details") {
-                Box(pad.widthIn(max = 720.dp)) { app.streamsetu.tv.ui.components.DetailsList(rows, true, { n -> nav.open(Overlay.Person(n, null, null, movie.title, movie.year)) }, if (movie.categoryId != null) { { FolderPath(c, ContentKind.MOVIE, movie.categoryId, phone = false) { id -> nav.close(); nav.openFolderTab(ContentKind.MOVIE, id) } } } else null) }
+                Box(pad.widthIn(max = 720.dp)) { app.streamsetu.tv.ui.components.DetailsList(rows, true, { n -> nav.open(Overlay.Person(n, null, null, movie.title, movie.year)) }, if (movie.categoryId != null) { { FolderPath(c, ContentKind.MOVIE, movie.categoryId) { id -> nav.close(); nav.openFolderTab(ContentKind.MOVIE, id) } } } else null) }
             }
             if (cast.isEmpty() && tmdbState.problem != null) item(key = "cast-problem") { app.streamsetu.tv.ui.components.TmdbProblemLine(tmdbState, tv = true) }
             if (cast.isNotEmpty()) item(key = "cast") { Column(pad, verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionTitle("Cast"); app.streamsetu.tv.ui.components.CastRow(cast, true) { m -> nav.open(Overlay.Person(m.name, m.photo, m.id, movie.title, movie.year)) } } }
@@ -186,14 +188,14 @@ fun SeriesDetailScreen(vm: SeriesDetailViewModel, c: AppContainer, nav: Navigato
     val overrides by c.collections.overrides.collectAsState(initial = emptyMap())
     val s = overrides[series0.id]?.let { o -> series0.copy(title = o.title ?: series0.title, posterUrl = o.posterUrl ?: series0.posterUrl, plot = series0.plot ?: o.plot) } ?: series0
     var editing by remember { mutableStateOf(false) }
-    val favs by c.user.favouriteIds(UserRepository.FAVOURITES).collectAsState(initial = emptySet())
-    val later by c.user.favouriteIds(UserRepository.WATCH_LATER).collectAsState(initial = emptySet())
+    val favs by remember(c) { c.user.favouriteIds(UserRepository.FAVOURITES) }.collectAsState(initial = emptySet())          // the flow is made once: a new one on each recomposition restarted the query
+    val later by remember(c) { c.user.favouriteIds(UserRepository.WATCH_LATER) }.collectAsState(initial = emptySet())
     val sources by c.library.entries.collectAsState(initial = emptyList())
     var variants by remember { mutableStateOf<List<Series>>(emptyList()) }
     var similar by remember { mutableStateOf<List<app.streamsetu.core.data.repo.SearchRepository.Suggestion<Series>>>(emptyList()) }
     var similarLoaded by remember(series0.id) { mutableStateOf(false) }
-    val seriesPictures by c.artwork.filled.collectAsState()
-    LaunchedEffect(series0.id, seriesPictures) { kotlinx.coroutines.delay(450); similar = runCatching { c.search.similarSeries(series0) }.getOrDefault(emptyList()); similarLoaded = true }
+    // Read again when another picture has been found; the count is followed inside the effect, so a found picture does not redraw the whole page.
+    LaunchedEffect(series0.id) { c.artwork.filled.collectLatest { kotlinx.coroutines.delay(450); similar = runCatching { c.search.similarSeries(series0) }.getOrDefault(emptyList()); similarLoaded = true } }
     var otherLanguages by remember { mutableStateOf<List<Pair<app.streamsetu.core.data.repo.OtherVersions.Version, Series>>?>(null) }
     val tmdbState = app.streamsetu.tv.ui.components.rememberTmdbDetailsState(c, series0.id, series0.title, series0.year, true, series0.categoryId)
     val tmdb = tmdbState.details
@@ -205,7 +207,7 @@ fun SeriesDetailScreen(vm: SeriesDetailViewModel, c: AppContainer, nav: Navigato
     var episodesOpen by remember { mutableStateOf(false) }
     var episodeMenu by remember { mutableStateOf<Episode?>(null) }
     val homeVm: app.streamsetu.tv.ui.screens.home.HomeViewModel = androidx.hilt.navigation.compose.hiltViewModel()
-    val seasons = episodes.groupBy { it.season }.toSortedMap()
+    val seasons = remember(episodes) { episodes.groupBy { it.season }.mapValues { (_, l) -> l.sortedBy { it.number } }.toSortedMap() }          // once per episode list, not on every redraw of the page
     val plan = remember(episodes, progress) { EpisodePlan.of(episodes, progress) }
     val forward = plan.forward; val catchUp = plan.catchUp; val inProgress = plan.inProgress
     val saved = remember { nav.seriesView[series0.id] }                           // where the remote was when the page was last left
@@ -252,7 +254,6 @@ fun SeriesDetailScreen(vm: SeriesDetailViewModel, c: AppContainer, nav: Navigato
             add(app.streamsetu.tv.ui.components.TitleAction(if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Favourite", isFav, "Favourite, " + if (isFav) "on" else "off", "action-favourite") { scope.launch { c.user.setFavourite(s.id, ContentKind.SERIES, !isFav) } })
             add(app.streamsetu.tv.ui.components.TitleAction(if (isLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, "Watch Later", isLater, "Watch Later, " + if (isLater) "on" else "off", "action-later") { scope.launch { c.user.setFavourite(s.id, ContentKind.SERIES, !isLater, UserRepository.WATCH_LATER) } })
             tmdb.trailerKey?.let { k -> add(app.streamsetu.tv.ui.components.TitleAction(Icons.Filled.Movie, "Trailer", tag = "action-trailer") { app.streamsetu.tv.ui.components.openTrailer(c.context, k) }) }
-            add(app.streamsetu.tv.ui.components.TitleAction(Icons.Filled.Share, "Share", tag = "action-share") { app.streamsetu.tv.ui.phone.shareTitle(c.context, "series", s.title) })
         },
         synopsis = s.plot ?: tmdb.plot, genres = emptyList(), onMenu = { menuOpen = true })
     val rows = app.streamsetu.core.data.repo.TitlePageText.details(null, tmdb.cast.take(6).joinToString(", ") { it.name }, null, null, s.year?.toString(), s.categoryId != null)
@@ -283,7 +284,7 @@ fun SeriesDetailScreen(vm: SeriesDetailViewModel, c: AppContainer, nav: Navigato
                 }
             }
             if (rows.isNotEmpty()) item(key = "details") {
-                Box(pad.widthIn(max = 720.dp)) { app.streamsetu.tv.ui.components.DetailsList(rows, true, { n -> nav.open(Overlay.Person(n, null, null, series0.title, series0.year)) }, if (s.categoryId != null) { { FolderPath(c, ContentKind.SERIES, s.categoryId, phone = false) { id -> nav.close(); nav.openFolderTab(ContentKind.SERIES, id) } } } else null) }
+                Box(pad.widthIn(max = 720.dp)) { app.streamsetu.tv.ui.components.DetailsList(rows, true, { n -> nav.open(Overlay.Person(n, null, null, series0.title, series0.year)) }, if (s.categoryId != null) { { FolderPath(c, ContentKind.SERIES, s.categoryId) { id -> nav.close(); nav.openFolderTab(ContentKind.SERIES, id) } } } else null) }
             }
             if (cast.isEmpty() && tmdbState.problem != null) item(key = "cast-problem") { app.streamsetu.tv.ui.components.TmdbProblemLine(tmdbState, tv = true) }
             if (cast.isNotEmpty()) item(key = "cast") { Column(pad, verticalArrangement = Arrangement.spacedBy(8.dp)) { SectionTitle("Cast"); app.streamsetu.tv.ui.components.CastRow(cast, true) { m -> nav.open(Overlay.Person(m.name, m.photo, m.id, series0.title, series0.year)) } } }
@@ -310,7 +311,7 @@ fun SeriesDetailScreen(vm: SeriesDetailViewModel, c: AppContainer, nav: Navigato
     }, onClose = { menuOpen = false })
     // A season opens its episodes in a panel from the right edge, over the page; the page does not move.
     if (episodesOpen) {
-        val sheetEps = (season?.let { seasons[it] }).orEmpty().sortedBy { it.number }
+        val sheetEps = (season?.let { seasons[it] }).orEmpty()          // already in episode order
         val reducedMotion = app.streamsetu.core.ui.motion.LocalReducedMotion.current
         var panelShown by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { panelShown = true }

@@ -58,9 +58,7 @@ class ProjectorModeTests {
         assertTrue("the backup leaves it out", text.contains("UiPrefs.DEVICE_ONLY)) o.put")); assertTrue("a restore ignores it", text.contains("DEVICE_ONLY.forEach { vals.remove(it) }"))
     }
 
-    @Test fun thePhoneLayoutNeverTurnsItOn() {
-        val offenders = tvSources().filter { it.path.contains("/ui/phone/") && it.readText().contains("setProjectorMode") }.map { it.name }
-        assertTrue("the phone layout must not set Projector Mode: $offenders", offenders.isEmpty())
+    @Test fun onlyTheAppearancePageAndTheTestSwitchTurnItOn() {
         val setters = tvSources().filter { it.readText().contains("setProjectorMode(") && !it.path.contains("/test/") }.map { it.name }
         assertEquals("only the Appearance page and the adb test switch set it", listOf("SettingsScreen2.kt", "StreamSetuApp.kt"), setters.sorted())
         // The adb test switch exists only when the test hooks are on (off in the real app unless the device was told so over adb).

@@ -153,7 +153,7 @@ struct TMDBGraphSource: MusicMetadataSource {
         if let col = collection(data), let film = b.drafts.first(where: { $0.ref.kind == .film })?.ref {
             let cid = ExternalID(.tmdbCollection, col.id)
             let fd = MusicSourceDraft(.external(.series, cid), MusicEntityDraft(kind: .series, name: col.name, subkind: "franchise", externalIDs: [cid]))
-            if !b.drafts.contains(where: { $0.ref == fd.ref }) { b.drafts.append(fd) }
+            b.appendNew(fd)
             var c = MusicClaimDraft(subject: film, predicate: .inFranchise, object: fd.ref, creditLevel: .film, confidence: 0.85, evidence: ["tmdb-collection"])
             c.attribution = "TMDB"
             b.claims.append(c)
@@ -162,13 +162,13 @@ struct TMDBGraphSource: MusicMetadataSource {
         // The people of the crew departments become person entities with their TMDB id, so the page can find them again and open their pages.
         for c in crewDepartments(data) {
             let r = MusicDraftRef.external(.person, ExternalID(.tmdbPerson, String(c.tmdb)))
-            if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: c.name, externalIDs: [ExternalID(.tmdbPerson, String(c.tmdb))]))) }
+            b.appendNew(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: c.name, externalIDs: [ExternalID(.tmdbPerson, String(c.tmdb))])))
         }
         if let film = b.drafts.first(where: { $0.ref.kind == .film })?.ref {
             for p in x.producers {
                 guard let t = p.tmdbID else { continue }
                 let r = MusicDraftRef.external(.person, ExternalID(.tmdbPerson, String(t)))
-                if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: p.name, externalIDs: [ExternalID(.tmdbPerson, String(t))]))) }
+                b.appendNew(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: p.name, externalIDs: [ExternalID(.tmdbPerson, String(t))])))
                 var c = MusicClaimDraft(subject: film, predicate: .producedBy, object: r, role: .producer, creditLevel: .film, confidence: 0.85, evidence: ["tmdb-credits"])
                 c.attribution = "TMDB"
                 b.claims.append(c)
@@ -220,7 +220,7 @@ struct TMDBGraphSource: MusicMetadataSource {
         for (i, c) in cast.prefix(MusicFilmGraphReading.castCap).enumerated() {
             guard let tid = c["id"] as? Int, let n = MusicSourceKit.string(c["name"]) else { continue }
             let r = MusicDraftRef.external(.person, ExternalID(.tmdbPerson, String(tid)))
-            if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: n, externalIDs: [ExternalID(.tmdbPerson, String(tid))]))) }
+            b.appendNew(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: n, externalIDs: [ExternalID(.tmdbPerson, String(tid))])))
             var a = EdgeAttributes(); a.characterName = MusicSourceKit.string(c["character"]); a.creditOrder = i
             var cl = MusicClaimDraft(subject: ref, predicate: .hasCast, object: r, role: .actor, attributes: a, order: i, creditLevel: .film, confidence: 0.85, evidence: ["tmdb-credits"])
             cl.attribution = "TMDB"
@@ -229,7 +229,7 @@ struct TMDBGraphSource: MusicMetadataSource {
         // The people of the crew departments become person entities with their TMDB id, as a film's do, so the series page can name them and open their pages.
         for c in crewDepartments(data) {
             let r = MusicDraftRef.external(.person, ExternalID(.tmdbPerson, String(c.tmdb)))
-            if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: c.name, externalIDs: [ExternalID(.tmdbPerson, String(c.tmdb))]))) }
+            b.appendNew(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: c.name, externalIDs: [ExternalID(.tmdbPerson, String(c.tmdb))])))
         }
         return b
     }

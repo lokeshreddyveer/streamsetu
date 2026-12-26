@@ -98,7 +98,7 @@ actor MusicRequestGovernor {
         init(id: UInt64, background: Bool) { self.id = id; self.background = background }
     }
 
-    private struct Waiter { let id: UInt64; let priority: MusicRequestPriority; let continuation: CheckedContinuation<Void, Never> }
+    private struct Waiter { let id: UInt64; let host: String; let priority: MusicRequestPriority; let continuation: CheckedContinuation<Void, Never> }
 
     private let clock: any MusicGovernorClock
     private let lanes: [String: Lane]
@@ -265,18 +265,33 @@ actor MusicRequestGovernor {
                 return
             }
             hosts[host] = st
-            await waitForSlot(priority)
+            await waitForSlot(host, priority)
         }
     }
 
     private func releaseSlot(_ host: String) {
         hosts[host]?.inFlight -= 1
         globalInFlight -= 1
-        // the page the person is on first, then first come first served; the lane's spacing and one-at-a-time rule are unchanged
+        // the page the person is on first, then first come first served; the lane's spacing and one-at-a-time rule are unchanged.
+        // Only the waiters that can start now are woken (their host has room and the global limit allows it, or their host's circuit is open and they must be told so);
+        // the rest keep their place until a release frees what they wait for. Before, every release woke every waiter, each of which looked and went back to sleep.
+        guard !waiters.isEmpty else { return }
         let order = MusicWaiterOrder.sorted(waiters.map { MusicWaiterOrder.Item(id: $0.id, priority: $0.priority) })
         let byID = Dictionary(waiters.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
-        waiters.removeAll()
-        for item in order { byID[item.id]?.continuation.resume() }
+        var globalFree = globalMax - globalInFlight
+        var taken: [String: Int] = [:]
+        var woken = Set<UInt64>()
+        for item in order {
+            guard let w = byID[item.id] else { continue }
+            let st = hosts[w.host] ?? HostState()
+            if st.openUntil != nil { woken.insert(w.id); continue }
+            if globalFree > 0, st.inFlight + taken[w.host, default: 0] < lane(w.host).maxConcurrent {
+                globalFree -= 1; taken[w.host, default: 0] += 1; woken.insert(w.id)
+            }
+        }
+        guard !woken.isEmpty else { return }
+        waiters.removeAll { woken.contains($0.id) }
+        for item in order where woken.contains(item.id) { byID[item.id]?.continuation.resume() }
     }
 
     private func release(_ host: String, failure: Bool) {
@@ -304,11 +319,11 @@ actor MusicRequestGovernor {
 
     private var waiterID: UInt64 = 0
 
-    private func waitForSlot(_ priority: MusicRequestPriority) async {
+    private func waitForSlot(_ host: String, _ priority: MusicRequestPriority) async {
         waiterID += 1
         let id = waiterID
         await withTaskCancellationHandler {
-            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in waiters.append(Waiter(id: id, priority: priority, continuation: c)) }
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in waiters.append(Waiter(id: id, host: host, priority: priority, continuation: c)) }
         } onCancel: {
             Task { await self.cancelWaiter(id) }
         }

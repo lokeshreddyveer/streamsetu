@@ -8,9 +8,9 @@ struct LibraryScreen: View {
 
     var body: some View {
         if let c = container {
-            LibraryScreenContent(kind: kind, vm: c.screens.model(ScreenKey(screen: .library(kind), profile: c.profiles.activeID, source: state.activeSourceID), revision: c.parental.restrictionRevision) { LibraryBrowserViewModel(kind: kind) })
+            LibraryScreenContent(kind: kind, vm: c.screens.model(ScreenKey(screen: .library(kind), profile: c.profiles.activeID, source: state.activeSourceID), revision: c.parental.restrictionRevision) { LibraryBrowserViewModel(kind: kind) }, profile: c.profiles.activeID)
         } else {
-            LibraryScreenContent(kind: kind, vm: LibraryBrowserViewModel(kind: kind))
+            LibraryScreenContent(kind: kind, vm: LibraryBrowserViewModel(kind: kind), profile: "main")
         }
     }
 }
@@ -23,11 +23,20 @@ private struct LibraryScreenContent: View {
     @Environment(AppSettings.self) private var settings
     @Environment(\.reddyDensity) private var density
     @Bindable var vm: LibraryBrowserViewModel
-    @State private var slides: [FeaturedSlide] = []
-    @State private var viewMode: FolderViewMode = .folders
-    @State private var topRow: String?
+    @State private var viewMode: FolderViewMode
+    /// The row or title at the top of the scrolling region. Not view state: SwiftUI writes it at every row crossing while scrolling (see `ScrollAnchor`).
+    @State private var anchor = ScrollAnchor<String>()
+    /// Asks for one update when the screen itself moves the view (a return, a restored folder row), so `scrollPosition` reads the new place.
+    @State private var jumps = 0
 
-    init(kind: ContentKind, vm: LibraryBrowserViewModel) { self.kind = kind; self.vm = vm }
+    /// The saved Folders / Grid choice is read here, so the first frame of a visit already shows the right one (read only on appear, a Grid person's every visit
+    /// built the folder rows first, started their reads, and then threw them away).
+    init(kind: ContentKind, vm: LibraryBrowserViewModel, profile: String) {
+        self.kind = kind; self.vm = vm
+        _viewMode = State(initialValue: FolderViewMode.load(kind, profile: profile))
+    }
+    /// Kept by the retained model, so a return shows the slideshow in its first frame instead of adding it a moment later and moving everything below it.
+    private var slides: [FeaturedSlide] { vm.slides }
 
     private var selection: SidebarSelection { router.selection }
     private var taskKey: String { "\(vm.uid)-\(selection)-\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(vm.sort.rawValue)-\(String(describing: vm.filter))" }
@@ -45,6 +54,7 @@ private struct LibraryScreenContent: View {
     }
     private var syncStamp: Double { state.sources.filter { state.activeSourceID == nil || $0.id == state.activeSourceID }.compactMap { $0.lastSync?.timeIntervalSince1970 }.max() ?? 0 }
     private var profileID: String { container?.profiles.activeID ?? "main" }
+    private var folderMemoryKey: String { "\(kind.rawValue)-\(profileID)" }
 
     private var showsSlideshow: Bool { kind == .movie && selection == .shortcut(.featured) }
     private var slideshowKey: String { "\(showsSlideshow)-\(state.activeSourceID?.uuidString ?? "")-\(FeaturedPolicy.dayKey(Date()))-\(container?.parental.restrictionRevision ?? 0)" }
@@ -52,6 +62,10 @@ private struct LibraryScreenContent: View {
     /// The page header and the toolbar stay put. The slideshow is the first thing in the scrolling region, so it scrolls up and out of the way with the posters;
     /// the region is clipped, so nothing draws over the header or the toolbar.
     var body: some View {
+        let _ = Perf.bump("LibraryScreenBody")
+        let _ = jumps
+        // Each place scrolled to is kept where a return reads it: the folder row in the folder memory, the grid's top title in the kept model.
+        let _ = anchor.track { [vm, folders = showsFolders, key = folderMemoryKey] id in if folders { FolderScrollMemory.shared.set(key, id) } else { vm.scrollAnchor = id } }
         GeometryReader { g in
             let layout = PosterGridLayout.compute(available: g.size.width - 2 * LayoutTokens.gutter, minCard: density.posterRange.min, maxCard: density.posterRange.max)
             VStack(alignment: .leading, spacing: 10) {
@@ -87,13 +101,14 @@ private struct LibraryScreenContent: View {
                     }
                     if showsFolders, state.hasLibrary {
                         let fm = folderModel
-                        FolderRowsSection(kind: kind, memoryKey: "\(kind.rawValue)-\(profileID)", topRow: $topRow, model: fm).id(fm?.uid ?? 0).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
+                        FolderRowsSection(kind: kind, memoryKey: folderMemoryKey, anchor: anchor, restore: { anchor.place($0); jumps &+= 1 }, model: fm).id(fm?.uid ?? 0).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
                     } else {
+                        // A list read again from the top animates; a further page added while scrolling does not, so the grid is not animated under the scroll at every page boundary.
                         content(layout).padding(.bottom, 16).frame(maxWidth: .infinity, alignment: .leading)
-                            .animation(AnimationTokens.page, value: vm.loading)
+                            .animation(AnimationTokens.page, value: vm.refreshing)
                     }
                 }
-                .scrollPosition(id: $topRow, anchor: .top)
+                .scrollPosition(id: anchor.binding, anchor: .top)
                 .scrollIndicators(.hidden)
                 .frame(maxHeight: .infinity)
                 .clipped()
@@ -101,12 +116,11 @@ private struct LibraryScreenContent: View {
             .padding(.horizontal, LayoutTokens.gutter).padding(.top, 10)
         }
         .onAppear { viewMode = FolderViewMode.load(kind, profile: profileID) }
-        .onChange(of: profileID) { _, _ in viewMode = FolderViewMode.load(kind, profile: profileID); topRow = nil }
-        .onChange(of: showsFolders) { _, on in if !on { topRow = nil } }          // the grid must not inherit a folder row as its scroll position; the row is restored from memory on return
+        .onChange(of: profileID) { _, _ in viewMode = FolderViewMode.load(kind, profile: profileID); anchor.place(nil) }
+        .onChange(of: showsFolders) { _, on in if !on { anchor.place(nil) } }          // the grid must not inherit a folder row as its scroll position; the row is restored from memory on return
         .onAppear { vm.applyDefaultSort(settings.defaultLibrarySort) }
         .onChange(of: settings.defaultLibrarySort) { _, new in vm.applyDefaultSort(new) }
-        .onAppear { if !showsFolders, topRow == nil { topRow = vm.scrollAnchor } }          // back on the grid: the title that was at the top is at the top again
-        .onChange(of: topRow) { _, id in if !showsFolders, let id { vm.scrollAnchor = id } }
+        .onAppear { if !showsFolders, anchor.id == nil, let a = vm.scrollAnchor { anchor.place(a); jumps &+= 1 } }          // back on the grid: the title that was at the top is at the top again
         .onDisappear { vm.trimForRetention() }
         .onAppear { state.reloadWatched(); takeLibraryQuery(); takeLibraryFilter() }
         .onChange(of: router.screenQuery) { _, _ in takeLibraryQuery() }
@@ -115,16 +129,16 @@ private struct LibraryScreenContent: View {
             guard let c = container else { return }
             // Back on a list that was already read for exactly this state: nothing to do. Lists that change as titles are played or saved are read again.
             if vm.loadedKey == taskKey, !vm.items.isEmpty || vm.total == 0, LibraryBrowserViewModel.isStaticListing(selection, filter: vm.filter, search: vm.search) { return }
-            vm.scrollAnchor = nil; if !showsFolders { topRow = nil }          // a list read again starts at its top; an anchor from the old list means nothing
+            vm.scrollAnchor = nil; if !showsFolders { anchor.place(nil) }          // a list read again starts at its top; an anchor from the old list means nothing
             vm.syncStamp = syncStamp
             await vm.reset(c, selection: selection, source: state.activeSourceID)
             if !Task.isCancelled { vm.loadedKey = taskKey }
         }
         // The slideshow depends on the playlist and the day only, so a catalog refresh or a sort change never rebuilds it.
         .task(id: slideshowKey) {
-            guard showsSlideshow, let c = container else { slides = []; return }
+            guard showsSlideshow, let c = container else { vm.slides = []; return }
             let built = await c.featured.movieSlides(sourceID: state.activeSourceID, restricted: c.parental.isRestricting, revision: c.parental.restrictionRevision)
-            if !built.isEmpty || slides.isEmpty { slides = built }
+            if !built.isEmpty || vm.slides.isEmpty { vm.slides = built }
         }
         .onChange(of: vm.search) { _, _ in if let c = container { vm.scheduleSearch(c, selection: selection, source: state.activeSourceID) } }
     }
@@ -141,11 +155,12 @@ private struct LibraryScreenContent: View {
         } else {
             LazyVGrid(columns: Array(repeating: GridItem(.fixed(layout.cardWidth), spacing: 12, alignment: .top), count: layout.columns), alignment: .leading, spacing: 16) {
                 // The first screenful rises in one after another; titles scrolled to later appear at once.
-                ForEach(Array(vm.items.enumerated()), id: \.element.id) { index, item in
-                    ReddyPosterCard(model: noted(PosterCardModel(item: item, progress: vm.progress[item.id] ?? state.partialProgress(item.id), isFavorite: state.isFavorite(item.id), isNew: state.hasNewEpisodes(item.id), isWatched: state.isWatched(item.id)), item.id), width: layout.cardWidth,
-                                    onOpen: { open(item) }, onPlay: { play(item) })
+                ForEach(vm.items.indexedElements, id: \.element.id) { index, item in
+                    MarkedPosterCard(item: item, width: layout.cardWidth, progress: vm.progress[item.id], note: vm.matchNotes[item.id],
+                                     onOpen: { open(item) }, onPlay: { play(item) })
                         .tileMenu(item, handlers: menuHandlers(item))
-                        .task { if let c = container { await vm.loadMoreIfNeeded(c, current: item, selection: selection, source: state.activeSourceID) } }
+                        // Only a card among the last loaded starts the next page (the model checks the same), so scrolling does not start a task for every card that appears.
+                        .onAppear { if index >= vm.items.count - LibraryBrowserViewModel.loadAheadCount, let c = container { Task { await vm.loadMoreIfNeeded(c, current: item, selection: selection, source: state.activeSourceID) } } }
                         .staggeredAppear(index)
                 }
             }
@@ -184,12 +199,7 @@ private struct LibraryScreenContent: View {
     // MARK: actions
 
     private func play(_ item: LibraryItem, privately: Bool = false) { if let c = container { PlayActions(container: c, toasts: state.toasts).play(item, privately: privately) } }
-    /// While searching, a title found because of somebody in it says who ("Cast: Mahesh Babu") where its year and genre would be.
-    private func noted(_ model: PosterCardModel, _ id: String) -> PosterCardModel {
-        guard let note = vm.matchNotes[id] else { return model }
-        var m = model; m.subtitle = note
-        return m
-    }
+    // While searching, a title found because of somebody in it says who ("Cast: Mahesh Babu") where its year and genre would be: the tile's `note`.
 
     private func open(_ item: LibraryItem) { switch item { case .movie(let m): router.open(movie: m); case .series(let s): router.open(series: s) } }
 

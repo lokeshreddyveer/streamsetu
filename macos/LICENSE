@@ -1,4 +1,22 @@
-Copyright (c) 2026 REDDY. All rights reserved.
+StreamSetu
+Copyright (c) 2026 Lokesh Reddy Veerabhadra. All rights reserved.
 
-This software and its source code are proprietary. No part may be copied, modified, distributed or used
-except under a written agreement with the copyright holder.
+This software and its source code (the "Software") are proprietary and are the property of
+Lokesh Reddy Veerabhadra. No part of the Software may be copied, modified, merged, published,
+distributed, sublicensed, sold, or used to create derivative works, except under a written
+agreement with the copyright holder, or where the copyright holder has expressly published it
+under a different licence.
+
+Third-party components. The Software includes and loads third-party software and data that
+belong to their own authors and are licensed under their own terms, not under this licence.
+They are listed, with their licences, versions and copyright notices, in THIRD_PARTY_NOTICES.md,
+and the full licence texts are in legal/third-party-licenses/. Nothing in this licence
+restricts any right you have under those licences, including your rights to copy, modify,
+replace or reverse engineer a component to the extent its own licence grants them. The
+Software's own code is not licensed to you by any of those licences.
+
+The Software is provided "as is", without warranty of any kind, express or implied. To the
+extent the law allows, the copyright holder is not liable for any claim, damages or other
+liability arising from the Software or its use.
+
+Contact: see legal/contact.txt.

@@ -265,7 +265,7 @@ final class MusicKaraokeCache: @unchecked Sendable {
         for ext in ["flac", "caf"] {
             let u = base.appendingPathExtension(ext)
             if let size = (try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > 0 {
-                try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: u.path)
+                MusicFileTouch.touch(u)
                 return u
             }
         }

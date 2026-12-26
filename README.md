@@ -6,10 +6,10 @@
 
 <h3>Your streams. One home.</h3>
 
-<p>A native player for the IPTV playlists and media servers you already have,<br>on Mac, iPhone, iPad, Android, Fire TV, Android TV and Windows.</p>
+<p>A native player for the IPTV playlists and media servers you already have,<br>on Mac, iPhone, iPad, Fire TV and Android TV.</p>
 
 [![Latest release](https://img.shields.io/github/v/release/lokeshreddyveer/streamsetu?style=flat-square&label=release&color=0f766e&labelColor=475569)](https://github.com/lokeshreddyveer/streamsetu/releases)
-[![Platforms](https://img.shields.io/badge/platforms-Mac%20%C2%B7%20iOS%20%C2%B7%20Android%20%C2%B7%20TV%20%C2%B7%20Windows-0f766e?style=flat-square&labelColor=475569)](#-download)
+[![Platforms](https://img.shields.io/badge/platforms-Mac%20%C2%B7%20iOS%20%C2%B7%20Android%20%C2%B7%20TV-0f766e?style=flat-square&labelColor=475569)](#-download)
 [![Licence](https://img.shields.io/badge/licence-source%20available%2C%20all%20rights%20reserved-0f766e?style=flat-square&labelColor=475569)](#-licence)
 [![Privacy](https://img.shields.io/badge/privacy-no%20account%20%C2%B7%20no%20ads%20%C2%B7%20no%20analytics-0f766e?style=flat-square&labelColor=475569)](#-privacy)
 
@@ -59,10 +59,6 @@
 
 <p align="center"><img src="docs/screenshots/iphone-row.gif" alt="StreamSetu on iPhone, from the launch screen to Series and Settings" width="100%"><br><sub><a href="docs/SCREENSHOTS.md#iphone">All iPhone screenshots →</a></sub></p>
 
-### 🤖 Android phone and tablet
-
-<p align="center"><img src="docs/screenshots/android-row.png" alt="StreamSetu on an Android phone: Home, Live TV, Movies and Series" width="100%"><br><sub><a href="docs/SCREENSHOTS.md#android-phone">All Android phone screenshots →</a></sub></p>
-
 ### 📱 iPad
 
 <p align="center"><img src="docs/screenshots/ipad-row.gif" alt="StreamSetu on iPad, from the opening screen to Home, Live TV, Guide, Movies and Series" width="100%"><br><sub><a href="docs/SCREENSHOTS.md#ipad">All iPad screenshots →</a></sub></p>
@@ -73,17 +69,13 @@ All pictures for every app: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 | Platform | What to get | Notes |
 |---|---|---|
-| **iPhone and iPad** | [Download on the App Store](https://apps.apple.com/us/app/stream-setu/id6821526110), or [join the TestFlight](https://testflight.apple.com/join/wYZ3vysQ), version 1.4 (build 79) | The App Store has the released version. TestFlight gets new builds first and is open to the first 100 testers; after that, ask for an invitation at contact@lokeshreddy.dev. |
+| **iPhone and iPad** | [Download on the App Store](https://apps.apple.com/us/app/stream-setu/id6821526110), or [join the TestFlight](https://testflight.apple.com/join/wYZ3vysQ), version 1.4 (build 79) | The App Store has the released version. TestFlight gets new builds first and is open to the first 100 testers; after that, ask for an invitation at contact@reddyapps.app. |
 | **Mac** | [`StreamSetu-2.20.0-AppleSilicon.dmg`](../../releases/download/2026.12.04/StreamSetu-2.20.0-AppleSilicon.dmg) (M-series Macs), [`StreamSetu-2.20.0-Intel.dmg`](../../releases/download/2026.12.04/StreamSetu-2.20.0-Intel.dmg) (Intel Macs); one release holds every app | Signed and notarized by Apple. Updates itself, with the file for your Mac. Not sure which? Apple menu → About This Mac: a **Chip** named Apple M1 or later is Apple silicon; a **Processor** made by Intel is Intel. |
 | **Fire TV and Android TV** | [`streamsetu-tv-0.28.0.apk`](../../releases/download/2026.12.04/streamsetu-tv-0.28.0.apk) | Signed with the StreamSetu release key (new in 0.26.0: uninstall an older copy first). Remote layout. Android 5.1 or later. |
-| **Android phone and tablet** | [`StreamSetu-Android-0.28.0.apk`](../../releases/download/2026.12.04/StreamSetu-Android-0.28.0.apk) | Signed with the same key. Touch layout. Android 5.1 or later. |
-| **Windows** | [`StreamSetu-Windows-0.2.0.zip`](../../releases/download/2026.12.04/StreamSetu-Windows-0.2.0.zip) | A zip: unzip and run `StreamSetu.exe`. Windows 10 (version 1809) or later, 64-bit; [`StreamSetu-Windows-0.2.0-arm64.zip`](../../releases/download/2026.12.04/StreamSetu-Windows-0.2.0-arm64.zip) for Windows on ARM. Not signed, so SmartScreen may warn. |
 
-Every download is on the [Releases](../../releases) page with its SHA-256 checksum (`shasum -a 256 <file>`). Needs macOS 14, iOS 18, Windows 10 or Android 5.1 (the mpv player needs Android 8). How a release is made: [docs/RELEASING.md](docs/RELEASING.md).
+Every download is on the [Releases](../../releases) page with its SHA-256 checksum (`shasum -a 256 <file>`). Needs macOS 14, iOS 18 or Android TV 5.1 (the mpv player needs Android 8). How a release is made: [docs/RELEASING.md](docs/RELEASING.md).
 
 **Fire TV:** in **Settings → My Fire TV → Developer options** turn on **Install unknown apps** for Downloader, open Downloader and enter the code **7315299** (or open **aftv.news/7315299** in a browser), install, then open StreamSetu from **Your Apps & Channels**. If you have a build older than 0.26.0 installed, uninstall it first; the signing key changed.
-
-**Android phone or tablet:** download the APK on the phone, open it, allow installs from your browser or files app when asked, then open StreamSetu.
 
 ## ✨ Features
 
@@ -97,7 +89,7 @@ The full table, app by app, is in [docs/FEATURES.md](docs/FEATURES.md). Where a 
 | 🗄️ **Media servers** | Jellyfin, Emby and Plex, next to your playlists. |
 | 📡 **Tuners and receivers** | HDHomeRun, TVHeadend and Enigma2. |
 | 📁 **Files and shares** | WebDAV servers and local video files. |
-| 🌐 **Stalker and Ministra portals** | On Mac, Android phone and tablet, Fire TV and Android TV. |
+| 🌐 **Stalker and Ministra portals** | On Mac, Fire TV and Android TV. |
 | 🧰 **Per-connection settings** | A custom User-Agent, extra request headers and a proxy for each connection. |
 | 🛡️ **App DNS** | Encrypted DNS for StreamSetu only, from a public provider or your own. It is not a VPN. |
 | 🗃️ **All playlists together** | Keep several connections and browse them as one combined library. |
@@ -111,15 +103,15 @@ The full table, app by app, is in [docs/FEATURES.md](docs/FEATURES.md). Where a 
 | 📻 **Radio mode** | Listen to radio channels as audio. |
 | 🎬 **Movies and series** | Resume where you stopped, Up Next, and the best version first: 4K, then 1080p, never a cinema recording first, with the next best tried if one does not play. |
 | 🪟 **Multi-View** | Watch several channels at once. It warns before opening more streams than your provider allows. |
-| 🖼️ **Picture in Picture and casting** | Picture in Picture on every app except Fire TV and Android TV. AirPlay on Mac, iPhone and iPad, and casting on Android phones. |
-| 🎧 **Sound in the background** | Sound keeps playing with lock-screen controls and a mini player on iPhone, iPad and Android phone, and with a small now-playing box while you browse. |
+| 🖼️ **Picture in Picture and casting** | Picture in Picture on every app except Fire TV and Android TV. AirPlay on Mac, iPhone and iPad. |
+| 🎧 **Sound in the background** | Sound keeps playing with lock-screen controls and a mini player on iPhone and iPad, and with a small now-playing box while you browse. |
 | ⏭️ **Skip intro, recap and credits** | One tap to skip, plus a sleep timer and go to an exact time. |
 | 🔎 **Search from the player** | Search the whole catalog without leaving the video, with All, Movies, Series and Live TV. |
 | 💬 **Subtitles and sound** | Subtitles from a file or from the subtitle service with your own free key, fetched on their own when a title has none in your language. Size, colour, position and background, and subtitle and sound timing. |
 | 🎚️ **Picture and volume** | Brightness, contrast, saturation and gamma, a volume boost above 100%, and a choice of resolution when a stream offers several. |
 | 🧠 **Remembered settings** | Audio, subtitles, speed and timing are remembered for each title or channel. |
 | 📊 **Stats overlay** | Decoder, bitrate, buffer and dropped frames, and a picture of the current frame saved on request. |
-| 👆 **Gestures** | Swipe to change channel on iPhone and iPad, and double-tap skip, brightness and volume on iPhone, iPad and Android phone. |
+| 👆 **Gestures** | Swipe to change channel on iPhone and iPad, and double-tap skip, brightness and volume on iPhone and iPad. |
 | 🔁 **Another app** | Play a stream in another player app, or share a channel, movie or series as a link. |
 | 🎞️ **Player engines** | Apple's AVPlayer or Android's ExoPlayer for common formats, and mpv for MKV, AVI, RTSP and unusual codecs. Choose a different engine for Live TV, movies, series and past programmes. |
 
@@ -252,7 +244,7 @@ Read the [Privacy policy](legal/privacy.md) and the [Terms](legal/terms.md).
 
 ## 💬 Support
 
-Write to contact@lokeshreddy.dev. A diagnostic report (Settings → Diagnostics) contains no logins or provider addresses and is safe to attach.
+Support page: https://reddyapps.app/apps/streamsetu/support. Privacy: https://reddyapps.app/apps/streamsetu/privacy. Or write to contact@reddyapps.app. A diagnostic report (Settings → Diagnostics) contains no logins or provider addresses and is safe to attach.
 
 ## ⚖️ Disclaimer and legal notice
 

@@ -375,7 +375,7 @@ fun Modifier.scrollThumb(state: androidx.compose.foundation.lazy.LazyListState):
 fun Modifier.pageBackground(): Modifier = this.drawBehind {
     // Amoled black stays pure black (a lifted pixel is a lit pixel); every other theme is a little lighter and cooler at the top.
     if (Tokens.background == Color.Black) drawRect(Color.Black) else drawRect(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(Tokens.background, Color(0xFF2A3446), 0.16f), Tokens.background)))
-}
+}.then(if (Tokens.background == Color.Black || Tokens.projector) Modifier else Modifier.cinematicSurface())          // a vignette behind the page (none on pure black, none in Projector mode, which is about legibility)
 
 /** The quiet tinted card shown while a poster loads or when there is none (same idea as the Mac app: a colour from the title). */
 @Composable
@@ -419,7 +419,7 @@ fun PosterArt(title: String, model: Any?, modifier: Modifier = Modifier, year: S
 
 /**
  * The wide picture of a hero when a title has only a portrait poster: a dimmed wash of the poster behind (decoded at a tiny size and stretched, so it is soft without any blur filter and costs
- * almost nothing, and it never moves) with the poster itself sharp in front, at its own shape. Used by the phone's hero; the television's hero puts the same wash behind its own poster.
+ * almost nothing, and it never moves) with the poster itself sharp in front, at its own shape. The television's hero puts the same wash behind its own poster.
  */
 @Composable
 fun PosterOnWash(url: String, title: String, modifier: Modifier = Modifier) {
@@ -440,11 +440,70 @@ fun WashBehindPoster(url: String) {
     }
 }
 
-/** The ids of movies and series watched to the end, provided once at the top of the app. */
-/** How far along each started movie or series is, provided once at the top of the app. */
-val LocalPartialProgress = androidx.compose.runtime.compositionLocalOf<Map<String, Float>> { emptyMap() }
+/**
+ * Each title's resume fraction and watched tick, as one small state per title. Posters read only their own title's state, so a resume point saved during playback
+ * (every 10 s) or a title marked watched redraws that title's bar or tick and nothing else. The app-wide map and set provided to every poster made each change
+ * recompose every poster on screen. One store for the whole app, filled from the database flows outside composition (MainActivity); main thread only.
+ * Bounded: past [CAPACITY] titles the states are let go, and posters composed again take fresh ones with the current values.
+ */
+@androidx.compose.runtime.Stable
+class TitleMarksStore {
+    init { latest = this }
+    private val progress = HashMap<String, androidx.compose.runtime.MutableState<Float>>()
+    private val watched = HashMap<String, androidx.compose.runtime.MutableState<Boolean>>()
+    private var lastProgress: Map<String, Float> = emptyMap()
+    private var lastWatched: Set<String> = emptySet()
 
-val LocalWatched = androidx.compose.runtime.compositionLocalOf<Set<String>> { emptySet() }
+    fun progress(id: String): Float = progress.getOrPut(id) { trim(); androidx.compose.runtime.mutableStateOf(lastProgress[id] ?: 0f) }.value
+    fun watched(id: String): Boolean = watched.getOrPut(id) { trim(); androidx.compose.runtime.mutableStateOf(id in lastWatched) }.value
+
+    /** A new progress map: only the states whose value changed are written. */
+    fun applyProgress(map: Map<String, Float>) {
+        lastProgress = map
+        for ((id, s) in progress) { val v = map[id] ?: 0f; if (s.value != v) s.value = v }
+    }
+
+    /** A new watched set: only the states whose value changed are written. */
+    fun applyWatched(set: Set<String>) {
+        lastWatched = set
+        for ((id, s) in watched) { val v = id in set; if (s.value != v) s.value = v }
+    }
+
+    /**
+     * Past [CAPACITY] every state is let go. A poster still on screen keeps reading the state it was given, which is never written again, so each let-go state is
+     * written once (after this frame, never during composition): its readers recompose, ask again and get a current state. Only those posters redraw, once.
+     */
+    private fun trim() {
+        if (progress.size + watched.size <= CAPACITY) return
+        val oldProgress = progress.values.toList(); val oldWatched = watched.values.toList()
+        progress.clear(); watched.clear()
+        retire(Runnable { oldProgress.forEach { it.value = RETIRED }; oldWatched.forEach { it.value = !it.value } })
+    }
+
+    /** Runs the write after the current composition (a test runs it at once). */
+    internal var retire: (Runnable) -> Unit = { r -> android.os.Handler(android.os.Looper.getMainLooper()).post(r) }
+
+    companion object {
+        const val CAPACITY = 8_000; private const val RETIRED = -1f
+        /** The store the screens use (one per app run), for the test command receiver to read what posters show. */
+        @Volatile var latest: TitleMarksStore? = null
+    }
+}
+
+/** The one [TitleMarksStore] of the app (static: it never changes, so providing it invalidates nothing). */
+val LocalTitleMarks = androidx.compose.runtime.staticCompositionLocalOf { TitleMarksStore() }
+
+/** A poster's resume bar: a fixed fraction when the list knows it, else the title's own saved point. Its own composable, so only the bar recomposes when it moves. */
+@Composable
+fun BoxScope.PosterProgressBar(itemId: String?, fixed: Float, height: androidx.compose.ui.unit.Dp, track: Color) {
+    val marks = LocalTitleMarks.current
+    val shown = if (fixed > 0f) fixed else itemId?.let { marks.progress(it) } ?: 0f
+    if (shown > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(height).background(track)) { Box(Modifier.fillMaxWidth(shown.coerceIn(0f, 1f)).fillMaxHeight().background(Tokens.accent)) }
+}
+
+/** A poster's watched tick, from the title's own state. */
+@Composable
+fun BoxScope.PosterWatchedTick(itemId: String?) { if (itemId != null && LocalTitleMarks.current.watched(itemId)) WatchedTick() }
 
 /** For each movie or series id: how far its download is (a series shows its most active episode). */
 val LocalDownloadStatus = androidx.compose.runtime.compositionLocalOf<Map<String, Pair<app.streamsetu.core.data.repo.SaveState, Float>>> { emptyMap() }
@@ -589,6 +648,8 @@ fun PosterCard(title: String, imageUrl: String?, onClick: () -> Unit, modifier: 
                dense: Boolean = false) {
     var cardFocused by remember { mutableStateOf(false) }
     ReportTileVisible(itemId, !imageUrl.isNullOrBlank())
+    if (app.streamsetu.tv.trace.TestHooks.on) androidx.compose.runtime.SideEffect { app.streamsetu.tv.trace.TestCounters.bump("TileBody#$title") }          // test builds: each time this poster is composed again
+    if (app.streamsetu.tv.trace.TestHooks.on) androidx.compose.runtime.DisposableEffect(Unit) { onDispose { app.streamsetu.tv.trace.TestCounters.bump("TileLeft#$title") } }          // test builds: the poster left the screen (a later draw is its return, not a redraw)
     Column(modifier.width(width).captionInView(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Focusable(onClick, (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier).fillMaxWidth().aspectRatio(2f / 3f), container = if (imageUrl.isNullOrBlank()) Tokens.card else Color.Transparent, focusedContainer = if (imageUrl.isNullOrBlank()) Tokens.focusedSurface else Color.Transparent,
             clipContent = imageUrl.isNullOrBlank(), scaleOnFocus = if (dense) 1.0f else app.streamsetu.core.ui.motion.Motion.POSTER_FOCUS_SCALE, ringWidth = 2.5.dp, style = if (dense) TvFocusStyle.DENSE else TvFocusStyle.CARD, browse = true, onFocus = { cardFocused = it; onFocusChange(it) }, onLongClick = onLongClick, ringBand = true) { _ ->
@@ -597,15 +658,14 @@ fun PosterCard(title: String, imageUrl: String?, onClick: () -> Unit, modifier: 
             // No picture: the provider is asked for this title's own cover, and the tile fills in when it is saved.
             if (imageUrl.isNullOrBlank()) { if (itemId != null) LaunchedEffect(itemId) { filler?.invoke(itemId, false) }; PosterArt(title, null, Modifier.fillMaxSize().clip(RoundedCornerShape(Tokens.radius)), year = subtitle?.take(4)) }
             else PosterArt(title, rememberArtwork(imageUrl, width, 3 to 2, Tokens.radius), Modifier.fillMaxSize(), year = subtitle?.take(4), onError = { if (itemId != null) filler?.invoke(itemId, true) })
-            val shown = if (progress > 0f) progress else itemId?.let { LocalPartialProgress.current[it] } ?: 0f
-            if (shown > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Tokens.progressTrack)) { Box(Modifier.fillMaxWidth(shown).fillMaxHeight().background(Tokens.accent)) }
+            PosterProgressBar(itemId, progress, 4.dp, Tokens.progressTrack)
             // The corner: the tag (new, favourite, series, 4K) first, the rating after it, so they never overlap.
             Row(Modifier.align(Alignment.TopEnd).padding(5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (badge != null) Box(Modifier.background(Tokens.chipScrim, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 1.dp)) { Label(badge, Tokens.caption, Tokens.text, FontWeight.SemiBold) }
                 TileRating(itemId)
             }
             if (itemId != null) LocalDownloadStatus.current[itemId]?.let { (st, f) -> DownloadBadge(st, f) }
-            if (itemId != null && itemId in LocalWatched.current) WatchedTick()
+            PosterWatchedTick(itemId)
             // The title appears over the picture only for the poster the remote is on, so a wall of posters stays clean (the picture already carries its own title).
             // Composed only while the remote is on this poster (a wall of posters carries no transition objects); it fades in over about 160 ms.
         }
@@ -649,9 +709,12 @@ fun LandscapeCard(title: String, subtitle: String?, imageUrl: String?, onClick: 
 }
 
 /** Up to two capital letters for a channel with no logo: a provider prefix such as "FR|" or "UK:" is skipped, then the first letters of the first two words. */
+private val PROVIDER_PREFIX = Regex("^\\s*[A-Za-z0-9]{1,4}\\s*[|:\\-]+\\s*")
+private val NOT_A_WORD = Regex("[^\\p{L}\\p{N}]+")
+
 internal fun channelInitials(name: String): String {
-    val cleaned = name.replace(Regex("^\\s*[A-Za-z0-9]{1,4}\\s*[|:\\-]+\\s*"), "").ifBlank { name }
-    val words = cleaned.split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    val cleaned = name.replace(PROVIDER_PREFIX, "").ifBlank { name }
+    val words = cleaned.split(NOT_A_WORD).filter { it.isNotEmpty() }
     return when {
         words.isEmpty() -> "?"
         words.size == 1 -> words[0].take(2).uppercase()

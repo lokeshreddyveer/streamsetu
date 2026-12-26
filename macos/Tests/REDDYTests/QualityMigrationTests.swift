@@ -41,7 +41,7 @@ import Foundation
 
     @Test func settingsMigrateFromV1OnceAndKeepWhatIsAlreadyCurrent() throws {
         let name = "quality.migration.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
+        let d = try #require(UserDefaults.test(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
         d.set("Violet", forKey: "settings.accent"); d.set(true, forKey: "settings.hwdec")
         #expect(SettingsMigrator.migrate(d) == SettingsMigrator.currentVersion)
         #expect(d.string(forKey: "settings.accent") == AccentChoice.purple.rawValue)

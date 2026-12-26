@@ -60,7 +60,7 @@ private final class Counter: @unchecked Sendable {
 @MainActor
 private func makeRegistry(_ ps: [CountingAudio]) throws -> MusicRegistry {
     let suite = "music.speed." + UUID().uuidString
-    let d = try #require(UserDefaults(suiteName: suite))
+    let d = try #require(UserDefaults.test(suiteName: suite))
     d.removePersistentDomain(forName: suite)
     let r = MusicRegistry(defaults: d)
     for p in ps { r.register(p); r.setEnabled(true, id: p.info.id) }

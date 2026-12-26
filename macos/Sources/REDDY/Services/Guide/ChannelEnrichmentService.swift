@@ -57,6 +57,12 @@ struct ChannelEnrichmentService: Sendable {
         let rows = try db.read { c in try c.query("SELECT id, name, epg_id, country, language, logo_url FROM channels WHERE is_primary=1") { Row(id: $0.string(0), name: $0.string(1), tvg: $0.optString(2), country: $0.optString(3), language: $0.optString(4), logo: $0.optString(5)) } }
         let locked = Set(try db.read { c in try c.query("SELECT channel_id FROM field_provenance WHERE user_locked=1") { $0.string(0) } })
         var rep = Report()
+        // The matching is the CPU part: done before the write begins, so the writer is held only for the inserts.
+        var matches: [String: IPTVOrgEnrichment?] = [:]
+        matches.reserveCapacity(rows.count)
+        for r in rows where !restricted.contains(r.id) {
+            matches[r.id] = IPTVOrgEnricher.match(name: r.name, tvgID: r.tvg, country: r.country, restricted: false, index: index)
+        }
         try db.write { c in
             // Anything stored for channels that are restricted now is removed.
             for id in restricted { try c.execute("DELETE FROM channel_enrichment WHERE channel_id=?", [id]); try c.execute("DELETE FROM field_provenance WHERE channel_id=? AND source='iptvorg'", [id]) }
@@ -69,7 +75,7 @@ struct ChannelEnrichmentService: Sendable {
             for r in rows {
                 if restricted.contains(r.id) { rep.skippedRestricted += 1; continue }
                 rep.considered += 1
-                guard let e = IPTVOrgEnricher.match(name: r.name, tvgID: r.tvg, country: r.country, restricted: false, index: index) else {
+                guard let found = matches[r.id], let e = found else {
                     try c.execute("DELETE FROM channel_enrichment WHERE channel_id=?", [r.id]); continue
                 }
                 rep.matched += 1

@@ -80,13 +80,46 @@ enum MusicShelfFit {
 
 /// Finds the horizontal scroll view a shelf lives in, reports its offset and sizes, and scrolls it with a short animation. Reports are cheap
 /// values; the shelf only re-renders when something it shows changes.
+/// One event monitor for every shelf's drag-to-scroll. Each shelf used to add a monitor of its own, so with 10 to 30 shelves on a page every mouse press, drag and release went through that many monitors.
+/// The shelves are asked in turn, as the monitors were; the first to consume the event (answer nil) ends the chain.
+private struct EventBox: @unchecked Sendable { let event: NSEvent? }
+
+@MainActor final class MusicMouseDragHub {
+    static let shared = MusicMouseDragHub()
+    private var handlers: [(id: UUID, run: (NSEvent) -> NSEvent?)] = []
+    private var monitor: Any?
+
+    func add(_ run: @escaping (NSEvent) -> NSEvent?) -> UUID {
+        let id = UUID()
+        handlers.append((id, run))
+        if monitor == nil {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { event in
+                let box = EventBox(event: event)          // the monitor runs on the main thread; the box only carries the event across the isolation check
+                return MainActor.assumeIsolated { EventBox(event: MusicMouseDragHub.shared.dispatch(box.event!)) }.event
+            }
+        }
+        return id
+    }
+
+    func remove(_ id: UUID) {
+        handlers.removeAll { $0.id == id }
+        if handlers.isEmpty, let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
+    }
+
+    private func dispatch(_ event: NSEvent) -> NSEvent? {
+        var current: NSEvent? = event
+        for h in handlers { guard let e = current else { return nil }; current = h.run(e) }
+        return current
+    }
+}
+
 @MainActor final class MusicShelfScroller {
     private(set) weak var scrollView: NSScrollView?
     var onMetrics: ((CGFloat, CGFloat, CGFloat) -> Void)?
     /// The scroller component's own listener (the arrows), kept apart from the shelf's `onMetrics` so neither replaces the other.
     var onPaging: ((CGFloat, CGFloat, CGFloat) -> Void)?
     private var observer: NSObjectProtocol?
-    private var mouseMonitor: Any?
+    private var dragRegistration: UUID?
     private var dragOrigin: (x: CGFloat, offset: CGFloat)?
     private var dragging = false
 
@@ -109,14 +142,14 @@ enum MusicShelfFit {
     func detach() {
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = nil
-        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
-        mouseMonitor = nil; dragOrigin = nil; dragging = false
+        if let dragRegistration { MusicMouseDragHub.shared.remove(dragRegistration) }
+        dragRegistration = nil; dragOrigin = nil; dragging = false
     }
 
     /// Mouse drag scrolls the row. A press that moves less than a few points is still a click on the card under it; a drag that ends over the same card does not click it.
     private func installDrag(on sv: NSScrollView) {
-        if let mouseMonitor { NSEvent.removeMonitor(mouseMonitor) }
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self, weak sv] event in
+        if let dragRegistration { MusicMouseDragHub.shared.remove(dragRegistration) }
+        dragRegistration = MusicMouseDragHub.shared.add { [weak self, weak sv] event in
             guard let self, let sv, event.window === sv.window else { return event }
             switch event.type {
             case .leftMouseDown:

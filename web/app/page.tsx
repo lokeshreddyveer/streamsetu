@@ -31,14 +31,14 @@ export default function Home() {
         </svg>
         <div className="wrap hero-grid">
           <div className="hero-copy">
-            <p className="eyebrow">Mac · iPhone · iPad · Android · Fire TV · Android TV</p>
+            <p className="eyebrow">Mac · iPhone · iPad · Fire TV · Android TV</p>
             <h1>Your streams.<br /><span>One home.</span></h1>
             <p className="lead">StreamSetu plays the IPTV playlists and media servers you already have. Everything stays on your device: no account, no ads, no tracking.</p>
             <div className="actions">
               <Link className="button" href="/download">Download</Link>
               <Link className="button ghost" href="/features">What it does</Link>
             </div>
-            <p className="fine">Latest: Mac {latest.mac} · Android and Fire TV {latest.android} · iPhone and iPad {latest.ios}. Windows is coming soon.</p>
+            <p className="fine">Latest: Mac {latest.mac} · Fire TV and Android TV {latest.android} · iPhone and iPad {latest.ios}.</p>
           </div>
           <div className="stage">
             <TvFrame src="/shots/firetv-home-sidebar.jpg" alt="StreamSetu on a Fire TV: the home screen with the sidebar open" priority />
@@ -109,7 +109,7 @@ export default function Home() {
         <div className="wrap split rev">
           <Reveal className="devices">
             <LaptopFrame src="/shots/mac-home.jpg" alt="StreamSetu on a Mac: Discover with a banner and rows of titles" />
-            <PhoneFrame src="/shots/android-home.jpg" alt="StreamSetu on an Android phone: the home screen" />
+            <PhoneFrame src="/shots/ios-home.jpg" alt="StreamSetu on an iPhone: the home screen" />
           </Reveal>
           <Reveal className="head left" delay={120}>
             <p className="kicker">Every screen</p>
@@ -151,9 +151,7 @@ export default function Home() {
               <a href={d.mac}><strong>Mac</strong><small>Version {latest.mac}</small></a>
             )}
             <a href={site.testflight}><strong>iPhone and iPad</strong><small>TestFlight, {latest.ios}</small></a>
-            <a href={d.android}><strong>Android</strong><small>Phone and tablet, {latest.android}</small></a>
             <a href={d.tv}><strong>Fire TV</strong><small>And Android TV, {latest.android}</small></a>
-            <div className="soon"><strong>Windows</strong><small>Coming soon</small></div>
           </Reveal>
           <p className="fine center"><Link href="/download">Install steps and older versions</Link></p>
         </div>

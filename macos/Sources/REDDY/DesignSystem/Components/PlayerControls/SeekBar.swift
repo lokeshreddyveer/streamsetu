@@ -4,6 +4,8 @@ import SwiftUI
 struct SeekBar: View {
     let position: TimeInterval
     let duration: TimeInterval
+    /// Seconds already loaded beyond the position, drawn as a lighter part of the track (what a skip forward lands in without waiting).
+    var bufferedAhead: TimeInterval = 0
     let onSeek: (TimeInterval) -> Void
     @Environment(\.reddyAccent) private var accent
     @State private var dragging: Double?
@@ -14,6 +16,10 @@ struct SeekBar: View {
             let frac = dragging ?? (duration > 0 ? min(1, max(0, position / duration)) : 0)
             ZStack(alignment: .leading) {
                 Capsule().fill(Color.white.opacity(0.22)).frame(height: hovering || dragging != nil ? 6 : 4)
+                if duration > 0, bufferedAhead > 0 {
+                    let loaded = min(1, max(0, (position + bufferedAhead) / duration))
+                    Capsule().fill(Color.white.opacity(0.38)).frame(width: g.size.width * loaded, height: hovering || dragging != nil ? 6 : 4)
+                }
                 Capsule().fill(accent).frame(width: g.size.width * frac, height: hovering || dragging != nil ? 6 : 4)
                 // The thumb grows while it is dragged.
                 let thumb: CGFloat = dragging != nil ? 18 : 14

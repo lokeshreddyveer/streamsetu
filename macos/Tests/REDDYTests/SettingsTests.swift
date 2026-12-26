@@ -3,7 +3,7 @@ import Foundation
 @testable import REDDY
 
 @Suite("Settings: persistence, validation, migration, effects, maintenance, backup") @MainActor struct SettingsTests {
-    func defaults() -> UserDefaults { UserDefaults(suiteName: "reddy-settings-\(UUID().uuidString)")! }
+    func defaults() -> UserDefaults { UserDefaults.test(suiteName: "reddy-settings-\(UUID().uuidString)")! }
     func container() throws -> AppContainer {
         try AppContainer(databasePath: FileManager.default.temporaryDirectory.appendingPathComponent("reddy-set-\(UUID().uuidString).sqlite").path, credentials: InMemoryCredentialStore())
     }
@@ -64,8 +64,13 @@ import Foundation
 
     @Test func settingsChooseTheRealValuesTheEnginesReceive() {
         #expect(HardwareDecoding.software.mpvValue == "no" && HardwareDecoding.enabled.mpvValue == "videotoolbox-copy" && HardwareDecoding.automatic.mpvValue == "auto-safe")
-        #expect(DeinterlaceMode.automatic.isOn(live: true) && !DeinterlaceMode.automatic.isOn(live: false))
-        #expect(DeinterlaceMode.on.isOn(live: false) && !DeinterlaceMode.off.isOn(live: true))
+        #expect(DeinterlaceMode.automatic.detects && !DeinterlaceMode.automatic.forced)
+        #expect(DeinterlaceMode.on.forced && !DeinterlaceMode.off.forced && !DeinterlaceMode.off.detects)
+        var auto = MPVConfiguration(); auto.deinterlaceAutomatic = true
+        #expect(Dictionary(auto.options, uniquingKeysWith: { a, _ in a })["deinterlace"] == "auto")
+        var forced = MPVConfiguration(); forced.deinterlace = true; forced.deinterlaceAutomatic = true
+        #expect(Dictionary(forced.options, uniquingKeysWith: { a, _ in a })["deinterlace"] == "yes")
+        #expect(Dictionary(MPVConfiguration().options, uniquingKeysWith: { a, _ in a })["deinterlace"] == "no")
         #expect(VideoQualityPreference.dataSaver.peakBitRate < VideoQualityPreference.balanced.peakBitRate && VideoQualityPreference.highest.peakBitRate == 0)
         #expect(VideoQualityPreference.highest.mpvHLSBitrate == "max" && VideoQualityPreference.dataSaver.mpvHLSBitrate == "min")
         var cfg = MPVConfiguration()
@@ -334,14 +339,14 @@ import Foundation
     }
 
     @Test func themeAndAccentSurviveARelaunchAndBackup() {
-        let d = UserDefaults(suiteName: "theme-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "theme-\(UUID().uuidString)")!
         let a = AppSettings(defaults: d)
         a.theme = .piano; a.accent = .magenta
         let b = AppSettings(defaults: d)
         #expect(b.theme == .piano && b.accent == .magenta)
         #expect(ThemeStore.current == .piano)
         let snap = a.snapshot()
-        let fresh = AppSettings(defaults: UserDefaults(suiteName: "theme-\(UUID().uuidString)")!)
+        let fresh = AppSettings(defaults: UserDefaults.test(suiteName: "theme-\(UUID().uuidString)")!)
         fresh.apply(snapshot: snap)
         #expect(fresh.theme == .piano && fresh.accent == .magenta)
         d.set("Not A Theme", forKey: "settings.theme")

@@ -16,7 +16,7 @@ struct OpeningOverlay: View {
                     .allowsHitTesting(coordinator.blocksInput)
                     .accessibilityHidden(!coordinator.blocksInput)
             }
-            if coordinator.showsWhatsNew {
+            if coordinator.showsWhatsNew, !WhatsNewContent.rows.isEmpty {          // nothing to say (no notes in this build) shows no empty screen
                 WhatsNewView { withAnimation(.easeInOut(duration: 0.35)) { coordinator.finishWhatsNew() } }
                     .transition(.opacity)
             }
@@ -64,28 +64,49 @@ private struct OpeningStage: View {
 
 // MARK: - What's New
 
-/// The rows of What's New for this release. Edit them here at each release; keep only what is true for the platform.
+/// What's New, read from WhatsNew.json in the app (one entry per released version, newest first; the release build refuses a version that has no entry, so the screen
+/// is never left describing an older release). After an update the screen shows every entry newer than the version last opened, up to `maxRows` rows.
 enum WhatsNewContent {
-    struct Row: Identifiable, Equatable {
+    struct Row: Identifiable, Equatable, Decodable {
         let symbol: String
         let title: String
         let text: String
         var id: String { title }
     }
-
-    static var rows: [Row] {
-        var rows = [
-            Row(symbol: "sparkles", title: "A new opening", text: "Each destination takes the stage in turn, then they come together as the StreamSetu symbol."),
-            Row(symbol: "bolt", title: "Start in seconds", text: "Paste a link or choose how you connect, on a redesigned welcome."),
-        ]
-        #if os(macOS)
-        rows += [
-            Row(symbol: "slider.horizontal.3", title: "Get set up", text: "Choose your Music, Podcasts and streaming services any time from the Help menu."),
-            Row(symbol: "music.note", title: "Music, refined", text: "Explore by language, a redesigned Settings, and smoother crossfades."),
-        ]
-        #endif
-        return rows
+    struct Release: Equatable, Decodable {
+        let version: String
+        let rows: [Row]
     }
+    private struct File: Decodable { let mac: [Release]; let ios: [Release] }
+
+    static let maxRows = 8
+    #if os(macOS)
+    static let platformKey = "mac"
+    #else
+    static let platformKey = "ios"
+    #endif
+
+    /// This platform's releases, newest first. Empty when the file is missing (a development run outside the app bundle).
+    static let releases: [Release] = Bundle.main.url(forResource: "WhatsNew", withExtension: "json").map { releases(fromFileAt: $0) } ?? []
+
+    static func releases(fromFileAt url: URL, platform: String = platformKey) -> [Release] {
+        guard let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(File.self, from: data) else { return [] }
+        return platform == "mac" ? file.mac : file.ios
+    }
+
+    /// The rows for someone who last opened `seen` and now runs `current`: every release after `seen` up to `current`, newest first, at most `maxRows` rows.
+    /// With no earlier version known (or nothing newer listed), the newest release up to `current`.
+    static func rows(since seen: String?, current: String, in list: [Release] = releases) -> [Row] {
+        let upToCurrent = list.filter { compare($0.version, current) != .orderedDescending }
+        var chosen = seen.map { s in upToCurrent.filter { compare($0.version, s) == .orderedDescending } } ?? []
+        if chosen.isEmpty { chosen = Array(upToCurrent.prefix(1)) }
+        return Array(chosen.flatMap(\.rows).prefix(maxRows))
+    }
+
+    @MainActor static var rows: [Row] { rows(since: OpeningCoordinator.shared.whatsNewSince, current: AppRelease.current) }
+
+    /// Version order by number: 2.20.0 after 2.9.0.
+    static func compare(_ a: String, _ b: String) -> ComparisonResult { a.compare(b, options: .numeric) }
 }
 
 /// Shown once after an update, when the opening has gone: what changed, then Continue.
@@ -121,7 +142,7 @@ struct WhatsNewView: View {
                     }
                     .padding(.top, 32)
                     Button(action: onDone) {
-                        Text("Continue").font(.system(size: 15, weight: .semibold)).foregroundStyle(StartStyle.isLight(ColorTokens.accent) ? Color(hex: 0x0B0D12) : .white)
+                        Text("Continue").font(.system(size: 15, weight: .semibold)).foregroundStyle(ColorTokens.luminance(of: ColorTokens.accent) > 0.19 ? Color(hex: 0x0B0D12) : .white)
                             .frame(minWidth: 180, minHeight: 46)
                             .background(Capsule().fill(ColorTokens.accent))
                             .overlay(Capsule().strokeBorder(.white.opacity(0.18)))

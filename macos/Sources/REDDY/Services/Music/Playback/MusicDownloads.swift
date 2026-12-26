@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Observation
 
 struct MusicDownloadItem: Identifiable, Equatable, Sendable {
@@ -46,8 +47,15 @@ final class MusicDownloadBridge: NSObject, URLSessionDownloadDelegate, @unchecke
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
                     totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        onProgress(downloadTask.taskIdentifier, totalBytesWritten, totalBytesExpectedToWrite)
+        // Reported at most four times a second per download (and at the end): each report is a hop to the main actor that redraws the downloads list.
+        let id = downloadTask.taskIdentifier, now = Date()
+        let due: Bool = lastReport.withLock { last in
+            if let at = last[id], now.timeIntervalSince(at) < 0.25, totalBytesWritten < totalBytesExpectedToWrite { return false }
+            last[id] = now; return true
+        }
+        if due { onProgress(id, totalBytesWritten, totalBytesExpectedToWrite) }
     }
+    private let lastReport = OSAllocatedUnfairLock<[Int: Date]>(initialState: [:])
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
         let id = downloadTask.taskIdentifier
@@ -80,7 +88,7 @@ final class MusicDownloads {
     static let maxConcurrent = 2
     /// A download is refused when less than this is free, so the disk is never filled to the brim.
     static let minimumFreeBytes: Int64 = 50 * 1024 * 1024
-    private static let sidecarSuffix = ".track.json"
+    private nonisolated static let sidecarSuffix = ".track.json"
 
     private(set) var items: [MusicDownloadItem] = []
     let directory: URL
@@ -108,12 +116,27 @@ final class MusicDownloads {
     @ObservationIgnored private var spaceChecked: Set<String> = []
 
     init(resolver: MusicStreamResolver, directory: URL,
-         freeSpace: @escaping @Sendable (URL) -> Int64? = MusicDownloads.availableBytes) {
+         freeSpace: @escaping @Sendable (URL) -> Int64? = MusicDownloads.availableBytes, scanInBackground: Bool = false) {
         self.resolver = resolver
         self.directory = directory
         self.freeSpace = freeSpace
         MusicStorage.ensureUnbacked(directory)
-        rebuildIndex()
+        if scanInBackground {
+            // the folder (a file per song) is read off the main thread; what was enqueued meanwhile is kept
+            let dir = directory
+            Task { [weak self] in
+                let found = await Task.detached(priority: .utility) { Self.scan(dir) }.value
+                self?.adopt(found)
+            }
+        } else {
+            adopt(Self.scan(directory))
+        }
+    }
+
+    private func adopt(_ found: [MusicDownloadItem]) {
+        let known = Set(items.map(\.id))
+        let merged = items + found.filter { !known.contains($0.id) }
+        items = merged.sorted { $0.track.title.localizedCaseInsensitiveCompare($1.track.title) == .orderedAscending }
     }
 
     // MARK: public
@@ -481,13 +504,13 @@ final class MusicDownloads {
     // MARK: index
 
     /// The list is whatever the folder holds: each audio file has a sidecar, and a sidecar without its audio is deleted.
-    private func rebuildIndex() {
+    private nonisolated static func scan(_ directory: URL) -> [MusicDownloadItem] {
         let fm = FileManager.default
-        guard let names = try? fm.contentsOfDirectory(atPath: directory.path) else { return }
+        guard let names = try? fm.contentsOfDirectory(atPath: directory.path) else { return [] }
         var found: [MusicDownloadItem] = []
         for n in names {
             if n.hasPrefix(".partial-") { try? fm.removeItem(at: directory.appendingPathComponent(n)); continue }
-            guard n.hasSuffix(Self.sidecarSuffix) else { continue }
+            guard n.hasSuffix(sidecarSuffix) else { continue }
             let sidecarURL = directory.appendingPathComponent(n)
             guard let data = try? Data(contentsOf: sidecarURL), let s = try? JSONDecoder().decode(DownloadSidecar.self, from: data),
                   fm.fileExists(atPath: directory.appendingPathComponent(s.fileName).path) else {
@@ -495,7 +518,7 @@ final class MusicDownloads {
             }
             found.append(MusicDownloadItem(track: s.track, state: .done, progress: 1, bytes: s.bytes, fileName: s.fileName))
         }
-        items = found.sorted { $0.track.title.localizedCaseInsensitiveCompare($1.track.title) == .orderedAscending }
+        return found
     }
 }
 

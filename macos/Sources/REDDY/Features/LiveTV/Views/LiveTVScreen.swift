@@ -43,10 +43,12 @@ private struct LiveTVScreenContent: View {
             LiveToolbar(label: folderLabel, listCollapsed: $listCollapsed, search: Binding(get: { vm.search }, set: { vm.search = $0; if let c = container { vm.scheduleSearch(c) } }),
                         count: vm.channels.count, searching: !vm.search.isEmpty, focusToken: router.focusSearch,
                         lists: vm.lists, activeListID: Binding(get: { vm.listID }, set: { vm.listID = $0 }))
+            // Each column is its own view with only the model as input: a keystroke in the search box, a new channel playing or the player's once-a-second
+            // statistics re-draw the part that shows them, and never walk the whole channel list again.
             LiveSplit(listWidth: $storedListWidth, collapsed: $listCollapsed) {
-                channelColumn
+                LiveChannelColumn(vm: vm)
             } player: {
-                playerColumn
+                LivePlayerColumn(vm: vm)
             }
             .surface(radius: 10)
         }
@@ -76,17 +78,28 @@ private struct LiveTVScreenContent: View {
         if let c = container { vm.scheduleSearch(c) }
     }
 
-    // MARK: channel list
+    private var folderLabel: String { liveFolderLabel(vm: vm, router: router, state: state) }
+}
 
-    private var folderLabel: String {
-        if let id = vm.listID, let l = vm.lists.first(where: { $0.id == id }) { return Localized.string("List") + " · " + l.name }
-        switch router.selection {
-        case .folder(let id): return state.folderName(id) ?? Localized.string("Group")
-        case .shortcut(let s): return Localized.string(s.title)
-        }
+/// The label of what the channel list shows: the named list being viewed, else the sidebar choice.
+@MainActor private func liveFolderLabel(vm: LiveTVViewModel, router: AppRouter, state: AppState) -> String {
+    if let id = vm.listID, let l = vm.lists.first(where: { $0.id == id }) { return Localized.string("List") + " · " + l.name }
+    switch router.selection {
+    case .folder(let id): return state.folderName(id) ?? Localized.string("Group")
+    case .shortcut(let s): return Localized.string(s.title)
     }
+}
 
-    private var channelColumn: some View {
+/// The channel list column. Its only input is the model, so it is re-drawn when the list, the loading state or the filter changes, not when the
+/// search text, the playing channel or the player's statistics change (each row reads what it shows itself).
+private struct LiveChannelColumn: View {
+    @Environment(\.container) private var container
+    @Environment(AppState.self) private var state
+    @Environment(AppRouter.self) private var router
+    @Environment(AppSettings.self) private var settings
+    let vm: LiveTVViewModel
+
+    var body: some View {
         VStack(spacing: 0) {
             if !state.hasLibrary {
                 EmptyStateView(symbol: "list.bullet.rectangle", title: "No playlist", message: "Add a playlist to watch live TV.", actionTitle: "Add playlist") { router.modal = .addPlaylist }
@@ -102,6 +115,7 @@ private struct LiveTVScreenContent: View {
                             LiveRowHost(channel: ch, vm: vm, onClick: { clicked(ch) }, onPlay: { play(ch) })
                         }
                     }
+                    .background(LiveRowFlagsSync(vm: vm))          // keeps the per-row playing and selected flags current
                     .padding(.horizontal, 6).padding(.vertical, 6)
                 }
                 .scrollIndicators(.hidden)
@@ -114,7 +128,7 @@ private struct LiveTVScreenContent: View {
         switch vm.filter { case .favorites: return "No favorite channels"; case .recent: return "Nothing watched yet"; case .added: return "Nothing new"; default: return "No channels" }
     }
     private var emptyMessage: String {
-        if !vm.search.isEmpty { return "Nothing in “\(folderLabel)” matches “\(vm.search)”." }
+        if !vm.search.isEmpty { return "Nothing in “\(liveFolderLabel(vm: vm, router: router, state: state))” matches “\(vm.search)”." }
         switch vm.filter {
         case .favorites: return "Tap the heart on a channel to keep it here."
         case .recent: return "Channels you actually watch appear here."
@@ -122,14 +136,33 @@ private struct LiveTVScreenContent: View {
         }
     }
 
-    // MARK: player + programme info
+    /// A click. With "Single click plays" it starts the channel; with "Double click plays" it only selects it.
+    private func clicked(_ ch: Channel) {
+        if settings.clickBehavior == .singleClick { play(ch) } else { vm.selectedID = ch.id }
+    }
+
+    private func play(_ ch: Channel) {
+        vm.selectedID = ch.id
+        container?.playback.play(channel: ch, queue: vm.channels)
+    }
+}
+
+/// The player column: the video box at the stream's own aspect ratio, the channel's actions and its programmes. It reads the playback state
+/// (including the statistics refreshed once a second) by itself, so those changes re-draw this column only.
+private struct LivePlayerColumn: View {
+    @Environment(\.container) private var container
+    @Environment(AppState.self) private var state
+    @Environment(AppRouter.self) private var router
+    let vm: LiveTVViewModel
+
+    private var playback: PlaybackCoordinator? { container?.playback }
 
     /// The player column. The video box takes the full width of the column whenever the height allows, at the stream's own
     /// aspect ratio (16:9 only until it reports one); the compact information area sits below and scrolls if needed.
-    private var playerColumn: some View {
+    var body: some View {
         GeometryReader { g in
-            if let p = playback, p.currentChannel != nil, let ch = currentChannel {
-                let aspect = LivePlayerLayout.displayAspect(width: p.metrics.width, height: p.metrics.height)
+            if let p = playback, p.currentChannel != nil, let ch = p.currentChannel {
+                let aspect = LivePlayerLayout.displayAspect(width: Int(p.videoSize.width), height: Int(p.videoSize.height))
                 let inner = CGSize(width: max(0, g.size.width - 24), height: max(0, g.size.height - 24))
                 let stage = LivePlayerLayout.stageSize(available: inner, aspect: aspect, reservedBelow: vm.upcoming.isEmpty ? 96 : 210)
                 VStack(alignment: .leading, spacing: 10) {
@@ -171,13 +204,6 @@ private struct LiveTVScreenContent: View {
         }
     }
 
-    // MARK: actions
-
-    /// A click. With "Single click plays" it starts the channel; with "Double click plays" it only selects it.
-    private func clicked(_ ch: Channel) {
-        if settings.clickBehavior == .singleClick { play(ch) } else { vm.selectedID = ch.id }
-    }
-
     private func play(_ ch: Channel) {
         vm.selectedID = ch.id
         playback?.play(channel: ch, queue: vm.channels)
@@ -198,8 +224,11 @@ private struct LiveRowHost: View {
     var body: some View {
         let ch = channel
         let box = vm.nowNext.box(for: ch.id)
-        let current = container?.playback.currentChannel
-        RowBody(channel: ch, box: box, isPlaying: current?.id == ch.id, isSelected: vm.selectedID == ch.id, isFavorite: state.isFavorite(ch.id),
+        // Only this row's own flags and marks are read: a channel change, a selection move or a heart redraws the rows it concerns (two for a change of channel),
+        // not every visible row, as reading the playing channel, the selection and the favourites set here did.
+        let flags = LiveRowFlags.shared.flag(ch.id)
+        let favorite = TitleMarksStore.shared.marks(for: ch.id, state: state, queue: nil).values.isFavorite
+        RowBody(channel: ch, box: box, isPlaying: flags.playing, isSelected: flags.selected, isFavorite: favorite,
                 onFavorite: { state.toggleFavorite(ch.id, kind: .channel); if vm.filter == .favorites, let c = container { Task { await vm.reload(c) } } },
                 onClick: onClick, onPlay: onPlay, doubleClickPlays: settings.clickBehavior == .doubleClick,
                 want: { if let c = container { vm.want(ch.id, c) } },
@@ -215,6 +244,7 @@ private struct LiveRowHost: View {
         let doubleClickPlays: Bool
         let want: () -> Void, changed: () -> Void
         var body: some View {
+            let _ = Perf.bump("LiveRowBody")          // counted only while a benchmark or the debug driver collects (see Perf)
             let ch = channel
             Button(action: onClick) {
                 LiveChannelRow(channel: ch, nowNext: box.programs, isPlaying: isPlaying, isSelected: isSelected, isFavorite: isFavorite, onFavorite: onFavorite)
@@ -293,11 +323,13 @@ struct LiveSplit<List: View, Player: View>: View {
     @ViewBuilder var list: List
     @ViewBuilder var player: Player
     @State private var dragStart: Double?
+    /// The width while the divider is being dragged: the stored setting (a preference write per drag event) is written once, when the drag ends.
+    @State private var dragWidth: Double?
     @State private var hovering = false
 
     var body: some View {
         GeometryReader { g in
-            let width = LivePlayerLayout.channelListWidth(stored: CGFloat(listWidth), containerWidth: g.size.width)
+            let width = LivePlayerLayout.channelListWidth(stored: CGFloat(dragWidth ?? listWidth), containerWidth: g.size.width)
             HStack(spacing: 0) {
                 if !collapsed {
                     list.frame(width: width)
@@ -318,9 +350,12 @@ struct LiveSplit<List: View, Player: View>: View {
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { v in
                     if dragStart == nil { dragStart = listWidth }
-                    listWidth = Double(LivePlayerLayout.channelListWidth(stored: CGFloat((dragStart ?? listWidth) + v.translation.width), containerWidth: container))
+                    dragWidth = Double(LivePlayerLayout.channelListWidth(stored: CGFloat((dragStart ?? listWidth) + v.translation.width), containerWidth: container))
                 }
-                .onEnded { _ in dragStart = nil })
+                .onEnded { _ in
+                    if let w = dragWidth { listWidth = w }
+                    dragStart = nil; dragWidth = nil
+                })
             .accessibilityElement().accessibilityLabel("Channel list width")
             .accessibilityValue("\(Int(listWidth)) points")
             .accessibilityAdjustableAction { dir in
@@ -332,3 +367,16 @@ struct LiveSplit<List: View, Player: View>: View {
             }
     }
 }
+
+/// Reads the playing channel and the selection in one small view and passes changes to `LiveRowFlags`, so no row has to read them.
+private struct LiveRowFlagsSync: View {
+    let vm: LiveTVViewModel
+    @Environment(\.container) private var container
+    var body: some View {
+        Color.clear.frame(width: 0, height: 0)
+            .onChange(of: container?.playback.currentChannel?.id, initial: true) { _, id in LiveRowFlags.shared.setPlaying(id) }
+            .onChange(of: vm.selectedID, initial: true) { _, id in LiveRowFlags.shared.setSelected(id) }
+            .accessibilityHidden(true)
+    }
+}
+

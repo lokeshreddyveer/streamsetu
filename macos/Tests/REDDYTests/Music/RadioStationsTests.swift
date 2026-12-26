@@ -13,7 +13,7 @@ import Foundation
         .init(playing: playing, liked: liked, history: history, followed: followed, region: region)
     }
     private func suite() -> UserDefaults {
-        let d = UserDefaults(suiteName: "radio-tests-" + UUID().uuidString)!
+        let d = UserDefaults.test(suiteName: "radio-tests-" + UUID().uuidString)!
         return d
     }
 

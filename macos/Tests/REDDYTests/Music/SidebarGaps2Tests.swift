@@ -83,7 +83,7 @@ private func song(artists: [MusicArtistRef]) -> MusicTrack {
 
     @MainActor @Test func aPanelLeftOnTheRetiredInfoTabOpensOnRelated() throws {
         let name = "SidebarGaps2-\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: name))
+        let d = try #require(UserDefaults.test(suiteName: name))
         defer { d.removePersistentDomain(forName: name) }
         let s = MusicContextPanelState(defaults: d)
         s.enter(.home); s.show(.info)

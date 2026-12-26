@@ -208,7 +208,7 @@ extension SportsEventService {
             programmes: { ids, from, to in try epg.programs(channelIDs: ids, from: from, to: to) },
             revisions: {
                 var out: [UUID: String] = [:]
-                for s in try catalog.sources() where s.enabled { out[s.id] = "\(Int((try? epg.guideCoverage(sourceID: s.id).lastUpdate?.timeIntervalSince1970) ?? 0))" }
+                for s in try catalog.sources() where s.enabled { out[s.id] = "\(Int((try? epg.lastGuideUpdate(sourceID: s.id)?.timeIntervalSince1970) ?? 0))" }
                 return out
             }))
     }

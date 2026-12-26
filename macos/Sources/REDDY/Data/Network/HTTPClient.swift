@@ -43,7 +43,12 @@ final class HTTPClient: @unchecked Sendable {
 
     /// The client the whole app uses, set once by the container at start-up, so a service without its own reference to it (subtitles, podcasts, a WebDAV folder) still goes through the proxy
     /// and network settings the person chose. A plain client is only what runs before the container exists, such as in a unit test.
-    nonisolated(unsafe) static var app = HTTPClient()
+    private static let shared = Locked<HTTPClient>(HTTPClient())
+    /// Read and written under a lock: the container replaces it at start-up while background work may already be asking for it.
+    static var app: HTTPClient {
+        get { shared.value }
+        set { shared.value = newValue }
+    }
 
     /// A small request/response through this client's session: the body and the status come back as they are, whatever the status.
     func exchange(_ request: URLRequest, maxBytes: Int = 8_000_000) async throws -> (data: Data, status: Int) {
@@ -57,10 +62,17 @@ final class HTTPClient: @unchecked Sendable {
         let (bytes, response) = try await session.bytes(for: request, delegate: RedirectCredentialGuard())
         if response.expectedContentLength > Int64(maxBytes) { throw NetworkError.tooLarge(limit: Int64(maxBytes)) }
         var data = Data()
+        // Gathered in 16 KB pieces and added to the answer a piece at a time (a byte-by-byte append to `Data` costs a call, a bounds check and a possible regrowth per byte).
+        var piece = [UInt8](); piece.reserveCapacity(16_384)
         for try await byte in bytes {
-            data.append(byte)
-            if data.count > maxBytes { throw NetworkError.tooLarge(limit: Int64(maxBytes)) }
+            piece.append(byte)
+            if piece.count == 16_384 {
+                data.append(contentsOf: piece); piece.removeAll(keepingCapacity: true)
+                if data.count > maxBytes { throw NetworkError.tooLarge(limit: Int64(maxBytes)) }
+            }
         }
+        data.append(contentsOf: piece)
+        if data.count > maxBytes { throw NetworkError.tooLarge(limit: Int64(maxBytes)) }
         return (data, response as? HTTPURLResponse)
     }
 

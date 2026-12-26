@@ -132,7 +132,7 @@ final class MusicAudioCache: @unchecked Sendable {
             guard FileManager.default.fileExists(atPath: url.path) else { index.remove(entry.name); return nil }
             let now = Date()
             index.touch(entry.name, at: now)
-            try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+            MusicFileTouch.touch(url, now: now)
             return url
         }
     }

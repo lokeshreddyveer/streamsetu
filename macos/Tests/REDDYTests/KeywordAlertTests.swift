@@ -8,7 +8,7 @@ import Foundation
         EPGProgram(id: id, sourceID: UUID(), xmltvChannelID: "x", start: now.addingTimeInterval(minutes * 60), end: now.addingTimeInterval((minutes + 60) * 60), title: title)
     }
     private func service(_ programs: [EPGProgram], scheduled: Box = Box(), defaults: UserDefaults? = nil) -> KeywordAlertService {
-        KeywordAlertService(defaults: defaults ?? UserDefaults(suiteName: "kw.\(UUID())")!,
+        KeywordAlertService(defaults: defaults ?? UserDefaults.test(suiteName: "kw.\(UUID())")!,
                             search: { term, _ in programs.filter { $0.title.lowercased().contains(term.lowercased()) }.map { (program: $0, channelName: "Sports 1") } },
                             schedule: { p, _ in scheduled.add(p.id); return true })
     }
@@ -33,7 +33,7 @@ import Foundation
     }
 
     @Test func wordsAreValidatedAndKept() {
-        let d = UserDefaults(suiteName: "kw.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "kw.\(UUID())")!
         let s = service([], defaults: d)
         #expect(!s.add("a")); #expect(s.add("  Cricket ")); #expect(!s.add("cricket"))
         #expect(KeywordAlertService.maxKeywords == 20)

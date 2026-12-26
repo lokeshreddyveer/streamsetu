@@ -109,7 +109,7 @@ struct ArtistPageGaps3Tests {
 
     @MainActor @Test func resettingFavoritesEmptiesMemoryAndTheSavedList() {
         let suite = "artist-gaps3-" + UUID().uuidString
-        let d = UserDefaults(suiteName: suite)!
+        let d = UserDefaults.test(suiteName: suite)!
         defer { d.removePersistentDomain(forName: suite) }
         let f = MusicFavoriteArtists(defaults: d)
         f.toggle(eid(.person, "x"))

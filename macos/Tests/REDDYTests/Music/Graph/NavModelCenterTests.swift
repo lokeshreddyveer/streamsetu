@@ -246,6 +246,23 @@ private func waitUntil(_ timeout: Duration = .seconds(3), _ cond: @MainActor () 
         #expect(runs.value == 2)
     }
 
+    @Test func aBurstOfChangesRerunsASectionOnlyAFewTimes() async throws {
+        let (store, g) = makeStore()
+        let id = try await mintAlbum(g)
+        let center = MusicEntityModelCenter(store: store, graceWindow: .seconds(60))
+        center.refreshQuietTime = .milliseconds(10)
+        center.refreshMinGap = .milliseconds(300)
+        let m = center.acquire(id).model
+        let runs = Counter()
+        m.load(MusicClosureSectionLoader(key: "albums") { _, _, _ in runs.bump(); return MusicSectionResult(items: ["x"]) })
+        #expect(await waitUntil { runs.value == 1 })
+        // forty notifications, one every 10 ms (about 400 ms in all)
+        for _ in 0..<40 { center.apply(MusicEntityChange(ids: [id])); try? await Task.sleep(for: .milliseconds(10)) }
+        try? await Task.sleep(for: .milliseconds(800))
+        #expect(runs.value >= 2)          // the changes were not lost
+        #expect(runs.value <= 6)          // and were not each answered with a run (40 would be the old worst case)
+    }
+
     @Test func emptyAndFailedSectionsKeepWhatTheyHad() async throws {
         let (store, g) = makeStore()
         let id = try await mintAlbum(g)

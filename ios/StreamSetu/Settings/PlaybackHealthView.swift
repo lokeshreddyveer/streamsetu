@@ -62,9 +62,14 @@ struct PlaybackHealthView: View {
 
     private func reload() {
         guard let c = container else { return }
-        sources = (try? c.catalog.sources()) ?? []
-        rows = StartStats.shared.rows()
-        problems = LogMasker.mask(PlaybackLog.shared.tail(lines: 400).filter { $0.contains(" failure ") }.suffix(8).reversed().map { String($0.dropFirst(0)) })
+        // The log's last lines are read and the sources listed off the main thread, so the page opens at once.
+        Task {
+            let (src, stats, bad) = await Task.detached { () -> ([PlaylistSource], [StartStats.Row], [String]) in
+                ((try? c.catalog.sources()) ?? [], StartStats.shared.rows(),
+                 LogMasker.mask(PlaybackLog.shared.tail(lines: 400).filter { $0.contains(" failure ") }.suffix(8).reversed().map { String($0.dropFirst(0)) }))
+            }.value
+            sources = src; rows = stats; problems = bad
+        }
     }
 
     private func send() {

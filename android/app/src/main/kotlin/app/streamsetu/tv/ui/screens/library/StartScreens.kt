@@ -73,8 +73,6 @@ import app.streamsetu.tv.ui.components.Focusable
 import app.streamsetu.tv.ui.components.Label
 import app.streamsetu.tv.ui.components.TvButton
 import app.streamsetu.tv.ui.components.TvFocusStyle
-import app.streamsetu.tv.ui.phone.glossy
-import app.streamsetu.tv.ui.phone.isPhoneDevice
 import app.streamsetu.tv.ui.theme.Tokens
 import kotlinx.coroutines.delay
 
@@ -90,9 +88,9 @@ internal enum class ConnectTile(val title: String, private val subtitle: String,
     FILES("Files and folders", "A playlist file, a folder of videos or WebDAV", Icons.Filled.Folder, listOf(SourceType.LOCAL_FILE, SourceType.LOCAL_FOLDER, SourceType.WEBDAV)),
     STALKER("Stalker portal", "Portal address and MAC", Icons.Filled.Router, listOf(SourceType.STALKER));
 
-    /** The kinds behind this tile. A television has no folder picker, so a folder of videos is offered on a phone or tablet only, as in the add menus. */
-    fun kinds(phone: Boolean): List<SourceType> = if (phone) kinds else kinds - SourceType.LOCAL_FOLDER
-    fun subtitle(phone: Boolean): String = if (this == FILES && !phone) "A playlist file or a WebDAV share" else subtitle
+    /** The kinds behind this tile. A television has no folder picker, so a folder of videos is not offered. */
+    fun kinds(): List<SourceType> = kinds - SourceType.LOCAL_FOLDER
+    fun subtitle(): String = if (this == FILES) "A playlist file or a WebDAV share" else subtitle
 
     companion object {
         /** The tile a connection kind belongs to; none for an add-on, which is managed in Settings. */
@@ -180,7 +178,7 @@ internal object ThemeLook : StartLook {
 internal val LocalStartLook = staticCompositionLocalOf<StartLook> { BrandLook }
 
 /**
- * True when movement should be left out: the app's own setting (the television provides it), or Android's animator duration scale set to 0, which the phone layout does not otherwise read.
+ * True when movement should be left out: the app's own setting (the television provides it), or Android's animator duration scale set to 0,.
  * Only opacity changes are kept then.
  */
 @Composable
@@ -189,9 +187,6 @@ internal fun reducedMotion(): Boolean {
     val systemOff = remember { runCatching { android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false) }
     return LocalReducedMotion.current || systemOff
 }
-
-@Composable
-private fun rememberPhone(): Boolean { val context = LocalContext.current; return remember { isPhoneDevice(context) } }
 
 /** The press and focus spring of these pages: a response of about 0.32 s with a little give (damping 0.82). */
 internal fun <T> pressSpring() = spring<T>(dampingRatio = 0.82f, stiffness = 385f)
@@ -260,13 +255,13 @@ internal fun TvWelcome(onTile: (ConnectTile) -> Unit, onResume: (() -> Unit)?) {
             Label(SECTION, 16.sp, Tokens.textSecondary, FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp, bottom = 12.dp).riseIn(2))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 tvMain.forEachIndexed { i, t ->
-                    TvConnectTile(t, t.title, t.subtitle(false), large = true, order = 3 + i, modifier = Modifier.weight(1f), focus = if (i == 0) first else null) { onTile(t) }
+                    TvConnectTile(t, t.title, t.subtitle(), large = true, order = 3 + i, modifier = Modifier.weight(1f), focus = if (i == 0) first else null) { onTile(t) }
                 }
             }
             Label("More ways", 14.sp, LocalStartLook.current.quiet, FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp).riseIn(7))
             // The smaller tiles sit in the same four columns as the large ones above, so Down from a large tile lands on the one below it.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                tvMore.forEachIndexed { i, t -> TvConnectTile(t, t.title, t.subtitle(false), large = false, order = 8 + i, modifier = Modifier.weight(1f)) { onTile(t) } }
+                tvMore.forEachIndexed { i, t -> TvConnectTile(t, t.title, t.subtitle(), large = false, order = 8 + i, modifier = Modifier.weight(1f)) { onTile(t) } }
                 if (onResume != null) TvConnectTile(null, "Continue Previous Setup", "Finish a connection you saved", large = false, order = 10, modifier = Modifier.weight(1f), fallback = Icons.Filled.Edit, onClick = onResume)
                 repeat(tvMain.size - tvMore.size - (if (onResume != null) 1 else 0)) { Spacer(Modifier.weight(1f)) }
             }
@@ -277,39 +272,6 @@ internal fun TvWelcome(onTile: (ConnectTile) -> Unit, onResume: (() -> Unit)?) {
     }
 }
 
-/**
- * The phone and tablet welcome: one scrolling column clear of the status and navigation bars. The floating symbol, the headline, the tiles two to a row, Continue Previous Setup when there
- * is a draft, then the trust lines. No remote hints, and no paste field (nothing on Android works out a pasted link's type yet).
- */
-@Composable
-internal fun PhoneWelcome(onTile: (ConnectTile) -> Unit, onResume: (() -> Unit)?) {
-    Box(Modifier.fillMaxSize()) {
-        StartBackground(Offset(0.5f, 0.1f))
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 20.dp, vertical = 16.dp).widthIn(max = 640.dp).align(Alignment.TopCenter),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            FloatingSymbol(128.dp, Modifier.padding(top = 8.dp).riseIn(0))
-            Column(Modifier.padding(top = 12.dp).riseIn(1), horizontalAlignment = Alignment.CenterHorizontally) {
-                Label(EYEBROW, 12.sp, Tokens.textSecondary, FontWeight.Bold, letterSpacing = 3.sp)
-                Label(HEADLINE, 32.sp, Tokens.text, FontWeight.Bold, maxLines = 2, letterSpacing = (-0.6).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
-                Label(SUBLINE, 16.sp, Tokens.textSecondary, maxLines = 4, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
-            }
-            Label(SECTION, 15.sp, Tokens.text, FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().padding(top = 28.dp, bottom = 10.dp).riseIn(2))
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                ConnectTile.entries.filter { it != ConnectTile.STALKER || !app.streamsetu.tv.BuildConfig.STORE_BUILD }.chunked(2).forEachIndexed { row, pair ->
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        pair.forEachIndexed { i, t -> PhoneConnectTile(t, t.subtitle(true), 3 + row * 2 + i, Modifier.weight(1f).fillMaxHeight()) { onTile(t) } }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
-            }
-            if (onResume != null) PhonePill("Continue Previous Setup", onResume, Modifier.padding(top = 16.dp).fillMaxWidth().riseIn(9), icon = Icons.Filled.Edit)
-            Column(Modifier.fillMaxWidth().padding(top = 26.dp).riseIn(10), verticalArrangement = Arrangement.spacedBy(10.dp)) { TRUST.forEach { (icon, text) -> TrustItem(icon, text, 14.sp) } }
-            Label(LEGAL, 12.sp, LocalStartLook.current.quiet, maxLines = 3, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp).riseIn(11))
-        }
-    }
-}
 
 @Composable
 private fun TrustItem(icon: ImageVector, text: String, size: TextUnit) {
@@ -357,34 +319,16 @@ private fun TvConnectTile(tile: ConnectTile?, title: String, subtitle: String, l
     }
 }
 
-/** One way to connect, for a finger: a 14 dp rounded surface with the icon, the title and the description. The icon plays when the tile is pressed. */
-@Composable
-private fun PhoneConnectTile(tile: ConnectTile, subtitle: String, order: Int, modifier: Modifier, onClick: () -> Unit) {
-    val look = LocalStartLook.current
-    val shape = RoundedCornerShape(14.dp)
-    var play by remember { mutableIntStateOf(0) }
-    Column(modifier.riseIn(order).pressable(Role.Button, onPress = { play++ }, onClick = onClick).clip(shape).background(look.surface).border(1.dp, look.hairline, shape).padding(14.dp)) {
-        TileIcon(tile, 40.dp, play = play, appearDelayMs = order * 40L + 300)
-        Label(tile.title, 15.sp, Tokens.text, FontWeight.SemiBold, maxLines = 2, modifier = Modifier.padding(top = 10.dp))
-        Label(subtitle, 13.sp, Tokens.textSecondary, maxLines = 3, modifier = Modifier.padding(top = 2.dp))
-    }
-}
 
 // ---- The connection form's own pieces (SetupScreen) ----
 
 /** The form's header: the tile's icon, "Connect <tile>", and one line under it (the tile's description, or the exact kind when a saved connection is being edited). */
 @Composable
-internal fun ConnectHeader(kind: SourceType, phone: Boolean, showKind: Boolean) {
+internal fun ConnectHeader(kind: SourceType, showKind: Boolean) {
     val tile = ConnectTile.of(kind)
     val title = "Connect " + (tile?.title ?: kind.label)
-    val line = if (showKind || tile == null) kind.label else tile.subtitle(phone)
-    if (phone) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        TileIcon(tile, 48.dp, appearDelayMs = 250, fallback = Icons.Filled.Extension)
-        Column(Modifier.weight(1f)) {
-            Label(title, 24.sp, Tokens.text, FontWeight.Bold, maxLines = 2, letterSpacing = (-0.3).sp)
-            Label(line, 14.sp, Tokens.textSecondary, maxLines = 2)
-        }
-    } else Column {
+    val line = if (showKind || tile == null) kind.label else tile.subtitle()
+    Column {
         TileIcon(tile, 56.dp, appearDelayMs = 250, fallback = Icons.Filled.Extension)
         Label(title, 30.sp, Tokens.text, FontWeight.Bold, maxLines = 3, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 16.dp))
         Label(line, 18.sp, Tokens.textSecondary, maxLines = 2, modifier = Modifier.padding(top = 4.dp))
@@ -393,13 +337,10 @@ internal fun ConnectHeader(kind: SourceType, phone: Boolean, showKind: Boolean) 
 
 /** The quiet link back to the ways to connect. */
 @Composable
-internal fun BackLink(phone: Boolean, onClick: () -> Unit) {
+internal fun BackLink(onClick: () -> Unit) {
     val look = LocalStartLook.current
     val text = "All connection types"
-    if (phone) Row(Modifier.heightIn(min = 48.dp).pressable(Role.Button, onClick = onClick).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Image(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(18.dp), colorFilter = ColorFilter.tint(Tokens.textSecondary))
-        Label(text, 14.sp, Tokens.textSecondary, FontWeight.Medium)
-    } else Focusable(onClick, Modifier.semantics { role = Role.Button }, shape = RoundedCornerShape(50), container = Color.Transparent, focusedContainer = look.surfaceFocused, ring = look.focus, style = TvFocusStyle.DENSE) { f ->
+    Focusable(onClick, Modifier.semantics { role = Role.Button }, shape = RoundedCornerShape(50), container = Color.Transparent, focusedContainer = look.surfaceFocused, ring = look.focus, style = TvFocusStyle.DENSE) { f ->
         Row(Modifier.padding(horizontal = 12.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Image(Icons.AutoMirrored.Filled.ArrowBack, null, Modifier.size(16.dp), colorFilter = ColorFilter.tint(if (f) Tokens.text else Tokens.textSecondary))
             Label(text, 15.sp, if (f) Tokens.text else Tokens.textSecondary, FontWeight.Medium)
@@ -409,7 +350,7 @@ internal fun BackLink(phone: Boolean, onClick: () -> Unit) {
 
 /** The segmented chooser between the kinds of a group tile (Plex, Jellyfin or Emby). The selected pill slides from one option to the next. */
 @Composable
-internal fun KindChooser(kinds: List<SourceType>, chosen: SourceType, phone: Boolean, onPick: (SourceType) -> Unit) {
+internal fun KindChooser(kinds: List<SourceType>, chosen: SourceType, onPick: (SourceType) -> Unit) {
     val look = LocalStartLook.current
     val shape = RoundedCornerShape(50)
     val n = kinds.size
@@ -423,40 +364,36 @@ internal fun KindChooser(kinds: List<SourceType>, chosen: SourceType, phone: Boo
         kinds.forEach { k ->
             val on = k == chosen
             val label = ConnectTile.choiceLabel(k)
-            if (phone) Box(Modifier.weight(1f).heightIn(min = 40.dp).pressable(Role.Tab) { onPick(k) }, Alignment.Center) {
-                Label(label, 14.sp, if (on) Tokens.text else Tokens.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Normal)
-            } else Focusable({ onPick(k) }, Modifier.weight(1f).semantics { role = Role.Tab }, shape = shape, container = Color.Transparent, focusedContainer = Tokens.pick(Color(0x1AFFFFFF), Tokens.focusedSurface), ring = look.focus, style = TvFocusStyle.DENSE) { f ->
+            Focusable({ onPick(k) }, Modifier.weight(1f).semantics { role = Role.Tab }, shape = shape, container = Color.Transparent, focusedContainer = Tokens.pick(Color(0x1AFFFFFF), Tokens.focusedSurface), ring = look.focus, style = TvFocusStyle.DENSE) { f ->
                 Box(Modifier.fillMaxWidth().padding(vertical = 9.dp), Alignment.Center) { Label(label, 16.sp, if (on || f) Tokens.text else Tokens.textSecondary, if (on) FontWeight.SemiBold else FontWeight.Normal) }
             }
         }
     }
 }
 
-/** The one surface that holds the form's fields: 20 dp corners on a television, 14 dp on a phone. */
+/** The one surface that holds the form's fields: 20 dp corners. */
 @Composable
-internal fun FormCard(phone: Boolean, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun FormCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val look = LocalStartLook.current
-    val shape = RoundedCornerShape(if (phone) 14.dp else 20.dp)
-    Column(modifier.fillMaxWidth().background(look.surface, shape).border(1.dp, look.hairline, shape).padding(if (phone) 16.dp else 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    val shape = RoundedCornerShape(20.dp)
+    Column(modifier.fillMaxWidth().background(look.surface, shape).border(1.dp, look.hairline, shape).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
 }
 
 /**
  * A field with its label above it. The label is the placeholder's own name (the part before any example in brackets), so the placeholders stay exactly as they were. On focus the
  * field's hairline turns to the focus colour with a soft glow, and the label lifts and brightens a little.
  *
- * On a television it behaves like the app's other fields (OK starts typing, Done or Back ends it), with the focus colour instead of the white frame. On a phone it is a plain text field
- * that is typed in straight away when tapped.
+ * On a television it behaves like the app's other fields (OK starts typing, Done or Back ends it), with the focus colour instead of the white frame.
  */
 @Composable
 internal fun FormField(value: String, onChange: (String) -> Unit, placeholder: String, secret: Boolean = false, focus: FocusRequester? = null) {
     val look = LocalStartLook.current
-    val phone = rememberPhone()
     val reduced = reducedMotion()
     var active by remember { mutableStateOf(false) }
     val k by animateFloatAsState(if (active) 1f else 0f, if (reduced) snap() else tween(180), label = "field")
-    val shape = RoundedCornerShape(if (phone) 12.dp else 14.dp)
+    val shape = RoundedCornerShape(14.dp)
     val glow = Modifier.drawWithCache {
-        val stroke = Stroke(2.dp.toPx()); val ring = 2.dp.toPx(); val corner = (if (phone) 12.dp else 14.dp).toPx()
+        val stroke = Stroke(2.dp.toPx()); val ring = 2.dp.toPx(); val corner = (14.dp).toPx()
         onDrawBehind { softGlow(look.focus, k, corner, stroke, ring, rings = 4) }
     }
     val outline = Modifier.border(1.dp, lerp(look.hairline, look.focus, k), shape)
@@ -464,18 +401,7 @@ internal fun FormField(value: String, onChange: (String) -> Unit, placeholder: S
         Label(placeholder.substringBefore(" (").substringBefore(": "), 14.sp, lerp(Tokens.textSecondary, Tokens.text, k), FontWeight.SemiBold, modifier = Modifier.graphicsLayer { translationY = -2.dp.toPx() * k })
         val transform = if (secret) PasswordVisualTransformation() else VisualTransformation.None
         val options = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text, imeAction = ImeAction.Done)
-        if (phone) {
-            val focusManager = LocalFocusManager.current
-            BasicTextField(value, onChange, (if (focus != null) Modifier.focusRequester(focus) else Modifier).fillMaxWidth().then(glow).onFocusChanged { active = it.isFocused },
-                textStyle = TextStyle(color = Tokens.text, fontSize = 16.sp), singleLine = true, cursorBrush = SolidColor(look.focus), visualTransformation = transform,
-                keyboardOptions = options, keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                decorationBox = { inner ->
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(shape).background(look.field).then(outline).padding(horizontal = 16.dp, vertical = 13.dp), Alignment.CenterStart) {
-                        if (value.isEmpty()) Label(placeholder, 16.sp, look.quiet)
-                        inner()
-                    }
-                })
-        } else TvField(value, onChange, placeholder, secret, focus, transform, options, shape, Modifier.then(glow), outline) { active = it }
+        TvField(value, onChange, placeholder, secret, focus, transform, options, shape, Modifier.then(glow), outline) { active = it }
     }
 }
 
@@ -507,12 +433,11 @@ private fun TvField(value: String, onChange: (String) -> Unit, placeholder: Stri
 
 /**
  * The main action (Connect, Enter Home): large, filled with the look's primary colour, with a soft light crossing it every 4 s while it waits. On a television focus adds a white ring,
- * a glow and a small springy lift; on a phone a press springs. [lit] false draws it dimmer (there is not enough filled in yet), as the form did before.
+ * a glow and a small springy lift. [lit] false draws it dimmer (there is not enough filled in yet), as the form did before.
  */
 @Composable
 internal fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, lit: Boolean = true) {
     val look = LocalStartLook.current
-    val phone = rememberPhone()
     val reduced = reducedMotion()
     val sweep = if (reduced) null else rememberInfiniteTransition(label = "primary").animateFloat(0f, 1f, infiniteRepeatable(keyframes { durationMillis = 4000; 0f at 0 using LinearEasing; 1f at 1100; 1f at 4000 }), label = "sweep")
     var focused by remember { mutableStateOf(false) }
@@ -530,15 +455,14 @@ internal fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier
                 if (s < 1f && lit) translate(-w + (size.width + 2 * w) * s, 0f) { drawRect(light, Offset.Zero, Size(w, size.height)) }
             }
         })
-        Row(Modifier.align(Alignment.Center).padding(horizontal = if (phone) 24.dp else 30.dp, vertical = if (phone) 13.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.align(Alignment.Center).padding(horizontal = 30.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             // On the dimmed fill the theme's dark text would lose its contrast, so the label turns light until the button is lit.
             val ink = if (lit) look.onPrimary else Tokens.text
-            if (icon != null) Image(icon, null, Modifier.size(if (phone) 20.dp else 22.dp), colorFilter = ColorFilter.tint(ink))
-            Label(text, if (phone) 17.sp else 20.sp, ink, FontWeight.Bold)
+            if (icon != null) Image(icon, null, Modifier.size(22.dp), colorFilter = ColorFilter.tint(ink))
+            Label(text, 20.sp, ink, FontWeight.Bold)
         }
     }
-    if (phone) Box(modifier.heightIn(min = 52.dp).pressable(Role.Button, onClick = onClick).clip(shape), content = face)
-    else Box(modifier.graphicsLayer { scaleX = lift; scaleY = lift }.drawWithCache {
+    Box(modifier.graphicsLayer { scaleX = lift; scaleY = lift }.drawWithCache {
         val stroke = Stroke(3.dp.toPx()); val ring = 3.dp.toPx()
         onDrawBehind { if (!Tokens.projector) softGlow(look.focus, glow, size.height / 2, stroke, ring) }
     }) {
@@ -551,25 +475,14 @@ internal fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier
 @Composable
 internal fun QuietAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val look = LocalStartLook.current
-    if (rememberPhone()) Box(modifier.heightIn(min = 44.dp).pressable(Role.Button, onClick = onClick).padding(horizontal = 12.dp), Alignment.Center) { Label(text, 15.sp, Tokens.textSecondary, FontWeight.SemiBold) }
-    else Focusable(onClick, modifier.semantics { role = Role.Button }, shape = RoundedCornerShape(50), container = Color.Transparent, focusedContainer = look.surfaceFocused, ring = look.focus, style = TvFocusStyle.DENSE) { f ->
+    Focusable(onClick, modifier.semantics { role = Role.Button }, shape = RoundedCornerShape(50), container = Color.Transparent, focusedContainer = look.surfaceFocused, ring = look.focus, style = TvFocusStyle.DENSE) { f ->
         Label(text, 15.sp, if (f) Tokens.text else Tokens.textSecondary, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp))
     }
 }
 
-/** A secondary button of the form: the remote's pill on a television, a 44 dp touch pill on a phone. */
+/** A secondary button of the form: the remote's pill. */
 @Composable
 internal fun SetupAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false) {
-    if (rememberPhone()) PhonePill(text, onClick, modifier, icon = icon, primary = primary) else TvButton(text, onClick, modifier, icon = icon, primary = primary)
+    TvButton(text, onClick, modifier, icon = icon, primary = primary)
 }
 
-/** The phone's pill button (the same glossy look as the app's other pills) with the press feel of these pages. */
-@Composable
-internal fun PhonePill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, primary: Boolean = false) {
-    val shape = RoundedCornerShape(22.dp)
-    Row(modifier.heightIn(min = 44.dp).pressable(Role.Button, onClick = onClick).clip(shape).glossy(shape, fill = Tokens.elevated, accent = primary).padding(horizontal = 18.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
-        if (icon != null) Image(icon, null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(if (primary) Color.White else Tokens.text))
-        Label(text, 15.sp, if (primary) Color.White else Tokens.text, FontWeight.SemiBold, maxLines = 2, textAlign = TextAlign.Center)
-    }
-}

@@ -72,8 +72,10 @@ enum SearchDestination: Hashable, Sendable {
     case programme(channelID: String)
     case folder(categoryID: String, kind: ContentKind)
     case collection(id: String)
-    /// A track, album or artist from Music (only present when Music is switched on and consented).
+    #if os(macOS)
+    /// A track, album or artist from Music (only present when Music is switched on and consented). Music is a Mac feature.
     case music(MusicSearchTarget)
+    #endif
     /// A podcast show from the public directory; choosing it opens the show in Podcasts.
     case podcast(feedURL: URL, title: String, author: String, artwork: URL?)
 }
@@ -178,12 +180,16 @@ final class GlobalSearchService: Sendable {
 
     /// Adds Music rows to a finished result when Music is connected and the tab includes them. A search that does not involve Music never calls it.
     static func withMusic(_ results: GlobalSearchResults, query: String, kinds: Set<SearchResultKind>, limit: Int) async -> GlobalSearchResults {
+        #if os(macOS)
         guard kinds.contains(.music), MusicGlobalSearch.isInstalled else { return results }
         let rows = await MusicGlobalSearch.rows(for: query, limit: min(limit, MusicGlobalSearch.limit))
         guard !rows.isEmpty else { return results }
         var out = results
         out.byKind[.music] = rows
         return out
+        #else
+        return results                  // Music is a Mac feature
+        #endif
     }
 
     /// The same search, published in stages: the titles (each of channels, movies and series as soon as it is ready), then episodes, folders and collections, then the final update with the
@@ -294,8 +300,11 @@ final class GlobalSearchService: Sendable {
         if kinds.contains(.episode) { try late {
             let eps = try catalog.searchEpisodes(term: q, sourceID: nil, limit: over)
             var rows: [SearchResult] = []
+            var shows: [String: Series] = [:]          // many episodes share a series: read each once
             for (i, e) in eps.enumerated() {
-                guard let s = try catalog.seriesItem(id: e.seriesID) else { continue }
+                try Task.checkCancellation()
+                if shows[e.seriesID] == nil { shows[e.seriesID] = try catalog.seriesItem(id: e.seriesID) }
+                guard let s = shows[e.seriesID] else { continue }
                 rows.append(SearchResult(id: "episode:\(e.id)", kind: .episode, title: e.title, subtitle: ["\(s.title) · S\(e.seasonNumber)E\(e.episodeNumber)", multipleSources ? sourceName(s.sourceID) : nil].compactMap { $0 }.joined(separator: " · "),
                                          sourceID: s.sourceID, sourceName: sourceName(s.sourceID), artworkURL: e.imageURL ?? s.posterURL, destination: .episode(id: e.id, seriesID: s.id),
                                          score: Self.score(title: e.title, query: q, position: i)))

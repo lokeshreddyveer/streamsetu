@@ -47,8 +47,7 @@ extension AppContainer {
     @concurrent
     nonisolated static func guideHubPass(db: DatabaseManager, enrich: Bool, manager mgr: GuideSourceManager, directory: URL, force: Bool, now: Date) async -> [String: GuideImportPipeline.Result] {
         let perfSP = Perf.begin("GuideHubRefresh"); defer { Perf.end("GuideHubRefresh", perfSP) }
-        GuideLogoOverlay.reload(db: db)
-        guard HubBox.shared.begin() else { return [:] }
+        guard HubBox.shared.begin() else { GuideLogoOverlay.reload(db: db); return [:] }          // the overlay is reloaded once, when a pass ends (below)
         defer { HubBox.shared.end(); GuideLogoOverlay.reload(db: db) }
         let repo = SQLiteGuideRepository(db: db)
         let database = IPTVOrgDatabase(directory: directory, fetcher: mgr.fetcher)
@@ -62,8 +61,10 @@ extension AppContainer {
         let registry = GuideSourceRegistry(rows: rows, fetcher: mgr.fetcher, resolveURL: { mgr.resolveURL($0) }, publicIndex: indexSource)
         let results = (try? await GuideRefreshRunner(db: db, registry: registry).run(conditions: .init(now: now, onUnmeteredNetwork: true, wifiOnly: false, force: force))) ?? [:]
         for (id, r) in results where r.outcome == "ok" && id != "iptvorg-db" { _ = try? GuideMappingRunner(db: db).rebuild(guideSourceID: id) }
-        if enrich, results["iptvorg-db"]?.outcome == "ok" || force, let index = try? await database.loadIndex() {
-            _ = try? ChannelEnrichmentService(db: db).apply(index: index)
+        if enrich, results["iptvorg-db"]?.outcome == "ok" || force {
+            var index = indexSource?.currentIndex          // what the source read in this run; the files are decoded again only when it did not run
+            if index == nil { index = try? await database.loadIndex() }
+            if let index { _ = try? ChannelEnrichmentService(db: db).apply(index: index) }
         }
         return results
     }

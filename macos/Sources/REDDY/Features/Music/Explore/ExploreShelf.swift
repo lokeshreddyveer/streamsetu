@@ -3,6 +3,7 @@ import SwiftUI
 /// One titled shelf of Explore: a title (and a quiet line under it when it helps), a "Show all" at the end of the same line, and the content. Every screen's shelves share this header, so titles and "Show all" sit in
 /// the same place everywhere. A shelf with nothing to show is not drawn by its caller (an empty optional shelf collapses).
 ///
+/// A shelf whose state is `.unavailable` or `.empty` draws nothing at all, title included.
 /// A Discover shelf also hands over its `state` and a refresh: the shelf then draws its own loading, empty and failed rows, says where its content comes from, and offers to ask again for itself alone.
 struct ExploreShelf<Content: View>: View {
     let title: String
@@ -19,6 +20,11 @@ struct ExploreShelf<Content: View>: View {
     private var quietLine: String? { subtitle?.nilIfEmpty }
 
     var body: some View {
+        // A shelf no source can fill, or one the sources answered with nothing, is not drawn: no title over an empty row.
+        if state != .unavailable && state != .empty { shelf }
+    }
+
+    private var shelf: some View {
         VStack(alignment: .leading, spacing: MusicSpace.sm) {
             HStack(alignment: .firstTextBaseline, spacing: MusicSpace.sm) {
                 VStack(alignment: .leading, spacing: 2) {

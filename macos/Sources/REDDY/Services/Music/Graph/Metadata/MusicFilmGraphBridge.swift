@@ -33,7 +33,7 @@ enum MusicFilmGraphBridge {
                 let ref: MusicDraftRef
                 if let first = pid.first { ref = .external(.person, first) }
                 else { let k = "film-person|" + filmKey + "|" + MusicGraphText.latin(p.name); ref = .local(.person, k); d.externalIDs = [ExternalID(.canon, k)]; d.attrs["nameOnly"] = "1" }
-                if !b.drafts.contains(where: { $0.ref == ref }) { b.drafts.append(MusicSourceDraft(ref, d)) }
+                b.appendNew(MusicSourceDraft(ref, d))
                 if let photo = p.photoURL { b.imageHints[ref] = photo }
                 var a = EdgeAttributes(); if pred == .hasCast { a.characterName = p.character; a.creditOrder = i }
                 var c = MusicClaimDraft(subject: filmRef, predicate: pred, object: ref, role: role, attributes: a, order: pred == .hasCast ? i : nil, creditLevel: .film,

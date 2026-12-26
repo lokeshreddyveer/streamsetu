@@ -65,9 +65,13 @@ struct FeedbackView: View {
     }
 
     private func loadSharedPreview() {
-        let p = DiagnosticsUploader.shared.payload(trigger: "manual")
-        let head = ["install_id", "app_version", "build", "platform", "os_version", "device"].map { "\($0 == "install_id" ? "report number" : $0): \(p[$0] as? String ?? "")" }
-        sharedPreview = (head + ((p["log"] as? [String]) ?? [])).joined(separator: "\n")
+        Task {
+            sharedPreview = await Task.detached { () -> String in
+                let p = DiagnosticsUploader.shared.payload(trigger: "manual")
+                let head = ["install_id", "app_version", "build", "platform", "os_version", "device"].map { "\($0 == "install_id" ? "report number" : $0): \(p[$0] as? String ?? "")" }
+                return (head + ((p["log"] as? [String]) ?? [])).joined(separator: "\n")
+            }.value
+        }
     }
 
     private func send() {

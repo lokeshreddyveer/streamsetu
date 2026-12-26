@@ -7,6 +7,10 @@ struct IPadShell: View {
     @Binding var barHeight: CGFloat
     @State private var columns = NavigationSplitViewVisibility.all
     @SceneStorage("ipad.sidebarVisibility") private var savedVisibility = "all"
+    /// Movies and Series lists, owned by the root view: the screen shown is built again on each switch (see `detail`).
+    let movies: LibraryModel
+    let series: LibraryModel
+    init(barHeight: Binding<CGFloat>, movies: LibraryModel, series: LibraryModel) { _barHeight = barHeight; self.movies = movies; self.series = series }
 
     private struct Item: Identifiable { let tab: IOSRouter.Tab; let title: String; let symbol: String; var id: IOSRouter.Tab { tab } }
     private static let watch: [Item] = [
@@ -29,7 +33,7 @@ struct IPadShell: View {
             .navigationTitle("StreamSetu")
             .navigationSplitViewColumnWidth(min: 220, ideal: 240, max: 260)
             .scrollContentBackground(.hidden)
-            .background(ColorTokens.background)
+            .background(CinematicBackground(color: ColorTokens.background))          // a vignette behind the pages
         } detail: {
             detail
         }
@@ -47,7 +51,10 @@ struct IPadShell: View {
             .accessibilityAddTraits(Self.current(router.tab) == item.tab ? .isSelected : [])
     }
 
-    /// Only the chosen screen is on screen. (Keeping the others alive behind it made each one add its buttons to the shared navigation bar.)
+    /// Only the chosen screen is on screen. (Keeping the others alive behind it made each one add its buttons to the shared navigation bar, and the
+    /// split view's detail column pops a hidden screen's open pages: measured in Batch 2, the title page open over Movies was gone after a trip to Home.)
+    /// So a screen is built again on each switch, and what must survive is kept outside it: the Movies and Series lists (folder, sort, loaded pages, place,
+    /// open pages) in `LibraryModel`, owned by the root view.
     private var detail: some View {
         screen(Self.current(router.tab))
             .id(Self.current(router.tab))
@@ -65,8 +72,8 @@ struct IPadShell: View {
         case .home: HomeView()
         case .live: IPadLiveTV()
         case .guide: GuideView()
-        case .movies: IPadLibrary(kind: .movie)
-        case .series: IPadLibrary(kind: .series)
+        case .movies: IPadLibrary(kind: .movie, model: movies)
+        case .series: IPadLibrary(kind: .series, model: series)
         case .search: SearchView()
         case .library, .more: MoreView()
         case .playlists: PlaylistsView()

@@ -126,6 +126,7 @@ struct MacTitlePage<Actions: View, More: View, Middle: View, Tail: View>: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: hub.logoURL)
+            .cinematicRise(delay: 0.12, distance: 18)
             .accessibilityLabel(title).accessibilityAddTraits(.isHeader)
     }
 

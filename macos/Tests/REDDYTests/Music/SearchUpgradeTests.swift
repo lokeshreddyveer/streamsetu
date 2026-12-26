@@ -115,7 +115,7 @@ struct SearchRecentlyViewedTests {
         #expect(v.items.isEmpty)
     }
     @Test func removeClearAndPersist() {
-        let d = UserDefaults(suiteName: "search.viewed.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "search.viewed.\(UUID())")!
         var v = MusicRecentlyViewed(); v.add(item("p:1"), recording: true); v.add(item("p:2"), recording: true)
         v.save(to: d)
         #expect(MusicRecentlyViewed(defaults: d).items.count == 2)

@@ -5,7 +5,8 @@ import SwiftUI
 struct FeaturedBanner: View {
     let items: [LibraryItem]
     var height: CGFloat = 260
-    var scrollY: CGFloat = 0
+    /// The page's scroll position, passed through to the picture's parallax (only the picture reads it).
+    var scroll: ScrollOffset? = nil
     /// Edge to edge and up under the status bar (Home), instead of an inset rounded card (Movies, Series).
     var immersive = false
     @State private var index = 0
@@ -15,8 +16,8 @@ struct FeaturedBanner: View {
 
     var body: some View {
         TabView(selection: $index) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                HeroCard(item: item, height: height, scrollY: scrollY, immersive: immersive).tag(i)
+            ForEach(items.indexedElements, id: \.element.id) { i, item in
+                HeroCard(item: item, height: height, scroll: scroll, immersive: immersive).tag(i)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
@@ -48,7 +49,7 @@ struct FeaturedBanner: View {
 struct HeroCard: View {
     let item: LibraryItem
     var height: CGFloat = 260
-    var scrollY: CGFloat = 0
+    var scroll: ScrollOffset? = nil
     var immersive = false
 
     var body: some View {
@@ -61,8 +62,10 @@ struct HeroCard: View {
     /// Full width, melting into the page below: the artwork fades to the page colour, so there is no edge where the banner stops.
     private var immersiveBody: some View {
         ZStack(alignment: .bottomLeading) {
-            ParallaxBanner(height: height, scrollY: scrollY) {
-                ArtworkImage(url: item.backdropURL ?? item.posterURL, kind: .backdrop, contentMode: .fill, symbol: "film", alignment: .top).kenBurns()
+            // No slow zoom on the picture: a nine-second scale animation on every slide (one starts every six seconds) kept SwiftUI drawing a new frame the whole
+            // time the banner was on screen, also while the page scrolled. The detail page's hero dropped it for the same reason.
+            ParallaxBanner(height: height, offset: scroll) {
+                ArtworkImage(url: item.backdropURL ?? item.posterURL, kind: .backdrop, contentMode: .fill, symbol: "film", alignment: .top)
             }
             LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .init(x: 0.5, y: 0.2))
             LinearGradient(stops: [.init(color: .clear, location: 0.5), .init(color: ColorTokens.background.opacity(0.6), location: 0.74),
@@ -100,8 +103,10 @@ struct HeroCard: View {
 
     private var cardBody: some View {
         ZStack(alignment: .bottomLeading) {
-            ParallaxBanner(height: height, scrollY: scrollY) {
-                ArtworkImage(url: item.backdropURL ?? item.posterURL, kind: .backdrop, contentMode: .fill, symbol: "film", alignment: .top).kenBurns()
+            // No slow zoom on the picture: a nine-second scale animation on every slide (one starts every six seconds) kept SwiftUI drawing a new frame the whole
+            // time the banner was on screen, also while the page scrolled. The detail page's hero dropped it for the same reason.
+            ParallaxBanner(height: height, offset: scroll) {
+                ArtworkImage(url: item.backdropURL ?? item.posterURL, kind: .backdrop, contentMode: .fill, symbol: "film", alignment: .top)
             }
             LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.5), location: 0.65), .init(color: .black.opacity(0.92), location: 1)],
                            startPoint: .top, endPoint: .bottom)

@@ -18,15 +18,17 @@ extension MusicLyricLine {
         guard let words, !words.isEmpty else { return position >= timeMs ? total : 0 }
         var cursor = text.startIndex
         var revealed = 0
+        var consumed = 0          // characters before `cursor`: the distance is measured from the previous word, not from the start of the line again
         for (i, w) in words.enumerated() {
             let trimmed = MusicLyricsSyllables.trimmedEnd(w.text)
             guard !trimmed.isEmpty else { continue }
             guard let r = text.range(of: trimmed, range: cursor..<text.endIndex) else { continue }
-            let before = text.distance(from: text.startIndex, to: r.lowerBound)
+            let before = consumed + text.distance(from: cursor, to: r.lowerBound)
             if position < w.startMs { return max(revealed, min(before, revealed)) }
             let sung = w.charsSung(at: position)
             if position < w.endMs || i == words.count - 1 { return min(total, before + sung) }
             revealed = before + trimmed.count
+            consumed = revealed
             cursor = r.upperBound
             // The space after a word fills linearly over the pause before the next word.
             if i + 1 < words.count, w.text.last?.isWhitespace == true {

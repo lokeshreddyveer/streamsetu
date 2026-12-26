@@ -278,7 +278,7 @@ struct SmartMixHomePipelineBench {
         let hist = SQLiteHistoryRepository(db: db)
         for m in libs[0].movies.prefix(60) { try hist.recordPlay(itemID: m.id, kind: .movie, title: m.title) }
         let memory = RecommendationMemory(db: db, catalog: repo)
-        let defaults = UserDefaults(suiteName: "bench-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "bench-\(UUID().uuidString)")!
         let before = residentMB()
         let coord = SmartMixCoordinator(db: db, catalog: repo, memory: memory, credentials: InMemoryCredentialStore(), defaults: defaults)
         log("identity coverage ok: \(coord.source.coverageOK())")

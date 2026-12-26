@@ -14,6 +14,15 @@ final class GuideViewModel {
     var windowStart: Date = GuideViewModel.snap(Date().addingTimeInterval(-30 * 60))
     var hours: Double = 3
     var programs: [String: [EPGProgram]] = [:]
+    /// The same answers, one observable box per channel. A Mac row reads only its own box, so a batch of sixty answers re-draws the rows whose answer changed,
+    /// not every row on screen and not the grid around them (reading `programs` makes a view depend on the whole dictionary). Not observed itself.
+    @ObservationIgnored private var boxes: [String: NowNextBox] = [:]
+    /// Every write to `programs` goes through `flush`, which fills the box too, so a box made here is for a row not read yet (nil: not asked yet).
+    /// It never reads `programs`, so the asking row does not come to depend on the dictionary.
+    func programsBox(for id: String) -> NowNextBox {
+        if let b = boxes[id] { return b }
+        let b = NowNextBox(); boxes[id] = b; return b
+    }
     var trackWidth: CGFloat = 800
     var loading = false
     var sourceID: UUID?
@@ -72,7 +81,7 @@ final class GuideViewModel {
     /// Called when the screen goes away while this model is kept: a very long channel list is dropped (it is read again on return).
     let uid = ScreenModelID.next()
     func trimForRetention() {
-        if channels.count > ScreenRetention.maxRetainedChannels { channels = []; programs = [:]; loadedKey = nil; useChannels([]) }
+        if channels.count > ScreenRetention.maxRetainedChannels { channels = []; programs = [:]; boxes.removeAll(); loadedKey = nil; useChannels([]) }
     }
 
     func reload(_ c: AppContainer) async {
@@ -88,7 +97,8 @@ final class GuideViewModel {
         useChannels(list)
         loading = false
         fetch = { [weak c] ids, from, to in guard let c else { return [:] }; return await Task.detached { (try? c.epgRepo.programs(channelIDs: ids, from: from, to: to)) ?? [:] }.value }
-        if let sid { coverage = try? c.epgRepo.guideCoverage(sourceID: sid) }
+        // Counting every stored programme of the playlist scans the whole programme table: it is read off the main thread, after the rows are shown.
+        if let sid { coverage = await Task.detached { try? c.epgRepo.guideCoverage(sourceID: sid) }.value }
     }
 
     /// Replaces the channel list. What is already loaded stays on screen until the new rows are read.
@@ -155,7 +165,14 @@ final class GuideViewModel {
         let found = await fetch(ids, from, to)
         inFlight.subtract(ids)
         guard gen == generation else { return }              // the window moved or the list changed while this was being read: the answer is for something no longer shown
-        for id in ids { programs[id] = found[id] ?? []; loadedBucket[id] = b }
+        var all = programs                    // one change of the observed dictionary for the whole batch, not one per row
+        for id in ids {
+            let list = found[id] ?? []
+            all[id] = list; loadedBucket[id] = b
+            let box = programsBox(for: id)
+            if box.programs != list { box.programs = list }
+        }
+        programs = all
         if !pending.isEmpty { scheduleFlush() }
     }
 

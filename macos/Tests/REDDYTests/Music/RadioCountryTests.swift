@@ -23,7 +23,7 @@ import Foundation
     }
 
     @Test @MainActor func choosingTheSameCountryTwiceChangesNothing() {
-        let defaults = UserDefaults(suiteName: "radio-country-test-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "radio-country-test-\(UUID().uuidString)")!
         let c = MusicRegionChoice(defaults: defaults, locale: Locale(identifier: "en_US"))
         #expect(c.set("jp") == true)
         #expect(c.set("jp") == false)

@@ -293,7 +293,7 @@ import Foundation
 }
 
 @Suite struct ConnectionPacerTests {
-    private func pacer() -> ConnectionPacer { ConnectionPacer(defaults: UserDefaults(suiteName: "pacer-\(UUID().uuidString)")!) }
+    private func pacer() -> ConnectionPacer { ConnectionPacer(defaults: UserDefaults.test(suiteName: "pacer-\(UUID().uuidString)")!) }
 
     @Test func noWaitBeforeTheFirstStreamAndAShortOneAfterAClose() {
         let p = pacer(), a = UUID(), t = Date()
@@ -321,10 +321,10 @@ import Foundation
     @Test func providersAreIndependentAndTheLessonSurvivesARestart() {
         let suite = "pacer-\(UUID().uuidString)"
         let a = UUID(), b = UUID()
-        let one = ConnectionPacer(defaults: UserDefaults(suiteName: suite)!)
+        let one = ConnectionPacer(defaults: UserDefaults.test(suiteName: suite)!)
         one.recordBusy(a)
         #expect(one.gap(for: b) == ConnectionPacer.initial)
-        #expect(ConnectionPacer(defaults: UserDefaults(suiteName: suite)!).gap(for: a) == one.gap(for: a))
+        #expect(ConnectionPacer(defaults: UserDefaults.test(suiteName: suite)!).gap(for: a) == one.gap(for: a))
     }
 }
 

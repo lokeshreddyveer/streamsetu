@@ -54,7 +54,7 @@ struct OnlineSubtitles: Sendable {
         let (file, fileStatus) = try await HTTPClient.app.exchange(URLRequest(url: url, timeoutInterval: 20))
         guard fileStatus == 200, !file.isEmpty else { throw Failure.message("OpenSubtitles sent no file.") }          // an error page is never saved as a subtitle
         let out = FileManager.default.temporaryDirectory.appendingPathComponent("\(hit.fileID).srt")
-        try file.write(to: out)
+        try file.write(to: out, options: .atomic)
         return out
     }
 }

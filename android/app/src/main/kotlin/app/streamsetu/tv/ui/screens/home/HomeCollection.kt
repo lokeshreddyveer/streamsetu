@@ -90,13 +90,17 @@ fun HomeCollectionScreen(id: String, c: AppContainer, nav: Navigator, initialOnl
                     Box(continueItemMotion()) { LandscapeCard(r.playable.title, r.subtitle, r.playable.artworkUrl, { play(c, nav, r.playable) }, progress = if (r.isNew) 0f else r.progress.fraction, badge = if (r.isNew) "NEW" else null, width = 220.dp, onLongClick = t?.let { { longOn(it, RowKind.CONTINUE) } }, itemId = when (val p = r.playable) { is app.streamsetu.core.model.MoviePlayable -> p.movie.id; is EpisodePlayable -> p.series.id; else -> null },
                         cardModifier = Modifier.removeFromContinueAction { vm.removeFromContinue(r.playable.id) }) }
                 } else itemsIndexed(items, key = { _, it -> it.id }) { i, f ->
-                    Box(Modifier.then(if (i == focusedAt.coerceAtMost(items.lastIndex)) Modifier.focusRequester(neighbour) else Modifier).onFocusChanged { if (it.hasFocus) focusedAt = i }) { FavCard(f, c, nav, row, ::longOn) }
+                    // Only whether this card is the one the remote returns to is read here (derived from the focused position), so a focus step recomposes the two cards whose answer
+                    // changes, not every card of the row.
+                    val last = items.lastIndex
+                    val isNeighbour by remember(i, last) { derivedStateOf { i == focusedAt.coerceAtMost(last) } }
+                    Box(Modifier.then(if (isNeighbour) Modifier.focusRequester(neighbour) else Modifier).onFocusChanged { if (it.hasFocus) focusedAt = i }) { FavCard(f, c, nav, row, ::longOn) }
                 }
             }
         }
         }
         HomeMenuHost(menuTarget, menuRow, vm, c, nav) { menuTarget = null }
         if (clearAsk) ClearContinueConfirm(vm) { clearAsk = false }
-        Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { ContinueUndoBar(vm, tv = !app.streamsetu.tv.ui.phone.isPhoneDevice(androidx.compose.ui.platform.LocalContext.current)) }
+        Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { ContinueUndoBar(vm) }
     }
 }

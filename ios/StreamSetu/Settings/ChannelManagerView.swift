@@ -26,9 +26,10 @@ struct ChannelManagerView: View {
     }
 
     var body: some View {
+        let rows = shown          // once per body (it was filtered twice)
         List {
             Section { Picker("Show", selection: $filter) { ForEach(Filter.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).listRowBackground(Color.clear).atlas("control.ios.channelManager.filter") }.glossRow()
-            ForEach(shown.prefix(400)) { c in
+            ForEach(rows.prefix(400)) { c in
                 Button { editing = c } label: {
                     HStack(spacing: 12) {
                         ChannelLogo(url: c.logoURL, name: c.name, size: 36)
@@ -46,13 +47,13 @@ struct ChannelManagerView: View {
                 }
                 .atlas("control.ios.channelManager.edit")
             }
-            if shown.count > 400 { Text("Showing 400 of \(shown.count). Search to narrow it down.").font(.caption).foregroundStyle(.secondary) }
+            if rows.count > 400 { Text("Showing 400 of \(rows.count). Search to narrow it down.").font(.caption).foregroundStyle(.secondary) }
         }
         .listStyle(.plain)
         .navigationTitle("Channel Manager").atlasScreen("screen.ios.settings.channelManager").themed("Channel Manager")
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search channels")
         .sheet(item: $editing) { c in ChannelEditSheet(channel: c) { Task { await load() } } }
-        .task(id: state.catalogVersion) { await load() }
+        .taskWhenShown(id: state.catalogVersion) { await load() }
     }
 
     private func setHidden(_ c: Channel, _ on: Bool) {

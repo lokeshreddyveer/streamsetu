@@ -34,7 +34,6 @@ import androidx.compose.ui.unit.sp
 import app.streamsetu.core.data.smartmix.ShelfView
 import app.streamsetu.core.ui.motion.LocalReducedMotion
 import app.streamsetu.tv.ui.i18n.I18n
-import app.streamsetu.tv.ui.phone.Ph
 import app.streamsetu.tv.ui.theme.Tokens
 
 /** "Ranking for <shelf title>", the label of the control as a group. */
@@ -77,10 +76,9 @@ fun ShelfViewSwitch(shelfTitle: String, view: ShelfView, tv: Boolean, onView: (S
             for ((v, label, spoken, tag) in listOf(Quad(ShelfView.ALL_TIME, "All time", "All time top", "chip-all-time"), Quad(ShelfView.WEEKLY, "This week", "Trending this week", "chip-weekly"))) {
                 val on = view == v
                 val sem = Modifier.width(segW).fillMaxHeight().testTag(tag).semantics(mergeDescendants = true) { contentDescription = I18n.tr(spoken); role = Role.RadioButton; selected = on }
-                val text: @Composable () -> Unit = { Label(label, if (tv) Tokens.small else 13.sp, Tokens.text, if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
-                if (tv) Focusable({ select(v) }, sem.then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier), shape = shape, container = androidx.compose.ui.graphics.Color.Transparent,
+                val text: @Composable () -> Unit = { Label(label, Tokens.small, Tokens.text, if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1) }
+                Focusable({ select(v) }, sem.then(if (down != null) Modifier.focusProperties { this.down = down } else Modifier), shape = shape, container = androidx.compose.ui.graphics.Color.Transparent,
                     focusedContainer = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.18f), scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = true, ringBand = false) { _ -> Box(Modifier.fillMaxSize(), Alignment.Center) { text() } }
-                else Box(sem.clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.RadioButton) { select(v) }, Alignment.Center) { text() }
             }
         }
     }
@@ -99,18 +97,18 @@ private operator fun Quad.component4() = d
 @Composable
 fun ShelfHeader(title: String, subtitle: String?, view: ShelfView?, tv: Boolean, onView: (ShelfView) -> Unit, onSeeAll: (() -> Unit)?, modifier: Modifier = Modifier, firstTile: FocusRequester? = null) {
     val stack = LocalDensity.current.fontScale >= 1.5f
-    val start = if (tv) Tokens.safeHorizontal else Ph.gutter
-    Column(modifier.fillMaxWidth().padding(start = start, end = if (tv) Tokens.safeHorizontal else Ph.gutter)) {
+    val start = Tokens.safeHorizontal
+    Column(modifier.fillMaxWidth().padding(start = start, end = Tokens.safeHorizontal)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Label(title, if (tv) Tokens.title else 20.sp, Tokens.text, FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f).semantics { heading() })
+            Label(title, Tokens.title, Tokens.text, FontWeight.SemiBold, maxLines = 2, modifier = Modifier.weight(1f).semantics { heading() })
             if (onSeeAll != null) {
-                if (tv) Focusable(onSeeAll, Modifier.testTag("see-all").then(if (firstTile != null) Modifier.focusProperties { down = firstTile } else Modifier), shape = RoundedCornerShape(50), container = androidx.compose.ui.graphics.Color.Transparent, focusedContainer = androidx.compose.ui.graphics.Color.White, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { f ->
+                Focusable(onSeeAll, Modifier.testTag("see-all").then(if (firstTile != null) Modifier.focusProperties { down = firstTile } else Modifier), shape = RoundedCornerShape(50), container = androidx.compose.ui.graphics.Color.Transparent, focusedContainer = androidx.compose.ui.graphics.Color.White, scaleOnFocus = 1f, style = TvFocusStyle.DENSE, showRing = false, ringBand = false) { f ->
                     Label("See all ›", Tokens.small, if (f) Tokens.onBright else Tokens.accent, FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp))
-                } else Box(Modifier.heightIn(min = 48.dp).testTag("see-all").clickable(role = Role.Button, onClick = onSeeAll).padding(start = 8.dp), Alignment.CenterEnd) { Label("See all ›", Ph.small, Tokens.accent, FontWeight.Medium, maxLines = 1) }
+                }
             }
         }
         if (view != null) {
-            val sub: @Composable () -> Unit = { if (subtitle != null) Label(subtitle, if (tv) Tokens.small else Ph.small, Tokens.textSecondary, maxLines = 2, modifier = Modifier.testTag("shelf-subtitle")) }
+            val sub: @Composable () -> Unit = { if (subtitle != null) Label(subtitle, Tokens.small, Tokens.textSecondary, maxLines = 2, modifier = Modifier.testTag("shelf-subtitle")) }
             val sw: @Composable () -> Unit = { ShelfViewSwitch(title, view, tv, onView, down = firstTile) }
             if (stack) Column(Modifier.heightIn(min = 30.dp)) { sub(); sw() }
             else Row(Modifier.fillMaxWidth().heightIn(min = 30.dp), verticalAlignment = Alignment.CenterVertically) { Box(Modifier.weight(1f)) { sub() }; sw() }

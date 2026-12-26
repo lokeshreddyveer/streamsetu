@@ -97,7 +97,7 @@ import CoreGraphics
             let next = ISO8601DateFormatter().string(from: Date().addingTimeInterval(3 * 86400 + 3600))
             store.put(series.id, "nextepisode", value: next, source: .tvdb, quality: 1, keep: 86400)
         }
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "tp-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "tp-\(UUID().uuidString)")!)
         state.reload(); state.loaded = true
         return World(container: c, state: state, artwork: artwork, movie: movie, series: series, artworkRoot: root)
     }

@@ -96,7 +96,10 @@ enum HardwareDecoding: String, CaseIterable, Identifiable {
 enum DeinterlaceMode: String, CaseIterable, Identifiable {
     case automatic = "Automatic", on = "On", off = "Off"
     var id: String { rawValue }
-    func isOn(live: Bool) -> Bool { self == .on || (self == .automatic && live) }
+    /// On treats every frame as interlaced (for a recording that shows combing but is not marked as interlaced).
+    var forced: Bool { self == .on }
+    /// Automatic leaves the decision to the player, which deinterlaces only the pictures the stream marks as interlaced and leaves progressive ones alone.
+    var detects: Bool { self == .automatic }
 }
 
 enum VideoQualityPreference: String, CaseIterable, Identifiable {
@@ -167,7 +170,9 @@ enum RenderingProfile: String, CaseIterable, Identifiable {
     /// libmpv options for the scalers.
     var mpvOptions: [(String, String)] {
         switch self {
-        case .performance: [("scale", "bilinear"), ("cscale", "bilinear"), ("dscale", "bilinear"), ("correct-downscaling", "no")]
+        // The picture is drawn by libmpv's software renderer, which ignores scale/cscale/dscale (those belong to the GPU renderer) and converts colour with swscale (`sws-scaler`).
+        // Bilinear chroma there costs about a quarter of the default conversion where zimg is not built in (the iPhone), and the picture stays within 43 dB of the default.
+        case .performance: [("scale", "bilinear"), ("cscale", "bilinear"), ("dscale", "bilinear"), ("correct-downscaling", "no"), ("sws-scaler", "bilinear")]
         case .balanced: [("scale", "spline36"), ("cscale", "bilinear"), ("dscale", "mitchell"), ("correct-downscaling", "yes")]
         case .highQuality: [("scale", "ewa_lanczossharp"), ("cscale", "ewa_lanczossharp"), ("dscale", "mitchell"), ("correct-downscaling", "yes")]
         }

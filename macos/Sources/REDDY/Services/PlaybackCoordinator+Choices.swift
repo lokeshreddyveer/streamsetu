@@ -75,7 +75,11 @@ extension PlaybackCoordinator {
             let done = outcome == "ended" ? 100 : ((duration ?? 0) > 0 ? min(100, position / (duration ?? 1) * 100) : 0)
             onWatchEvent?(.stopped(item, progress: done))
         }
-        if let id = sessionID { try? historyRepo.endSession(id: id, outcome: outcome, error: error); sessionID = nil }
+        if let ref = session {
+            session = nil
+            let repo = historyRepo
+            Self.progressQueue.async { if let id = ref.id { try? repo.endSession(id: id, outcome: outcome, error: error) } }
+        }
     }
 
     func cancelWork() {

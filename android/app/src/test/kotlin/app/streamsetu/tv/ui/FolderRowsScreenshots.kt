@@ -15,9 +15,6 @@ import androidx.compose.ui.unit.dp
 import app.streamsetu.core.data.repo.smartmix.FolderNaming
 import app.streamsetu.tv.ui.components.Label
 import app.streamsetu.tv.ui.components.PosterCard
-import app.streamsetu.tv.ui.phone.Ph
-import app.streamsetu.tv.ui.phone.PhoneFolderHeader
-import app.streamsetu.tv.ui.phone.PhonePoster
 import app.streamsetu.tv.ui.screens.folders.*
 import app.streamsetu.tv.ui.theme.Accent
 import app.streamsetu.tv.ui.theme.Theme
@@ -77,20 +74,9 @@ class FolderRowsScreenshots {
         }
     }
 
-    @Composable private fun PhoneScene() {
-        Column(Modifier.fillMaxSize().background(Tokens.background).padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            rows.forEach { r ->
-                PhoneFolderHeader(r) {}
-                if (!r.locked) LazyRow(contentPadding = PaddingValues(horizontal = Ph.gutter), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    items(5) { i -> PhonePoster(titles[i], null, {}, Modifier.width(112.dp), subtitle = (2020 + i).toString()) }
-                }
-            }
-        }
-    }
-
     private fun scene(tv: Boolean, theme: Theme, accent: Accent, projector: Boolean, name: String) {
         UiScale.apply(1280f, 720f); Tokens.apply(theme, accent, projector)
-        rule.setContent { if (tv) TvScene() else PhoneScene() }
+        rule.setContent { TvScene() }
         val b = shot(name)
         assertTrue("$name drew something", lit(b) > 200)
     }
@@ -98,9 +84,6 @@ class FolderRowsScreenshots {
     @Test fun tvAmoledBlue() = scene(true, Theme.AMOLED, Accent.BLUE, false, "tv-folder-rows-amoled-blue")
     @Test fun tvCinematicEmber() = scene(true, Theme.CINEMATIC, Accent.EMBER, false, "tv-folder-rows-cinematic-ember")
     @Test fun tvProjector() = scene(true, Theme.AMOLED, Accent.BLUE, true, "tv-folder-rows-projector")
-    @Test fun phoneAmoledBlue() = scene(false, Theme.AMOLED, Accent.BLUE, false, "phone-folder-rows-amoled-blue")
-    @Test fun phoneCinematicEmber() = scene(false, Theme.CINEMATIC, Accent.EMBER, false, "phone-folder-rows-cinematic-ember")
-    @Test fun phoneProjector() = scene(false, Theme.AMOLED, Accent.BLUE, true, "phone-folder-rows-projector")
 
     @Test fun headerSpeaksTheCountInWordsAndHidesItForALockedFolder() {
         assertEquals("4K UHD EN, 1,058 titles", folderRowDescription(rows[0]))

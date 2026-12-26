@@ -16,14 +16,15 @@ struct GuideScreen: View {
 }
 
 /// Fixed channel labels on the left, a time grid on the right that moves horizontally.
+/// The screen is split by what each part reads: the toolbar and the ruler read the time window, the now line reads its own clock, the list reads the
+/// channels and each row reads its own programmes. A horizontal scroll, a batch of programmes or the clock moving re-draws those parts, never the
+/// thousands-long channel list around them.
 private struct GuideScreenContent: View {
     @Environment(\.container) private var container
     @Environment(AppState.self) private var state
     @Environment(AppRouter.self) private var router
     @Environment(AppSettings.self) private var settings
-    @Environment(\.reddyAccent) private var accent
     @Bindable var vm: GuideViewModel
-    @State private var clock = Date()
 
     private var reloadKey: String { "\(vm.uid)-\(state.catalogVersion)-\(String(describing: scope))-\(state.activeSourceID?.uuidString ?? "")" }
 
@@ -37,7 +38,7 @@ private struct GuideScreenContent: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            toolbar
+            GuideToolbar(vm: vm)
             Rectangle().fill(ColorTokens.line).frame(height: 1)
             GuideFreshnessBanner()
             if !state.hasLibrary {
@@ -60,13 +61,44 @@ private struct GuideScreenContent: View {
             if !Task.isCancelled { vm.markLoaded(reloadKey) }
         }
         .onDisappear { vm.trimForRetention() }
-        .task { while !Task.isCancelled { try? await Task.sleep(nanoseconds: 30_000_000_000); clock = Date() } }
         .onChange(of: settings.guideHoursVisible) { _, v in vm.hours = v }
     }
 
-    // MARK: toolbar
+    // MARK: grid
 
-    private var toolbar: some View {
+    private var grid: some View {
+        GeometryReader { g in
+            let track = max(300, g.size.width - LayoutTokens.guideChannelWidth)
+            VStack(spacing: 0) {
+                GuideRuler(vm: vm)
+                ZStack(alignment: .topLeading) {
+                    GuideChannelList(vm: vm)
+                    GuideNowMarker(vm: vm)
+                }
+            }
+            .onAppear { vm.trackWidth = track }
+            .onChange(of: track) { _, t in vm.trackWidth = t }
+            // Horizontal scrolling moves the time window only over the timeline itself: the monitor checks that the pointer is inside this area, so the toolbar and every other control
+            // in the window keep their own scroll events.
+            .background(TimelineScrollArea { dx in vm.scroll(points: dx) })
+        }
+    }
+
+    private var empty: some View {
+        let favorites = scope == .favorites
+        return EmptyStateView(symbol: "calendar.badge.exclamationmark", title: favorites ? "No favorite channels" : "No programme guide for this view",
+                              message: favorites ? "Favorite a few channels to see their schedules here."
+                                                 : "Your provider hasn't supplied guide data for these channels, or it is still downloading. You can add a guide (XMLTV) address under Account → Manage playlists.",
+                              actionTitle: favorites ? nil : "Manage playlists") { router.modal = .playlists }
+    }
+}
+
+/// Title, earlier/later, day menu, Now and hours visible. Reads the time window (for the day label), so it is re-drawn as the window moves, on its own.
+private struct GuideToolbar: View {
+    @Environment(AppSettings.self) private var settings
+    let vm: GuideViewModel
+
+    var body: some View {
         HStack(spacing: 8) {
             Text("TV Guide").font(.system(size: 23, weight: .semibold)).tracking(-0.6).lineLimit(1).accessibilityAddTraits(.isHeader)
                 .layoutPriority(-1)                               // the title gives way, so the controls are never pushed off the edge
@@ -86,38 +118,13 @@ private struct GuideScreenContent: View {
         }
         .padding(.horizontal, LayoutTokens.gutter).padding(.vertical, 10)
     }
+}
 
-    // MARK: grid
+/// The time ruler above the grid. It reads the time window, and is where a move to another two-hour bucket asks the rows on screen to read again.
+private struct GuideRuler: View {
+    let vm: GuideViewModel
 
-    private var grid: some View {
-        GeometryReader { g in
-            let track = max(300, g.size.width - LayoutTokens.guideChannelWidth)
-            VStack(spacing: 0) {
-                ruler
-                ZStack(alignment: .topLeading) {
-                    ScrollView(.vertical) {
-                        LazyVStack(spacing: 1) {
-                            ForEach(vm.channels) { ch in
-                                GuideRow(channel: ch, programs: vm.programs[ch.id], vm: vm, isPlaying: container?.playback.currentChannel?.id == ch.id, onPlay: play)
-                                    .onAppear { vm.rowAppeared(ch.id) }
-                                    .onDisappear { vm.rowDisappeared(ch.id) }
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                    nowMarker
-                }
-            }
-            .onAppear { vm.trackWidth = track }
-            .onChange(of: track) { _, t in vm.trackWidth = t }
-            .onChange(of: vm.bucket) { _, _ in vm.windowMoved() }
-            // Horizontal scrolling moves the time window only over the timeline itself: the monitor checks that the pointer is inside this area, so the toolbar and every other control
-            // in the window keep their own scroll events.
-            .background(TimelineScrollArea { dx in vm.scroll(points: dx) })
-        }
-    }
-
-    private var ruler: some View {
+    var body: some View {
         HStack(spacing: 0) {
             Text(vm.windowStart.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))).font(Typography.captionMedium).foregroundStyle(ColorTokens.textSecondary)
                 .frame(width: LayoutTokens.guideChannelWidth, height: 28, alignment: .leading).padding(.leading, 12).background(ColorTokens.panel)
@@ -130,33 +137,55 @@ private struct GuideScreenContent: View {
             }.frame(width: vm.trackWidth, height: 28).clipped()
         }
         .background(ColorTokens.background).overlay(alignment: .bottom) { Rectangle().fill(ColorTokens.line).frame(height: 1) }
+        .onChange(of: vm.bucket) { _, _ in vm.windowMoved() }
     }
 
     private var ticks: [Date] {
         let first = GuideViewModel.snap(vm.windowStart)
         return stride(from: 0.0, through: vm.hours * 3600 + 1800, by: 1800).map { first.addingTimeInterval($0) }.filter { $0 >= vm.windowStart && $0 < vm.windowEnd }
     }
+}
 
-    @ViewBuilder private var nowMarker: some View {
+/// The channel rows. Reads only the channel list: what each row shows (its programmes, the time window, whether it is playing) is read by the row.
+private struct GuideChannelList: View {
+    @Environment(\.container) private var container
+    let vm: GuideViewModel
+
+    var body: some View {
+        ScrollView(.vertical) {
+            LazyVStack(spacing: 1) {
+                ForEach(vm.channels) { ch in
+                    GuideRow(channel: ch, vm: vm, onPlay: play)
+                        .onAppear { vm.rowAppeared(ch.id) }
+                        .onDisappear { vm.rowDisappeared(ch.id) }
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+    }
+
+    private func play(_ ch: Channel) { container?.playback.play(channel: ch, queue: vm.channels) }
+}
+
+/// The line at the current time. It keeps its own clock (moved every 30 seconds), so the clock re-draws only this line.
+private struct GuideNowMarker: View {
+    @Environment(\.reddyAccent) private var accent
+    let vm: GuideViewModel
+    @State private var clock = Date()
+
+    var body: some View {
+        // The zero-size base keeps this view (and so its clock task) present while the line is outside the window.
+        ZStack(alignment: .topLeading) { Color.clear.frame(width: 0, height: 0); marker }
+            .task { clock = Date(); while !Task.isCancelled { try? await Task.sleep(nanoseconds: 30_000_000_000); clock = Date() } }
+    }
+
+    @ViewBuilder private var marker: some View {
         let x = vm.x(for: clock)
         if x >= 0 && x <= vm.trackWidth {
             VStack(spacing: 0) { PulsingDot(color: accent); Rectangle().fill(accent).frame(width: 2) }
                 .offset(x: LayoutTokens.guideChannelWidth + x - 4).allowsHitTesting(false).accessibilityHidden(true)
         }
     }
-
-    private var empty: some View {
-        let favorites = scope == .favorites
-        return EmptyStateView(symbol: "calendar.badge.exclamationmark", title: favorites ? "No favorite channels" : "No programme guide for this view",
-                              message: favorites ? "Favorite a few channels to see their schedules here."
-                                                 : "Your provider hasn't supplied guide data for these channels, or it is still downloading. You can add a guide (XMLTV) address under Account → Manage playlists.",
-                              actionTitle: favorites ? nil : "Manage playlists") { router.modal = .playlists }
-    }
-
-    // MARK: actions
-
-    private func play(_ ch: Channel) { container?.playback.play(channel: ch, queue: vm.channels) }
-
 }
 
 

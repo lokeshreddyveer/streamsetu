@@ -96,7 +96,7 @@ private func dict(_ s: String) throws -> [String: Any] { try #require(try obj(s)
 @Suite struct HomeCompositionTests {
 
     @Test func theChartCountryStartsAsWorldwideAndTheSystemRegionOnlyServesSearches() {
-        let d = UserDefaults(suiteName: "region-default-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "region-default-\(UUID().uuidString)")!
         #expect(MusicDiscoveryRegion.current(defaults: d, locale: Locale(identifier: "en_IN")) == MusicDiscoveryRegion.worldwide, "no country is chosen on first run, whatever the system region")
         d.set("fr", forKey: MusicDiscoveryRegion.defaultsKey)
         #expect(MusicDiscoveryRegion.current(defaults: d) == "fr")
@@ -108,7 +108,7 @@ private func dict(_ s: String) throws -> [String: Any] { try #require(try obj(s)
     }
 
     @MainActor @Test func discoverySourcesFeedHomeButNeverBecomeTheBrowsingSource() {
-        let r = MusicRegistry(defaults: UserDefaults(suiteName: "disc.\(UUID().uuidString)") ?? .standard)
+        let r = MusicRegistry(defaults: UserDefaults.test(suiteName: "disc.\(UUID().uuidString)") ?? .standard)
         MusicDiscoveryBuiltIns.register(into: r)
         r.register(AudiusProvider())
         for p in r.all { r.setEnabled(true, id: p.id) }

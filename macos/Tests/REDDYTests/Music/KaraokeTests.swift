@@ -471,7 +471,7 @@ private final class FakeDownloader: MusicKaraokeFileDownloading, @unchecked Send
     }
 
     @MainActor @Test func centreWithoutAModelDoesNothing() async {
-        let defaults = UserDefaults(suiteName: "karaoke-tests-" + UUID().uuidString) ?? .standard
+        let defaults = UserDefaults.test(suiteName: "karaoke-tests-" + UUID().uuidString) ?? .standard
         let c = MusicKaraokeCenter(models: MusicKaraokeModelManager(directory: tempDir(), catalog: []),
                                    cache: MusicKaraokeCache(directory: tempDir()), defaults: defaults)
         c.setEnabled(true)

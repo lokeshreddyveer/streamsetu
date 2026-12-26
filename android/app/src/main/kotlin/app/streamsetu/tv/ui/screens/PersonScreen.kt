@@ -25,7 +25,6 @@ import app.streamsetu.tv.nav.Navigator
 import app.streamsetu.tv.nav.Overlay
 import app.streamsetu.tv.ui.components.Label
 import app.streamsetu.tv.ui.components.PosterCard
-import app.streamsetu.tv.ui.phone.PhonePoster
 import app.streamsetu.tv.ui.theme.Tokens
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers

@@ -290,7 +290,7 @@ import AppKit
     // Changed: parking is opt-in (services.parking.enabled, default off); this test turns it on with its own defaults.
     @Test func aWebViewIsParkedInTheWindowNotRemovedWhenTheWindowExists() {
         _ = NSApplication.shared
-        let d = UserDefaults(suiteName: "parking-\(UUID())")!; d.set(true, forKey: ServiceWebParking.defaultsKey)
+        let d = UserDefaults.test(suiteName: "parking-\(UUID())")!; d.set(true, forKey: ServiceWebParking.defaultsKey)
         ServiceWebParking.shared.defaults = d
         defer { ServiceWebParking.shared.defaults = .standard }
         let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
@@ -304,7 +304,7 @@ import AppKit
     }
 
     @Test func parkingIsOffByDefaultAndDetachesInstead() {
-        let d = UserDefaults(suiteName: "parking-\(UUID())")!
+        let d = UserDefaults.test(suiteName: "parking-\(UUID())")!
         #expect(!ServiceWebParking.isEnabled(d), "experimental: off until the integrator flips the default")
         let host = NSView(), web = NSView(); host.addSubview(web)
         ServiceWebParking.shared.defaults = d; defer { ServiceWebParking.shared.defaults = .standard }
@@ -364,7 +364,7 @@ import AppKit
             playing = await web.requestMediaPlaybackState() == .playing
         }
         #expect(playing, "playing before it is parked")
-        let d = UserDefaults(suiteName: "bgaudio-\(UUID())")!; d.set(parked, forKey: ServiceWebParking.defaultsKey)
+        let d = UserDefaults.test(suiteName: "bgaudio-\(UUID())")!; d.set(parked, forKey: ServiceWebParking.defaultsKey)
         ServiceWebParking.shared.defaults = d; defer { ServiceWebParking.shared.defaults = .standard }
         m.serviceBecameHidden(); ServiceWebParking.shared.park(web)          // what leaving the service does (parks when parking is on, detaches otherwise)
         let t0 = await time(web)

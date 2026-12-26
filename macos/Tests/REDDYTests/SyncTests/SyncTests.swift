@@ -97,6 +97,15 @@ import Foundation
         #expect(Set(due) == ["stale", "never"])
     }
 
+    @Test func partialSyncIsRetriedSoonButCompletedOneWaits() {
+        let now = Date()
+        func src(_ name: String, status: String, ago: TimeInterval) -> PlaylistSource { PlaylistSource(name: name, type: .m3uRemote, baseURL: "x", lastSync: now.addingTimeInterval(-ago), syncStatus: status) }
+        let list = [src("partialSoon", status: "partial", ago: 5 * 60), src("partialDue", status: "partial", ago: 20 * 60), src("completed", status: "completed", ago: 20 * 60)]
+        #expect(Set(SyncScheduler.dueSources(list, now: now, interval: 12 * 3600).map(\.name)) == ["partialDue"])
+        // a window shorter than the retry wait still applies to partial sources
+        #expect(Set(SyncScheduler.dueSources(list, now: now, interval: 600).map(\.name)) == ["partialDue", "completed"])
+    }
+
     @Test func removingASourceDeletesItsFileAndSecrets() throws {
         let c = try container()
         let src = try c.sources.addM3UFile(name: "Local", fileURL: try playlist(Self.sample))

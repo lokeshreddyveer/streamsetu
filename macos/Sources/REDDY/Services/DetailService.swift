@@ -9,6 +9,8 @@ actor DetailService {
     private var seriesTasks: [String: Task<SeriesDetail, Error>] = [:]
     /// Trailer, cast and similar facts the provider sent, kept for the session (they are not stored with the catalog).
     private var extrasCache: [String: ProviderExtras] = [:]
+    /// Extras requests on their way, so callers that ask together share one provider request.
+    private var extrasTasks: [String: Task<ProviderExtras?, Never>] = [:]
     private let movieTTL: TimeInterval = 7 * 86400
     private let seriesTTL: TimeInterval = 12 * 3600
 
@@ -62,19 +64,34 @@ actor DetailService {
     private func remember(_ id: String, _ e: ProviderExtras) { extrasCache[id] = e }
 
     /// What the provider says about a movie beyond the basics. Asks the provider again when the details were served from the cache.
+    /// A title page asks for the extras from three places at once (the facts, More Like This, the trailer). One provider request answers all of them,
+    /// and a details read already on its way (which saves the extras too) is waited for instead of asking again.
     func extras(movie id: String) async -> ProviderExtras? {
         if let e = extrasCache[id] { return e }
-        guard let m = try? catalog.movie(id: id), let source = try? catalog.source(id: m.sourceID),
-              let e = try? await sources.makeProvider(for: source).movieDetail(m).extras else { return nil }
-        extrasCache[id] = e
-        return e
+        if let t = movieTasks[id] { _ = try? await t.value; if let e = extrasCache[id] { return e } }
+        return await sharedExtras("m:" + id, id: id) { [catalog, sources] in
+            guard let m = try? catalog.movie(id: id), let source = try? catalog.source(id: m.sourceID) else { return nil }
+            return try? await sources.makeProvider(for: source).movieDetail(m).extras
+        }
     }
 
     func extras(series id: String) async -> ProviderExtras? {
         if let e = extrasCache[id] { return e }
-        guard let s = try? catalog.seriesItem(id: id), let source = try? catalog.source(id: s.sourceID),
-              let e = try? await sources.makeProvider(for: source).seriesDetail(s).extras else { return nil }
-        extrasCache[id] = e
+        if let t = seriesTasks[id] { _ = try? await t.value; if let e = extrasCache[id] { return e } }
+        return await sharedExtras("s:" + id, id: id) { [catalog, sources] in
+            guard let s = try? catalog.seriesItem(id: id), let source = try? catalog.source(id: s.sourceID) else { return nil }
+            return try? await sources.makeProvider(for: source).seriesDetail(s).extras
+        }
+    }
+
+    /// Runs `fetch` once per key while it is in flight; every asker gets the same answer. A found answer is kept for the session as before.
+    private func sharedExtras(_ key: String, id: String, _ fetch: @escaping @Sendable () async -> ProviderExtras?) async -> ProviderExtras? {
+        if let t = extrasTasks[key] { return await t.value }
+        let task = Task<ProviderExtras?, Never> { await fetch() }
+        extrasTasks[key] = task
+        let e = await task.value
+        extrasTasks[key] = nil
+        if let e { extrasCache[id] = e }
         return e
     }
 }

@@ -1,2 +1,2 @@
-CONTACT_EMAIL=contact@lokeshreddy.dev
-UPDATED=22 November 2026
+CONTACT_EMAIL=contact@reddyapps.app
+UPDATED=25 December 2026

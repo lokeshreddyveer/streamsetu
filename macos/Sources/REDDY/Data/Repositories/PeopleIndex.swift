@@ -9,24 +9,59 @@ struct PeopleIndex: Sendable {
 
     static func norm(_ name: String) -> String { MetadataNormalizer.normalize(name) }
 
+    /// The names a title keeps: at most 40, at least three letters once normalised, each once.
+    private static func kept(_ names: [String]) -> [(name: String, norm: String)] {
+        var seen = Set<String>(), out: [(String, String)] = []
+        for name in names.prefix(40) {
+            let n = norm(name)
+            guard n.count >= 3, seen.insert(n).inserted else { continue }
+            out.append((name, n))
+        }
+        return out
+    }
+
     /// Replaces what is known about the people in one title, and remembers that the title was looked at.
     func save(itemID: String, kind: ContentKind, sourceID: UUID, names: [String]) throws {
         let source = sourceID.uuidString.lowercased()
         try db.write { c in
             try c.execute("DELETE FROM people WHERE item_id=?", [itemID])
-            var seen = Set<String>()
-            for name in names.prefix(40) {
-                let n = Self.norm(name)
-                guard n.count >= 3, seen.insert(n).inserted else { continue }
+            for (name, n) in Self.kept(names) {
                 try c.execute("INSERT OR IGNORE INTO people(item_id, kind, source_id, name, norm) VALUES(?,?,?,?,?)", [itemID, kind.rawValue, source, name, n])
             }
             try c.execute("INSERT OR REPLACE INTO people_done(item_id, source_id, done_at) VALUES(?,?,?)", [itemID, source, Date()])
         }
     }
 
-    /// Series names that came with a playlist's series list. Each series is saved with the people it came with.
+    /// Series names that came with a playlist's series list. Each series is saved with the people it came with, but only when they differ from what is stored
+    /// (a refresh of an unchanged playlist writes nothing), and many titles share one transaction instead of one commit each (a large playlist wrote over a gigabyte).
     func saveSeries(_ people: [String: [String]], sourceID: UUID) {
-        for (id, names) in people where !names.isEmpty { try? save(itemID: id, kind: .series, sourceID: sourceID, names: names) }
+        let source = sourceID.uuidString.lowercased()
+        let items = people.filter { !$0.value.isEmpty }.map { (id: $0.key, kept: Self.kept($0.value)) }
+        let batch = 400
+        var start = 0
+        while start < items.count {
+            let slice = Array(items[start..<min(start + batch, items.count)])
+            start += batch
+            let marks = slice.map { _ in "?" }.joined(separator: ",")
+            let ids: [(any SQLConvertible)?] = slice.map { $0.id }
+            let stored: (names: [String: Set<String>], done: Set<String>) = (try? db.read { c in
+                var names: [String: Set<String>] = [:]
+                for (id, n) in try c.query("SELECT item_id, norm FROM people WHERE item_id IN (\(marks))", ids, { r in (r.string(0), r.string(1)) }) { names[id, default: []].insert(n) }
+                let done = try c.query("SELECT item_id FROM people_done WHERE item_id IN (\(marks))", ids, { r in r.string(0) })
+                return (names, Set(done))
+            }) ?? ([:], [])
+            let changed = slice.filter { !stored.done.contains($0.id) || stored.names[$0.id, default: []] != Set($0.kept.map(\.norm)) }
+            guard !changed.isEmpty else { continue }
+            try? db.write { c in
+                for item in changed {
+                    try c.execute("DELETE FROM people WHERE item_id=?", [item.id])
+                    for (name, n) in item.kept {
+                        try c.execute("INSERT OR IGNORE INTO people(item_id, kind, source_id, name, norm) VALUES(?,?,?,?,?)", [item.id, ContentKind.series.rawValue, source, name, n])
+                    }
+                    try c.execute("INSERT OR REPLACE INTO people_done(item_id, source_id, done_at) VALUES(?,?,?)", [item.id, source, Date()])
+                }
+            }
+        }
     }
 
     func markDone(itemID: String, sourceID: UUID) {

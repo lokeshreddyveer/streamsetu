@@ -96,13 +96,28 @@ final class PlexProvider: SourceProvider, @unchecked Sendable {
         let info = ((try await get("/library/metadata/\(series.providerID)", ["includeGuids": "1"])["Metadata"] as? [[String: Any]])?.first) ?? [:]
         let seasonItems = ((try await get("/library/metadata/\(series.providerID)/children")["Metadata"] as? [[String: Any]]) ?? []).filter { ($0["type"] as? String) == "season" }
         var seasons: [Season] = [], episodes: [Episode] = []
+        // Every season's episodes are asked for together (they were fetched one season after another); the answers are put back in season order.
+        struct Wanted { let key: String; let number: Int }
+        var wanted: [Wanted] = []
         for s in seasonItems {
             guard let key = (s["ratingKey"] as? String) ?? (s["ratingKey"] as? Int).map(String.init) else { continue }
             let n = (s["index"] as? Int) ?? 1
             seasons.append(Season(id: "\(series.id)|season|\(n)", seriesID: series.id, number: n, name: s["title"] as? String))
-            let eps = (try await get("/library/metadata/\(key)/children")["Metadata"] as? [[String: Any]]) ?? []
-            episodes += mapper.episodes(eps, series: series, seasonNumber: n)
+            wanted.append(Wanted(key: key, number: n))
         }
+        let mapper = self.mapper
+        let answers = try await withThrowingTaskGroup(of: (Int, [Episode]).self) { group -> [Int: [Episode]] in
+            for (i, w) in wanted.enumerated() {
+                group.addTask {
+                    let eps = (try await self.get("/library/metadata/\(w.key)/children")["Metadata"] as? [[String: Any]]) ?? []
+                    return (i, mapper.episodes(eps, series: series, seasonNumber: w.number))          // mapped here: the raw answer never leaves the task
+                }
+            }
+            var out: [Int: [Episode]] = [:]
+            for try await (i, mapped) in group { out[i] = mapped }
+            return out
+        }
+        for i in wanted.indices { episodes += answers[i] ?? [] }
         episodes.sort { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
         var updated = series
         updated.overview = (info["summary"] as? String) ?? series.overview

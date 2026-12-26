@@ -58,6 +58,29 @@ final class MusicLibrary {
     private(set) var liked: [MusicTrack] { didSet { likedStore.save(liked); likedRevision &+= 1 } }
     private(set) var playlists: [LocalPlaylist] { didSet { playlistsStore.save(playlists); playlistsRevision &+= 1 } }
     private(set) var history: [PlayRecord] { didSet { historyStore.save(history); historyRevision &+= 1 } }
+
+    /// What screens ask of the whole history, worked out once per change of it (not per body pass or per row).
+    struct HistoryIndex {
+        /// Each recording once, most recently played first.
+        var tracks: [MusicTrack] = []
+        var playCounts: [String: Int] = [:]
+        /// Recordings with at least one play that counts as listening.
+        var countedUIDs: Set<String> = []
+    }
+    @ObservationIgnored private var historyIndexMemo: (revision: Int, index: HistoryIndex)?
+    var historyIndex: HistoryIndex {
+        let revision = historyRevision          // read so a view using this is redrawn when the history changes
+        if let memo = historyIndexMemo, memo.revision == revision { return memo.index }
+        var index = HistoryIndex()
+        for r in history {
+            let uid = r.track.uid
+            if index.playCounts[uid] == nil { index.tracks.append(r.track) }
+            index.playCounts[uid, default: 0] += 1
+            if HomeTaste.counts(r) { index.countedUIDs.insert(uid) }
+        }
+        historyIndexMemo = (revision, index)
+        return index
+    }
     private(set) var followedArtists: [MusicArtist] { didSet { artistsStore.save(followedArtists); followedRevision &+= 1 } }
     private(set) var savedAlbums: [MusicAlbum] { didSet { albumsStore.save(savedAlbums); albumsRevision &+= 1 } }
     private(set) var blacklist: Set<String> { didSet { blacklistStore.save(blacklist.sorted()) } }
@@ -83,6 +106,22 @@ final class MusicLibrary {
     @ObservationIgnored lazy var playlistFolders = MusicPlaylistFolderBook(directory: directory)
     /// The person's rule-based smart playlists (their own file; only the rules are stored, the songs are worked out when the list is opened).
     @ObservationIgnored lazy var smartRules = MusicSmartRuleBook(directory: directory)
+
+    /// Decodes the library's files off the main thread; `init` then takes the results. Safe to skip, to call twice, or to be overtaken by `init`.
+    nonisolated static func preload(directory: URL) async {
+        await Task.detached(priority: .userInitiated) {
+            func file(_ n: String) -> URL { directory.appendingPathComponent(n + ".json") }
+            MusicJSONPreload.decode(file("history"), as: [PlayRecord].self)
+            MusicJSONPreload.decode(file("liked"), as: [MusicTrack].self)
+            MusicJSONPreload.decode(file("playlists"), as: [LocalPlaylist].self)
+            MusicJSONPreload.decode(file("artists"), as: [MusicArtist].self)
+            MusicJSONPreload.decode(file("albums"), as: [MusicAlbum].self)
+            let state = MusicStorage.root
+            MusicJSONPreload.decode(state.appendingPathComponent("stats.json"), as: MusicStatsFile.self)
+            MusicJSONPreload.decodePlain(state.appendingPathComponent("queue.json"), as: MusicQueue.Snapshot.self)
+            MusicJSONPreload.decodePlain(state.appendingPathComponent("queue-index.json"), as: MusicQueue.IndexRecord.self)
+        }.value
+    }
 
     init(directory: URL, debounce: Duration = .seconds(1)) {
         self.directory = directory

@@ -7,7 +7,7 @@ import Foundation
 struct ExploreTimingProbeTests {
     @Test func timeToFirstList() async {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("tp-\(UUID().uuidString)", isDirectory: true)
-        let suite = "tp.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "tp.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in [ITunesChartsDiscoveryProvider.id, JioSaavnDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id, AudiusTrendingDiscoveryProvider.id, ExploreCapabilityRegistry.spotifyRegistryID] { hub.registry.setEnabled(true, id: id) }

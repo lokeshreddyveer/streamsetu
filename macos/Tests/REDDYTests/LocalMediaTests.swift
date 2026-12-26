@@ -69,7 +69,7 @@ import Foundation
     }
 
     @Test func savedSourcesKeepTheirPasswordInTheCredentialStore() {
-        let defaults = UserDefaults(suiteName: "lm-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "lm-\(UUID().uuidString)")!
         let creds = InMemoryCredentialStore()
         let store = FileSourceStore(defaults: defaults, credentials: creds)
         let s = FileSource(kind: .webdav, name: "NAS", address: "https://nas", username: "me")

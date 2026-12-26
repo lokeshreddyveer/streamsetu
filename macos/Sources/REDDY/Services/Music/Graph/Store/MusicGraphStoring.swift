@@ -98,6 +98,8 @@ protocol MusicGraphStoring: Sendable {
     /// Follows tombstone redirects to the live entity; nil when the id is unknown.
     func resolve(_ id: MusicEntityID) async throws -> MusicEntityID?
     func entity(_ id: MusicEntityID) async throws -> MusicEntitySnapshot?
+    /// Several entities in one read (a page that needs hundreds); an id the graph does not know is left out.
+    func entities(_ ids: [MusicEntityID]) async throws -> [MusicEntityID: MusicEntitySnapshot]
     func externalIDs(of id: MusicEntityID) async throws -> [ExternalID]
     func aliases(of id: MusicEntityID) async throws -> [NameAlias]
     /// Marks an entity as referenced by the library (or not). Pinned entities are never evicted.
@@ -131,11 +133,21 @@ protocol MusicGraphStoring: Sendable {
     /// Bounded walk in both directions: depth up to 2, 40 edges per node, 400 nodes, 40 ms.
     func neighbours(of id: MusicEntityID, depth: Int, fanOut: Int) async throws -> MusicNeighbourhood
     func counts() async throws -> MusicGraphCounts
+    /// The graph's write counter: it changes with every write, so equal values mean nothing was written in between. Nil when a store cannot say.
+    func graphRevision() async -> Int?
     /// Deletes everything.
     func wipe() async throws
 }
 
 extension MusicGraphStoring {
+    func graphRevision() async -> Int? { nil }
+    /// For a store with no batch read: one by one.
+    func entities(_ ids: [MusicEntityID]) async throws -> [MusicEntityID: MusicEntitySnapshot] {
+        var out: [MusicEntityID: MusicEntitySnapshot] = [:]
+        for id in ids { if let s = try await entity(id) { out[id] = s } }
+        return out
+    }
+
     func edges(of id: MusicEntityID, predicate: MusicPredicate?, direction: MusicEdgeDirection, limit: Int, offset: Int) async throws -> [MusicEdge] {
         offset == 0 ? try await edges(of: id, predicate: predicate, direction: direction, limit: limit) : []
     }

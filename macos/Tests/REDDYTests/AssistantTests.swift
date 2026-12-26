@@ -530,6 +530,7 @@ final class ScriptedWeb: @unchecked Sendable {
 
     @Test func theInstantAnswerCanBeHandedToTheAI() async throws {
         let (c, _) = try rig()
+        c.onDeviceAssistantModelAllowed = false          // the hand-over steps below must not run the real on-device model (seconds when idle, minutes under a full run's load)
         let look: @MainActor () -> (screen: String, item: LibraryItem?, search: String?) = { ("Home", nil, nil) }
         // the instant answer is marked, and carries the words so the button can send them on
         let quick = try #require(await AssistantToolbox(container: c).fastNameReply("bigg boss telugu"))

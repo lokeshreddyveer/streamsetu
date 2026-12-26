@@ -9,7 +9,7 @@
 - **Stalker / Ministra portals**: portal address and the MAC address of the box it should act as. Live TV only for now.
 - **Jellyfin and Emby** (movies and series; server, user name and password) and **Plex** (movies and shows; server and access token). The password is kept in the system's secure storage; the sign-in token is renewed by itself.
 - **HDHomeRun tuners**, **TVHeadend** servers and **Enigma2 receivers** on your own network (live channels; the guide comes from TVHeadend's own XMLTV).
-- **WebDAV shares** (a NAS or cloud drive) and **a folder of videos on the phone**: video files appear as movies, by folder.
+- **WebDAV shares** (a NAS or cloud drive) and **a folder of videos on the device**: video files appear as movies, by folder.
 - **Extra request headers** per connection (one per line, written as `Name: value || Name: value` in the form), and an app-wide **HTTP or SOCKS proxy** that never touches addresses on your own network.
 - A **custom User-Agent** per connection, for providers that insist on a particular player.
 - **Combined libraries**: several connections shown as one library, without copying anything. A title that exists in two connections is one title to you; you choose which connection plays it.
@@ -18,7 +18,7 @@
 
 ## Watch
 
-- **Sound in the background** (phones): when you leave the app, what is playing carries on as sound, with controls on the lock screen and in the notification shade. Back from a radio station keeps it playing under a mini player; the down arrow in the player does the same for anything.
+- **Sound in the background**: when you leave the app, what is playing carries on as sound. Back from a radio station keeps it playing under a mini player; the down arrow in the player does the same for anything.
 - **Multi-View**: up to four live channels on one screen, sound from one. A provider that allows one connection plays only one of them, and the screen says so.
 - **Skip intro**: a button in the first minutes of an episode. The first time you jump forward early in a series it learns where that series' opening ends.
 - **Sleep timer**, **subtitles from a file**, **subtitle and sound timing** (mpv), and **a picture of the frame** saved to Pictures/StreamSetu.

@@ -10,6 +10,13 @@ struct MusicFilmSnapshots {
     private var absent: Set<MusicEntityID> = []
     init(store: any MusicGraphStoring) { self.store = store }
 
+    /// Reads these ids' snapshots in one call, so the `get`s that follow find them in memory. Ids not returned (not live, or merged away) fall back to `get`'s own read.
+    mutating func prefetch(_ ids: [MusicEntityID]) async {
+        let need = Array(Set(ids.filter { found[$0] == nil && !absent.contains($0) }))
+        guard need.count > 1, let got = try? await store.entities(need) else { return }
+        for (id, s) in got where s.state == .live { found[id] = s }
+    }
+
     mutating func get(_ id: MusicEntityID) async -> MusicEntitySnapshot? {
         if let s = found[id] { return s }
         if absent.contains(id) { return nil }
@@ -195,6 +202,27 @@ enum MusicFilmGraphReading {
     /// Whether `album` is still read once `n` songs are held: the cap stops the original albums, but a dubbed edition (kept by `walked` so a language chip is never empty) is always read.
     static func reads(_ album: MusicFilmAlbumItem, haveSongs n: Int) -> Bool { n < songsTotal || album.dubLanguage != nil }
 
+    /// External ids and performer edges of several recordings, read a few at a time on the store's read pool.
+    private static func trackReads(_ ids: [MusicEntityID], store: any MusicGraphStoring) async -> [MusicEntityID: (ids: [ExternalID], performers: [MusicEdge])] {
+        var out: [MusicEntityID: (ids: [ExternalID], performers: [MusicEdge])] = [:]
+        var next = 0
+        while next < ids.count, !Task.isCancelled {
+            let batch = Array(ids[next..<min(next + 6, ids.count)])
+            next += batch.count
+            await withTaskGroup(of: (MusicEntityID, [ExternalID], [MusicEdge]).self) { g in
+                for id in batch {
+                    g.addTask {
+                        let x = (try? await store.externalIDs(of: id)) ?? []
+                        let p = (try? await store.edges(of: id, predicate: .performedBy, direction: .outgoing, limit: 24)) ?? []
+                        return (id, x, p)
+                    }
+                }
+                for await (id, x, p) in g { out[id] = (x, p) }
+            }
+        }
+        return out
+    }
+
     /// Every recording on the soundtrack albums (and their editions), in album then track order, with singers and the playable copy's uid.
     static func songs(albums: [MusicFilmAlbumItem], store: any MusicGraphStoring, report: ((MusicSectionResult) async -> Void)? = nil) async throws -> [MusicFilmSongItem] {
         var snaps = MusicFilmSnapshots(store: store)
@@ -215,12 +243,20 @@ enum MusicFilmGraphReading {
                     releaseUIDs[target] = .some(MusicFilmSongRules.pickProviderUID(ids, preferring: nil))
                 }
                 let tracks = (try? await store.edges(of: target, predicate: .trackOn, direction: .incoming, limit: 200)) ?? []
+                // Everything the loop below reads for a track (its snapshot, ids and performers, then the performers' snapshots) is read ahead in a few batches.
+                let ahead = Array(NSOrderedSet(array: tracks.map(\.subject)).array.compactMap { $0 as? MusicEntityID }.prefix(songsPerAlbum * 2))
+                await snaps.prefetch(ahead)
+                let extras = await trackReads(ahead, store: store)
+                await snaps.prefetch(extras.values.flatMap { $0.performers.map(\.object) })
                 for t in tracks where rows.count < songsPerAlbum * 2 {
                     try Task.checkCancellation()
                     guard seen.insert(t.subject).inserted, let rec = await snaps.get(t.subject) else { continue }
-                    let ids = (try? await store.externalIDs(of: rec.id)) ?? []
+                    let pre = extras[rec.id]
+                    let ids: [ExternalID]
+                    if let pre { ids = pre.ids } else { ids = (try? await store.externalIDs(of: rec.id)) ?? [] }
                     let releaseUID = releaseUIDs[target] ?? nil
-                    let performers = (try? await store.edges(of: rec.id, predicate: .performedBy, direction: .outgoing, limit: 24)) ?? []
+                    let performers: [MusicEdge]
+                    if let pre { performers = pre.performers } else { performers = (try? await store.edges(of: rec.id, predicate: .performedBy, direction: .outgoing, limit: 24)) ?? [] }
                     var singers: [MusicFilmSingerRef] = []
                     for p in performers where MusicFilmSongRules.isSingerRole(p.role) {
                         if let ps = await snaps.get(p.object), !singers.contains(where: { $0.person == ps.id }) { singers.append(MusicFilmSingerRef(person: ps.id, name: ps.name, imageRef: ps.imageRef, established: !ps.provisional)) }

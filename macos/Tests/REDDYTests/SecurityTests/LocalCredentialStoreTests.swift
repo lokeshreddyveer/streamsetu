@@ -33,7 +33,7 @@ import Foundation
 
     @Test func buildsWithoutAStableIdentityNeverTouchTheKeychain() throws {
         let d = dir()
-        let defaults = UserDefaults(suiteName: "cred-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "cred-\(UUID().uuidString)")!
         let store = StandardCredentialStore(keychain: KeychainManager(service: "app.reddy.iptv.test-\(UUID().uuidString)"), local: LocalCredentialStore(directory: d), stableIdentity: false, defaults: defaults)
         try store.save(Credentials(username: "a", password: "b"), ref: "r1")
         #expect(try store.load(ref: "r1")?.password == "b")

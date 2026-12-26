@@ -94,9 +94,13 @@ actor MusicLocalSuggestions {
         lookupsDirty = true
     }
 
+    /// The transliteration key of each word seen, so a rebuild after a new batch of results only works out the new words. Bounded.
+    private var tokenKeys: [String: String] = [:]
+
     private func rebuildLookups() {
         guard lookupsDirty else { return }
         lookupsDirty = false
+        if tokenKeys.count > 200_000 { tokenKeys.removeAll(keepingCapacity: true) }
         var n: [(String, Int)] = [], t: [(String, Int)] = [], k: [(String, Int)] = [], tk: [(String, Int)] = []
         n.reserveCapacity(phrases.count); k.reserveCapacity(phrases.count)
         for (i, p) in phrases.enumerated() {
@@ -104,7 +108,8 @@ actor MusicLocalSuggestions {
             if !p.key.isEmpty { k.append((p.key, i)) }
             for tok in p.tokens {
                 t.append((tok, i))
-                let key = MusicTransliterationKey.key(word: tok)
+                let key: String
+                if let known = tokenKeys[tok] { key = known } else { key = MusicTransliterationKey.key(word: tok); tokenKeys[tok] = key }          // worked out once per word, not on every rebuild
                 if !key.isEmpty { tk.append((key, i)) }
             }
         }

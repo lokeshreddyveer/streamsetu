@@ -24,6 +24,8 @@ final class SharePlayService {
     private(set) var active = false
     private var session: GroupSession<WatchTogether>?
     private var tasks: [Task<Void, Never>] = []
+    /// The tasks of the session now joined (waiting for the player, watching its state): ended with it, so a second and a third session do not pile up behind the first.
+    private var sessionTasks: [Task<Void, Never>] = []
     private weak var container: AppContainer?
     private var starting = false
 
@@ -68,24 +70,25 @@ final class SharePlayService {
     }
 
     private func join(_ s: GroupSession<WatchTogether>, open: @escaping @MainActor (URL) -> Void) {
+        sessionTasks.forEach { $0.cancel() }; sessionTasks = []
         session = s
         s.join()
         active = true
         // The person who started it is already playing; everyone else opens the same title.
         if !starting { open(s.activity.link) }
-        tasks.append(Task { [weak self] in
+        sessionTasks.append(Task { [weak self] in
             for _ in 0..<90 {
                 if Task.isCancelled { return }
                 if let player = self?.container?.playback.activeAVPlayer, player.currentItem != nil { player.playbackCoordinator.coordinateWithSession(s); return }
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         })
-        tasks.append(Task { [weak self] in
+        sessionTasks.append(Task { [weak self] in
             for await state in s.$state.values {
-                if case .invalidated = state { self?.active = false; self?.session = nil; return }
+                if case .invalidated = state { self?.active = false; self?.session = nil; self?.sessionTasks.forEach { $0.cancel() }; self?.sessionTasks = []; return }
             }
         })
     }
 
-    func leave() { session?.leave(); active = false; session = nil }
+    func leave() { session?.leave(); active = false; session = nil; sessionTasks.forEach { $0.cancel() }; sessionTasks = [] }
 }

@@ -25,6 +25,10 @@ if [ -d "$PROJECT_ROOT/ios" ] && ls "$PROJECT_ROOT/ios/StreamSetu" >/dev/null 2>
   mkdir -p "$SNAP/ios" "$SNAP/macos/Sources"
   rsync -a --delete --exclude 'build/' --exclude 'xcuserdata/' "$PROJECT_ROOT/ios/" "$SNAP/ios/"
   rsync -a --delete "$PROJECT_ROOT/macos/Sources/REDDY/" "$SNAP/macos/Sources/REDDY/"
+  # The shared What's New notes and the translations the iOS project takes from the Mac's resources.
+  mkdir -p "$SNAP/macos/Resources"
+  rsync -a "$PROJECT_ROOT/macos/Resources/WhatsNew.json" "$SNAP/macos/Resources/WhatsNew.json"
+  rsync -a --delete "$PROJECT_ROOT/macos/Resources/Localization/" "$SNAP/macos/Resources/Localization/"
   LOG "snapshot refreshed from $PROJECT_ROOT"
 elif [ -d "$SNAP/ios/StreamSetu.xcodeproj" ]; then
   LOG "project folder not readable from here; using the last snapshot"
@@ -64,8 +68,17 @@ for f in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/"*.mobile
 done
 
 OUT="$STATE/build"
+# With no Apple account signed in to Xcode, signing goes through the App Store Connect API key (its file is read here, never printed).
+AUTH=()
+ASC_ENV="${STREAMSETU_ASC_ENV:-$HOME/Documents/keys/streamsetu-appstore/asc.env}"
+if [ -f "$ASC_ENV" ]; then
+  # shellcheck disable=SC1090
+  . "$ASC_ENV"
+  AUTH=(-authenticationKeyPath "$ASC_KEY_FILE" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+  LOG "signing with the App Store Connect key"
+fi
 xcodebuild -project StreamSetu.xcodeproj -scheme StreamSetu -configuration Release -destination "id=$DEVICE" \
-  -allowProvisioningUpdates -derivedDataPath "$OUT" build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+  -allowProvisioningUpdates "${AUTH[@]}" -derivedDataPath "$OUT" build 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
 APP="$OUT/Build/Products/Release-iphoneos/StreamSetu.app"
 [ -d "$APP" ] || { LOG "build failed; nothing installed"; exit 1; }
 

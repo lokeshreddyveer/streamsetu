@@ -42,11 +42,14 @@ struct UnlockDialog: View {
 
     private func submit() {
         guard let p = container?.parental else { return }
-        switch p.unlock(pin: pin) {
-        case .unlocked: router.modal = nil
-        case .wrongPIN(let left): message = PINMessage.wrong(left); pin = ""
-        case .tooManyAttempts(let t): message = PINMessage.wait(t); pin = ""
-        case .noPIN: if p.kidsMode { message = ParentalControls.kidsUnlockNote; pin = "" } else { router.modal = nil }
+        let entered = pin
+        p.afterPreparing(entered) {
+            switch p.unlock(pin: entered) {
+            case .unlocked: router.modal = nil
+            case .wrongPIN(let left): message = PINMessage.wrong(left); pin = ""
+            case .tooManyAttempts(let t): message = PINMessage.wait(t); pin = ""
+            case .noPIN: if p.kidsMode { message = ParentalControls.kidsUnlockNote; pin = "" } else { router.modal = nil }
+            }
         }
     }
 }
@@ -79,7 +82,10 @@ struct SetPINSheet: View {
         guard let p = container?.parental else { return }
         guard ParentalControls.isValidPIN(new) else { error = "Use four to eight digits."; return }
         guard new == confirm else { error = "The two PINs don't match."; return }
-        if p.setPIN(new, current: changing ? current : nil) { dismiss() } else { error = changing ? "The current PIN isn't right." : "That PIN couldn't be saved." }
+        let newPIN = new, old = current
+        p.afterPreparing(changing ? old : "", new: newPIN) {
+            if p.setPIN(newPIN, current: changing ? old : nil) { dismiss() } else { error = changing ? "The current PIN isn't right." : "That PIN couldn't be saved." }
+        }
     }
 }
 
@@ -120,15 +126,19 @@ struct ParentalSettingsGroup: View {
             .sheet(isPresented: $showChange) { SetPINSheet(changing: true) }
             .sheet(isPresented: $showRemove) {
                 promptSheet(title: "Remove PIN", note: "Enter the PIN to remove it. Folder locks are kept, but nothing is hidden without a PIN.", pin: $removePIN, error: removeError, action: "Remove") {
-                    if p.removePIN(current: removePIN) { showRemove = false; removePIN = ""; removeError = nil } else { removeError = "That isn't the PIN." }
+                    let entered = removePIN
+                    p.afterPreparing(entered) { if p.removePIN(current: entered) { showRemove = false; removePIN = ""; removeError = nil } else { removeError = "That isn't the PIN." } }
                 }
             }
             .sheet(isPresented: $showUnlock) {
                 promptSheet(title: "Unlock", note: "Enter your PIN to show locked folders.", pin: $unlockPIN, error: unlockError, action: "Unlock") {
-                    switch p.unlock(pin: unlockPIN) {
-                    case .unlocked, .noPIN: showUnlock = false; unlockPIN = ""; unlockError = nil
-                    case .wrongPIN(let n): unlockError = PINMessage.wrong(n); unlockPIN = ""
-                    case .tooManyAttempts(let t): unlockError = PINMessage.wait(t); unlockPIN = ""
+                    let entered = unlockPIN
+                    p.afterPreparing(entered) {
+                        switch p.unlock(pin: entered) {
+                        case .unlocked, .noPIN: showUnlock = false; unlockPIN = ""; unlockError = nil
+                        case .wrongPIN(let n): unlockError = PINMessage.wrong(n); unlockPIN = ""
+                        case .tooManyAttempts(let t): unlockError = PINMessage.wait(t); unlockPIN = ""
+                        }
                     }
                 }
             }
@@ -174,10 +184,13 @@ struct LockedFolderView: View {
 
     private func submit() {
         guard let p = container?.parental else { return }
-        switch p.unlock(pin: pin) {
-        case .unlocked, .noPIN: break
-        case .wrongPIN(let left): message = PINMessage.wrong(left); pin = ""
-        case .tooManyAttempts(let t): message = PINMessage.wait(t); pin = ""
+        let entered = pin
+        p.afterPreparing(entered) {
+            switch p.unlock(pin: entered) {
+            case .unlocked, .noPIN: break
+            case .wrongPIN(let left): message = PINMessage.wrong(left); pin = ""
+            case .tooManyAttempts(let t): message = PINMessage.wait(t); pin = ""
+            }
         }
     }
 }

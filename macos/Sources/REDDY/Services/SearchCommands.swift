@@ -226,8 +226,17 @@ enum SearchCommands {
         return lowered
     }
 
+    /// Compiled once per pattern (the same few patterns are tried on every keystroke).
+    private static let compiled = Locked<[String: NSRegularExpression]>([:])
+    private static func regex(_ pattern: String) -> NSRegularExpression? {
+        if let r = compiled.value[pattern] { return r }
+        guard let r = try? NSRegularExpression(pattern: pattern) else { return nil }
+        compiled.withLock { $0[pattern] = r }
+        return r
+    }
+
     private static func firstMatch(_ pattern: String, _ text: String) -> [String]? {
-        guard let re = try? NSRegularExpression(pattern: pattern), let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        guard let re = regex(pattern), let m = re.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (0..<m.numberOfRanges).map { i in Range(m.range(at: i), in: text).map { String(text[$0]) } ?? "" }
     }
 }

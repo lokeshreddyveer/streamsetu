@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -110,26 +111,40 @@ struct TileMenuHandlers {
     let kind: TileMenu.Kind
     let handlers: TileMenuHandlers
 
-    /// `blocking`: read the saved-cast fact from the database now (the menu was just opened, one tile). Otherwise (the accessibility actions of every tile) the answer
-    /// comes from `SavedCastIndex` in O(1); a title not yet known is looked up off the main thread and answers on a later pass.
+    /// The saved-cast fact comes from `SavedCastIndex` in O(1) when it is known. A title not yet known is read from the database now with `blocking` (the menu was just
+    /// opened, one tile); otherwise (the accessibility actions of every tile) it is looked up off the main thread and answers on a later pass.
+    /// The heart, Watch Later and queue facts come from the title's own `TitleMarks`, so a tile whose menu or accessibility actions are built depends on that title only
+    /// (reading `favoriteIDs`, `watchLaterIDs` and the queue here made every tile on screen draw again when any one of them changed).
     func facts(blocking: Bool = false) -> TileMenu.Facts {
         var f = TileMenu.Facts(kind: kind)
-        f.isFavorite = state.isFavorite(item.id); f.isWatchLater = state.isWatchLater(item.id)
-        f.inQueue = container?.watchQueue.contains(item.id) ?? false
+        let marks = TitleMarksStore.shared.marks(for: item.id, state: state, queue: container?.watchQueue).values
+        f.isFavorite = marks.isFavorite; f.isWatchLater = marks.isWatchLater
+        f.inQueue = marks.inQueue
         f.queueAvailable = container?.watchQueue != nil
-        if handlers.openFolder != nil, let n = item.categoryName, !n.isEmpty { f.folderName = FolderNaming.clean(n) }
+        if handlers.openFolder != nil, let n = item.categoryName, !n.isEmpty { f.folderName = Self.folderName(n) }
         if handlers.goToCast != nil, let c = container {
-            if blocking {
+            // A known answer is used as it is (it is forgotten when the title's details land); the database is read only for a title not yet known.
+            if let v = SavedCastIndex.shared.value(item.id) {
+                f.hasCast = v
+            } else if blocking {
                 let v = c.metadata.hasSavedCast(item.id)
                 SavedCastIndex.shared.set(item.id, v)
-                f.hasCast = v
-            } else if let v = SavedCastIndex.shared.value(item.id) {
                 f.hasCast = v
             } else {
                 let m = c.metadata; SavedCastIndex.shared.warm(item.id) { m.hasSavedCast($0) }
             }
         }
         return f
+    }
+
+    /// Cleaned folder names, remembered: cleaning runs four regular expressions, and the accessibility actions of every tile on screen ask for it on each redraw.
+    private static var folderNames: [String: String] = [:]
+    private static func folderName(_ raw: String) -> String {
+        if let hit = folderNames[raw] { return hit }
+        if folderNames.count >= 2048 { folderNames.removeAll(keepingCapacity: true) }
+        let v = FolderNaming.clean(raw)
+        folderNames[raw] = v
+        return v
     }
 
     private func buzz(_ success: Bool = false) {
@@ -170,6 +185,95 @@ struct TileMenuHandlers {
             state.toasts.show("Removed from Continue Watching", symbol: "xmark.circle", kind: .success, duration: 8, actionTitle: "Undo") { [state] in try? repo.showInContinue(itemID: id); state.catalogVersion += 1; handlers.changed() }
         case .collection, .share, .multiView, .hideChannel, .rename: break          // drawn by the system or by the channel menu itself
         }
+    }
+}
+
+/// One title's marks as its tile draws them: the heart, the watched tick, NEW, Watch Later and the queue.
+/// A tile reads only its own `TitleMarks`, so a change to one title's marks redraws that title's tiles and no others. Reading
+/// the app-wide sets (`favoriteIDs` and the rest) from every tile made each tile depend on the whole set, so one heart redrew every tile on screen.
+/// The resume bar is not a mark: it has one source, the title's own cell in `AppState.partialProgress`, read by `TitleProgressOverlay`. (A copy kept here
+/// watched `AppState.partialIDs`, which is not observable, so the bars stopped updating after playback.)
+@MainActor @Observable
+final class TitleMarks {
+    struct Values: Equatable {
+        var isFavorite = false, isWatchLater = false, isWatched = false, isNew = false, inQueue = false
+        /// Bumped when the store lets go of this object, so a tile still showing it draws again and picks up the current one.
+        fileprivate var epoch = 0
+    }
+    fileprivate(set) var values = Values()
+}
+
+/// Keeps one `TitleMarks` per title a tile has shown and copies the app-wide sets into them when those sets change. The sets are
+/// read here once per change (outside any view body), and only the marks whose values really changed are written.
+@MainActor final class TitleMarksStore {
+    static let shared = TitleMarksStore()
+    /// The most titles remembered; past it every object is let go (tiles on screen draw once more and register again).
+    static let capacity = 4096
+    private weak var state: AppState?
+    private weak var queue: WatchQueue?
+    private var marks: [String: TitleMarks] = [:]
+    private var favorites: Set<String> = [], watchLater: Set<String> = [], watched: Set<String> = [], fresh: Set<String> = [], queued: Set<String> = []
+    /// Which request to be told of a change is the live one; an older one (from before a rebind) is ignored when it fires.
+    private var generation = 0
+
+    init() {}
+
+    /// How many titles' marks are held (tests: the capacity holds).
+    var count: Int { marks.count }
+
+    /// The marks of one title. Cheap: a dictionary lookup, and nothing app-wide is read for the caller.
+    func marks(for id: String, state: AppState, queue: WatchQueue?) -> TitleMarks {
+        if self.state !== state || (queue != nil && self.queue !== queue) { bind(state, queue) }
+        if let m = marks[id] { return m }
+        if marks.count >= Self.capacity { retireAll() }
+        let m = TitleMarks()
+        m.values = values(for: id, epoch: 0)
+        marks[id] = m
+        return m
+    }
+
+    private func bind(_ state: AppState, _ queue: WatchQueue?) {
+        Perf.event("TitleMarks.bind", "newState=\(self.state !== state) newQueue=\(queue != nil && self.queue !== queue) marks=\(marks.count)")
+        if self.state !== state { retireAll() }
+        self.state = state; self.queue = queue
+        track()
+    }
+
+    private func retireAll() {
+        Perf.event("TitleMarks.retireAll", "\(marks.count)")
+        let old = marks
+        marks = [:]
+        for m in old.values { m.values.epoch &+= 1 }
+    }
+
+    private func values(for id: String, epoch: Int) -> TitleMarks.Values {
+        TitleMarks.Values(isFavorite: favorites.contains(id), isWatchLater: watchLater.contains(id), isWatched: watched.contains(id), isNew: fresh.contains(id),
+                          inQueue: queued.contains(id), epoch: epoch)
+    }
+
+    /// Copies the sets and asks to be told of the next change to any of them (the callback comes once, so it is asked again after each change).
+    private func track() {
+        guard let state else { return }
+        let queue = self.queue
+        generation &+= 1
+        let gen = generation
+        let snap = withObservationTracking {
+            (state.favoriteIDs, state.watchLaterIDs, state.watchedIDs, state.newEpisodeSeriesIDs, Set(queue?.items.map(\.id) ?? []))
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.refresh(gen) }
+        }
+        favorites = snap.0; watchLater = snap.1; watched = snap.2; fresh = snap.3; queued = snap.4
+    }
+
+    private func refresh(_ gen: Int) {
+        guard gen == generation else { Perf.event("TitleMarks.refresh", "stale gen"); return }
+        track()
+        var written = 0
+        for (id, m) in marks {
+            let v = values(for: id, epoch: m.values.epoch)
+            if v != m.values { m.values = v; written += 1 }
+        }
+        Perf.event("TitleMarks.refresh", "wrote \(written) of \(marks.count)")
     }
 }
 
@@ -311,7 +415,7 @@ struct ChannelMenuContent: View {
 
     var body: some View {
         var f = TileMenu.Facts(kind: .channel)
-        f.isFavorite = state.isFavorite(channel.id); f.canMultiView = onMultiView != nil; f.canRename = onRename != nil
+        f.isFavorite = TitleMarksStore.shared.marks(for: channel.id, state: state, queue: nil).values.isFavorite; f.canMultiView = onMultiView != nil; f.canRename = onRename != nil
         let list = TileMenu.entries(f)
         let firstDestructive = list.first { $0.destructive }?.action
         return ForEach(list) { entry in
@@ -394,5 +498,46 @@ struct SearchResultMenuModifier: ViewModifier {
             if let ch = ((try? container?.catalog.channel(id: id)) ?? nil) { ChannelMenuContent(channel: ch, onPlay: { playChannel(ch) }) }
         default: EmptyView()
         }
+    }
+}
+
+/// Whether one channel's row is the playing one and the selected one, observed per row (see `LiveRowFlags`).
+@MainActor @Observable
+final class LiveRowFlag {
+    var playing = false
+    var selected = false
+}
+
+/// One `LiveRowFlag` per channel row shown. When the playing or the selected channel changes, only the old and the new channel's flags are written, so
+/// only their rows draw again. Bounded: past `capacity` flags every flag is let go and rows shown again take fresh ones with the current values.
+@MainActor
+final class LiveRowFlags {
+    static let shared = LiveRowFlags()
+    static let capacity = 4_000
+    private var flags: [String: LiveRowFlag] = [:]
+    private var playingID: String?
+    private var selectedID: String?
+
+    func flag(_ id: String) -> LiveRowFlag {
+        if let f = flags[id] { return f }
+        if flags.count >= Self.capacity { flags = [:] }
+        let f = LiveRowFlag()
+        f.playing = id == playingID; f.selected = id == selectedID
+        flags[id] = f
+        return f
+    }
+
+    func setPlaying(_ id: String?) {
+        guard id != playingID else { return }
+        if let old = playingID { flags[old]?.playing = false }
+        playingID = id
+        if let id { flags[id]?.playing = true }
+    }
+
+    func setSelected(_ id: String?) {
+        guard id != selectedID else { return }
+        if let old = selectedID { flags[old]?.selected = false }
+        selectedID = id
+        if let id { flags[id]?.selected = true }
     }
 }

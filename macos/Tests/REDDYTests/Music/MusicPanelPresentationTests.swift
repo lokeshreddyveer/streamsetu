@@ -21,7 +21,7 @@ import Foundation
         }
     }
     @Test func armingFollowsTheOpenAndCloseButtonsAndResetsOnANewSection() {
-        let s = MusicContextPanelState(defaults: UserDefaults(suiteName: "panel-test-\(UUID().uuidString)")!)
+        let s = MusicContextPanelState(defaults: UserDefaults.test(suiteName: "panel-test-\(UUID().uuidString)")!)
         #expect(!s.overlayArmed)
         s.toggleOpen(); #expect(s.isOpen && s.overlayArmed)
         s.enter(.explore); #expect(!s.overlayArmed)

@@ -157,8 +157,10 @@ struct TitleManagerView: View {
                     .foregroundStyle(ColorTokens.textSecondary).lineLimit(1)
             }
             Spacer()
-            if state.isFavorite(r.id) { Image(systemName: "heart.fill").font(.system(size: 11)).foregroundStyle(ColorTokens.accent) }
-            if state.isWatchLater(r.id) { Image(systemName: "bookmark.fill").font(.system(size: 11)).foregroundStyle(ColorTokens.textSecondary) }
+            // this title's own marks: a heart anywhere redraws the rows of that title only, not every row of the list
+            let marks = TitleMarksStore.shared.marks(for: r.id, state: state, queue: nil).values
+            if marks.isFavorite { Image(systemName: "heart.fill").font(.system(size: 11)).foregroundStyle(ColorTokens.accent) }
+            if marks.isWatchLater { Image(systemName: "bookmark.fill").font(.system(size: 11)).foregroundStyle(ColorTokens.textSecondary) }
             if isHidden { Image(systemName: "eye.slash").font(.system(size: 11)).foregroundStyle(ColorTokens.textTertiary) }
         }
         .padding(.horizontal, 8).padding(.vertical, 5)
@@ -201,15 +203,24 @@ struct TitleManagerView: View {
         let kind = self.kind
         loading = rows.isEmpty
         let result = await Task.detached { () -> ([ManagedTitle], Set<String>) in
+            // Every title, read a page at a time: a library of more than 5,000 titles used to be cut off there without a word.
             var q = VODQuery()
-            q.sourceID = source; q.includeHidden = true; q.sort = .title; q.limit = 5000
+            q.sourceID = source; q.includeHidden = true; q.sort = .title
+            let page = 5000
             let hidden = Set((try? c.favoritesRepo.hiddenIDs(kind: kind.rawValue)) ?? [])
-            if kind == .series {
-                let list = (try? c.catalog.series(q)) ?? []
-                return (list.map { ManagedTitle(id: $0.id, title: $0.title, year: $0.releaseYear, folder: $0.categoryName, poster: $0.posterURL) }, hidden)
+            var out: [ManagedTitle] = []
+            while !Task.isCancelled {
+                q.limit = page; q.offset = out.count
+                let got: [ManagedTitle]
+                if kind == .series {
+                    got = ((try? c.catalog.series(q)) ?? []).map { ManagedTitle(id: $0.id, title: $0.title, year: $0.releaseYear, folder: $0.categoryName, poster: $0.posterURL) }
+                } else {
+                    got = ((try? c.catalog.movies(q)) ?? []).map { ManagedTitle(id: $0.id, title: $0.title, year: $0.releaseYear, folder: $0.categoryName, poster: $0.posterURL) }
+                }
+                out += got
+                if got.count < page { break }
             }
-            let list = (try? c.catalog.movies(q)) ?? []
-            return (list.map { ManagedTitle(id: $0.id, title: $0.title, year: $0.releaseYear, folder: $0.categoryName, poster: $0.posterURL) }, hidden)
+            return (out, hidden)
         }.value
         rows = result.0; hiddenIDs = result.1; loading = false
     }

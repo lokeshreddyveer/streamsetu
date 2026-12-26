@@ -139,8 +139,8 @@ make_root() {   # builds a fake repository with good artifacts in $ROOT_DIR
   for z in StreamSetu-Windows-8.8.8.zip StreamSetu-Windows-8.8.8-arm64.zip; do
     ( cd windows/native/dist && mkdir -p w && echo exe > w/StreamSetu.exe && zip -qr "$z" w && rm -rf w && shasum -a 256 "$z" > "$z.sha256" )
   done
-  echo "apk bytes" > android/dist/9.9.9/streamsetu-tv-9.9.9.apk; cp android/dist/9.9.9/streamsetu-tv-9.9.9.apk android/dist/9.9.9/StreamSetu-Android-9.9.9.apk
-  ( cd android/dist/9.9.9 && shasum -a 256 streamsetu-tv-9.9.9.apk StreamSetu-Android-9.9.9.apk > SHA256SUMS-9.9.9.txt )
+  echo "apk bytes" > android/dist/9.9.9/streamsetu-tv-9.9.9.apk
+  ( cd android/dist/9.9.9 && shasum -a 256 streamsetu-tv-9.9.9.apk > SHA256SUMS-9.9.9.txt )
   printf '# 9 November 2026\n\n- Mac 9.9.9, Android 9.9.9 and Windows 8.8.8.\n' > docs/releases/t1.md
   git init -q . && git config user.email t@example.com && git config user.name t && git add -A && git commit -qm base
   git rev-parse HEAD > macos/dist/StreamSetu-9.9.9.commit; git rev-parse HEAD > android/dist/9.9.9/BUILD-COMMIT.txt          # untracked, like the real dist folders
@@ -189,7 +189,7 @@ echo "Uploads go one file at a time and are retried"
 make_root upload-one-by-one
 if Scripts/release.sh t1 docs/releases/t1.md > "$ROOT_DIR/out.txt" 2>&1; then ok "a release goes through with one upload per file"; else fail "the one-file-at-a-time upload broke a good release"; fi
 grep "^release create" "$GH_LOG" | grep -qE "\.(dmg|apk|zip)" && fail "the draft was created with the files on the same command (all at once)" || ok "the draft is created empty, with no files on the command"
-[ "$(grep -c "^release upload" "$GH_LOG")" = "6" ] && ok "each of the six files has its own upload ($(grep -c "^release upload" "$GH_LOG"))" || fail "wrong number of uploads: $(grep -c "^release upload" "$GH_LOG")"
+[ "$(grep -c "^release upload" "$GH_LOG")" = "5" ] && ok "each of the five files has its own upload ($(grep -c "^release upload" "$GH_LOG"))" || fail "wrong number of uploads: $(grep -c "^release upload" "$GH_LOG")"
 make_root upload-retry; export UPLOAD_FAILS=2
 if Scripts/release.sh t1 docs/releases/t1.md > "$ROOT_DIR/out.txt" 2>&1; then ok "an upload that times out twice is retried and the release goes through"; else fail "a timed-out upload stopped the release:"; grep "✘" "$ROOT_DIR/out.txt" | sed 's/^/        /'; fi
 grep -q "failed (try 2 of 4); trying again" "$ROOT_DIR/out.txt" && ok "...and each failed try is reported" || fail "the failed tries were not reported"
@@ -253,8 +253,7 @@ expect_blocked "packaged checks fail (privacy manifest or smoke test)" 'export V
 expect_blocked "dependency report not clean"     'export AUDIT_RC=1' "dependency report is not clean"
 expect_blocked "uncommitted code"                'echo changed >> macos/uncommitted.txt; git add macos/uncommitted.txt; git config user.email t@example.com' "uncommitted changes"
 expect_blocked "built from another commit"       'echo deadbeef > macos/dist/StreamSetu-9.9.9.commit' "built from another commit"
-expect_blocked "the two APKs differ"             'echo other >> android/dist/9.9.9/StreamSetu-Android-9.9.9.apk' "the two APKs differ"
-expect_blocked "checksums do not match the build" 'echo tampered >> android/dist/9.9.9/streamsetu-tv-9.9.9.apk; cp android/dist/9.9.9/streamsetu-tv-9.9.9.apk android/dist/9.9.9/StreamSetu-Android-9.9.9.apk' "checksum differs"
+expect_blocked "checksums do not match the build" 'echo tampered >> android/dist/9.9.9/streamsetu-tv-9.9.9.apk' "checksum differs"
 expect_blocked "notes do not name the version"   'printf "# Notes\n\n- nothing\n" > docs/releases/t1.md' "do not mention"
 expect_blocked "tag already published"           'export GH_PRESET_STATE=false' "already published"
 expect_blocked "a built-in key leaks into a file" 'mkdir -p "$TMP/k"; printf "%s" "0123456789abcdef0123456789abcdef" > "$TMP/k/fanart-api-key.txt"; export STREAMSETU_KEYS_DIR="$TMP/k"; echo "api_key=0123456789abcdef0123456789abcdef" >> android/dist/9.9.9/leak.txt' "built-in key"
@@ -295,14 +294,13 @@ expect_blocked "nothing given"                   'unset MAC MAC_BUILD ANDROID WI
 
 echo "A release holds every app"
 expect_blocked "an app left out without PARTIAL"  'unset ANDROID' "A release holds every app"
-expect_blocked "no Windows version without PARTIAL" 'unset WINDOWS' "A release holds every app"
 expect_blocked "the arm64 Windows zip is missing" 'rm windows/native/dist/StreamSetu-Windows-8.8.8-arm64.zip' "StreamSetu-Windows-8.8.8-arm64.zip is missing"
 expect_blocked "a Windows zip is damaged"        'echo junk > windows/native/dist/StreamSetu-Windows-8.8.8.zip; shasum -a 256 windows/native/dist/StreamSetu-Windows-8.8.8.zip > windows/native/dist/StreamSetu-Windows-8.8.8.zip.sha256' "the zip is damaged"
 expect_blocked "a Windows checksum differs"      'echo tampered >> windows/native/dist/StreamSetu-Windows-8.8.8.zip' "checksum differs"
 expect_blocked "the notes do not name Windows"   'printf "# Notes\n\n- Mac 9.9.9 and Android 9.9.9.\n" > docs/releases/t1.md' "do not mention Windows"
 make_root all
 if Scripts/release.sh t1 docs/releases/t1.md > "$ROOT_DIR/out.txt" 2>&1; then ok "a release of every app goes through"; else fail "a full release was refused:"; grep "✘" "$ROOT_DIR/out.txt" | sed 's/^/        /'; fi
-for f in StreamSetu-9.9.9-AppleSilicon.dmg StreamSetu-9.9.9-Intel.dmg streamsetu-tv-9.9.9.apk StreamSetu-Android-9.9.9.apk StreamSetu-Windows-8.8.8.zip StreamSetu-Windows-8.8.8-arm64.zip; do grep -E "^release (create|upload)" "$GH_LOG" | grep -q "$f" && ok "$f was uploaded" || fail "$f was not uploaded"; done
+for f in StreamSetu-9.9.9-AppleSilicon.dmg StreamSetu-9.9.9-Intel.dmg streamsetu-tv-9.9.9.apk StreamSetu-Windows-8.8.8.zip StreamSetu-Windows-8.8.8-arm64.zip; do grep -E "^release (create|upload)" "$GH_LOG" | grep -q "$f" && ok "$f was uploaded" || fail "$f was not uploaded"; done
 for f in StreamSetu-Windows-8.8.8.zip StreamSetu-Windows-8.8.8-arm64.zip; do grep -q "releases/download/t1/$f" README.md && ok "the README's Windows row links $f" || fail "the README's Windows row does not link $f"; done
 echo "An app that did not change ships its existing files again"
 make_root unchanged; echo "// later" > android/unrelated.txt; git add android/unrelated.txt; git commit -qm "a change to the Android code"

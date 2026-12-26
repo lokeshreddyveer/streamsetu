@@ -130,7 +130,7 @@ import AppKit
     }
 
     @Test func eachServiceKeepsItsOwnZoomKeyAndDefault() {
-        let d = UserDefaults(suiteName: "zoom-" + UUID().uuidString)!
+        let d = UserDefaults.test(suiteName: "zoom-" + UUID().uuidString)!
         let a = ServiceWebModel(definition: ProviderCatalog.netflix, dataStore: { .nonPersistent() }, defaults: d)
         let b = ServiceWebModel(definition: ProviderCatalog.hulu, dataStore: { .nonPersistent() }, defaults: d)
         #expect(a.zoom.percent == 85 && b.zoom.percent == 100)

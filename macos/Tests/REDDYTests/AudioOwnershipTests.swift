@@ -44,7 +44,7 @@ import MediaPlayer
     let podcast = FakeAudioParticipant(.podcasts), native = FakeAudioParticipant(.nativePlayer), third = FakeAudioParticipant(.service(.crunchyroll))
     let hosts: ServiceHostRegistry
     init(budget: MemoryBudget = .standard, keepPlaying: Bool = true) {
-        defaults = UserDefaults(suiteName: "own-\(UUID())")!
+        defaults = UserDefaults.test(suiteName: "own-\(UUID())")!
         ServicePreferences.setKeepsPlayingInBackground(keepPlaying, in: defaults)
         ownership.diagnostics = MediaDiagnostics()
         var t = 0
@@ -320,7 +320,7 @@ import MediaPlayer
 
 @Suite("Keep services playing setting") @MainActor struct KeepPlayingSettingTests {
     @Test func defaultsOnPersistsAndLeavesTheStoredPinsUnchanged() {
-        let d = UserDefaults(suiteName: "kp-\(UUID())")!
+        let d = UserDefaults.test(suiteName: "kp-\(UUID())")!
         #expect(ServicePreferences.keepsPlayingInBackground(d))
         ServicePreferences.setKeepsPlayingInBackground(false, in: d)
         #expect(!ServicePreferences.keepsPlayingInBackground(d))
@@ -531,7 +531,7 @@ import MediaPlayer
         let server = try ServiceFixtureServer(); server.media = Self.wav(); try await server.start(); defer { server.stop() }
         _ = NSApplication.shared
         let ids: [ProviderID] = [.spotify, .youtube, .hulu, .peacock]
-        let d = UserDefaults(suiteName: "measure-\(UUID())")!; d.set(true, forKey: ServiceWebParking.defaultsKey)
+        let d = UserDefaults.test(suiteName: "measure-\(UUID())")!; d.set(true, forKey: ServiceWebParking.defaultsKey)
         ServiceWebParking.shared.defaults = d; defer { ServiceWebParking.shared.defaults = .standard; ServiceWebParking.shared.register(nil) }
         var rows: [String] = ["N | app CPU % | web CPU % | app RSS MB | web RSS MB (all WebContent) | parked"]
         for n in 1...4 {

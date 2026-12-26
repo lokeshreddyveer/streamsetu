@@ -286,6 +286,7 @@ fun PlayerScreen(c: AppContainer, onClose: () -> Unit, onMultiView: () -> Unit =
             },
     ) {
         // The picture is not drawn here: the one video surface (PersistentVideo) is under this screen, and this screen only holds the controls and information over it.
+        app.streamsetu.tv.ui.components.PlayerCinematicIntro(item, state, tv = true)          // fades up from black, with a short title card
         // A radio station has no picture: its logo and name fill the screen so it does not look like a broken video.
         (item as? ChannelPlayable)?.channel?.takeIf { it.isRadio }?.let { ch ->
             Box(Modifier.fillMaxSize().background(Color(0xFF05080D)), Alignment.Center) {
@@ -304,7 +305,8 @@ fun PlayerScreen(c: AppContainer, onClose: () -> Unit, onMultiView: () -> Unit =
         val providerWait by playback.providerWaitMs.collectAsStateWithLifecycle()
 
         // ---- The middle: status, or the pause and skip buttons ----
-        val busy = state == PlaybackState.Resolving || state == PlaybackState.Buffering || state is PlaybackState.Retrying
+        // a skip or a short refill shows no loader unless it lasts (it would only flash): see rememberLoaderShown
+        val busy = app.streamsetu.tv.ui.components.rememberLoaderShown(state)
         Box(Modifier.align(Alignment.Center)) {
             Crossfade(if (state is PlaybackState.Failed) 2 else if (busy) 1 else 0, animationSpec = tween(ms(160)), label = "status") { which ->
                 when (which) {
@@ -539,7 +541,7 @@ fun PlayerScreen(c: AppContainer, onClose: () -> Unit, onMultiView: () -> Unit =
                             item { var v by remember { mutableStateOf(playback.rememberPerTitle) }; TextOption("Remember settings for this title: " + if (v) "on" else "off", false, Modifier, "Audio, subtitles, speed, picture, sound") { playback.rememberPerTitle = !v; v = !v } }
                             if (item is EpisodePlayable) item { val auto by c.settings.playNextAutomatically.collectAsStateWithLifecycle(); TextOption("Play next episode by itself: " + if (auto) "on" else "off", false, Modifier) { c.settings.setPlayNext(!auto) } }
                             item { val sk by c.settings.seekSeconds.collectAsStateWithLifecycle(); TextOption("Skip length: $sk seconds", false, Modifier, "Press to change: 5, 10, 15, 30, 85") { c.settings.setSeekSeconds(listOf(5, 10, 15, 30, 85).let { l -> l[(l.indexOf(sk) + 1).mod(l.size)] }) } }
-                            if (live && item != null) item { val favourites by c.user.favouriteIds().collectAsStateWithLifecycle(initialValue = emptySet()); TextOption(if (item.id in favourites) "Remove from favorites" else "Add to favorites", false, Modifier) { scope.launch { c.user.setFavourite(item.id, ContentKind.CHANNEL, item.id !in favourites) }; closePanel() } }          // read only while this menu is open
+                            if (live && item != null) item { val favourites by remember(c) { c.user.favouriteIds() }.collectAsStateWithLifecycle(initialValue = emptySet()); TextOption(if (item.id in favourites) "Remove from favorites" else "Add to favorites", false, Modifier) { scope.launch { c.user.setFavourite(item.id, ContentKind.CHANNEL, item.id !in favourites) }; closePanel() } }          // read only while this menu is open
                             if (live) (item as? ChannelPlayable)?.let { cp -> programmes.firstOrNull { it.startMs > System.currentTimeMillis() + 2 * 60_000L }?.let { nx -> item { TextOption("Remind me: " + nx.title, false, Modifier, "A notification when it starts") { scope.launch { app.streamsetu.tv.Reminders.schedule(c, context, cp.channel, nx) }; closePanel() } } } }
                             if (live && c.previousLive != null) item { TextOption("Last channel", false, Modifier) { c.lastChannel(); closePanel() } }
                             item { val on by c.settings.showStreamInfo.collectAsStateWithLifecycle(); TextOption("Stream information: " + if (on) "on" else "off", false, Modifier) { c.settings.setShowStreamInfo(!on); closePanel() } }

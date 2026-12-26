@@ -50,25 +50,38 @@ final class MusicStorageGuard {
     func start(audioCache: @escaping @MainActor () -> MusicAudioCache?) {
         guard task == nil else { return }
         task = Task { [weak self] in
+            // the first check waits a little: it is not needed while the app is starting, and the app's own start-up has the main thread then
+            try? await Task.sleep(for: .seconds(20))
             while !Task.isCancelled {
-                self?.check(audioCache: audioCache())
+                await self?.checkNow(audioCache: audioCache())
                 try? await Task.sleep(for: .seconds(600))
             }
         }
     }
 
-    func check(audioCache: MusicAudioCache?) {
-        guard let v = try? MusicStorage.root.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]),
-              let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity else { return }
-        let level = MusicStorageLevel.level(freeBytes: free, totalBytes: Int64(total))
+    /// The disk's free and total space. Asked off the main thread: the volume query takes about 13 ms each time and up to 176 ms the first time
+    /// (measured on 2026-12-04), which held the main thread at launch and every ten minutes.
+    nonisolated static func capacity(of url: URL = MusicStorage.root) -> (free: Int64, total: Int64)? {
+        guard let v = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey, .volumeTotalCapacityKey]),
+              let free = v.volumeAvailableCapacityForImportantUsage, let total = v.volumeTotalCapacity else { return nil }
+        return (free, Int64(total))
+    }
+
+    func checkNow(audioCache: MusicAudioCache?) async {
+        let root = MusicStorage.root
+        guard let c = await Task.detached(priority: .utility, operation: { Self.capacity(of: root) }).value else { return }
+        apply(free: c.free, total: c.total, audioCache: audioCache)
+    }
+
+    /// What a measured free space means: caches that can be rebuilt are cleared when space runs low, and the person is told once per worse level.
+    func apply(free: Int64, total: Int64, audioCache: MusicAudioCache?) {
+        let level = MusicStorageLevel.level(freeBytes: free, totalBytes: total)
         defer { last = level }
-        guard level > .fine else { return }
+        guard level > .fine, level > last else { return }          // clear when it gets worse, not every ten minutes while it stays low
         Task { await MusicArtworkService.shared.clear() }
         if level == .critical { audioCache?.clear() }
-        if level > last {
-            MusicToasts.shared.show(level == .critical ? Localized.string("Your disk is almost full. Music cleared its caches to make room.")
-                                                       : Localized.string("Your disk is getting full. Music cleared its picture cache."))
-        }
+        MusicToasts.shared.show(level == .critical ? Localized.string("Your disk is almost full. Music cleared its caches to make room.")
+                                                   : Localized.string("Your disk is getting full. Music cleared its picture cache."))
     }
 }
 

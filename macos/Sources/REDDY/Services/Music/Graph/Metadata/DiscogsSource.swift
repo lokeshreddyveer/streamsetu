@@ -23,7 +23,7 @@ enum MusicDiscogsParser {
         func person(_ a: [String: Any]) -> MusicDraftRef? {
             guard let n = MusicSourceKit.string(a["name"]), let aid = a["id"] as? Int else { return nil }
             let x = ExternalID(.discogs, "artist/\(aid)"); let r = MusicDraftRef.external(.person, x)
-            if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: n.replacingOccurrences(of: #" \(\d+\)$"#, with: "", options: .regularExpression), externalIDs: [x]))) }
+            b.appendNew(MusicSourceDraft(r, MusicEntityDraft(kind: .person, name: n.replacingOccurrences(of: #" \(\d+\)$"#, with: "", options: .regularExpression), externalIDs: [x])))
             return r
         }
         func credits(_ list: Any?, subject: MusicDraftRef, level: CreditLevel) {
@@ -114,7 +114,7 @@ struct LastFMGraphSource: MusicMetadataSource {
         for t in tags.prefix(6) {
             guard let n = MusicSourceKit.string(t["name"]), (Int(MusicSourceKit.string(t["count"]) ?? "") ?? (t["count"] as? Int) ?? 0) >= 20, n.count <= 30 else { continue }
             let d = MusicSourceKit.facetDraft(.genre, n)
-            if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+            b.appendNew(d)
             var c = MusicClaimDraft(subject: artist, predicate: .hasGenre, object: d.ref, confidence: 0.5, evidence: ["lastfm-tag"])
             c.attribution = "Last.fm"
             b.claims.append(c)

@@ -13,7 +13,7 @@ import androidx.room.RoomDatabase
         WatchTimeEntity::class, ChannelPrefEntity::class, ReminderEntity::class, SportsFollowEntity::class, SportsReminderEntity::class, SportsRecordingEntity::class,
         RatingCheckEntity::class, ContentIdentityEntity::class, SourceTwinEntity::class, RecDismissedEntity::class, SmartMixShownEntity::class, SmartMixStateEntity::class, FolderRecentEntity::class, HubIdentityEntity::class, MetadataFactEntity::class, TmdbIdEntity::class, TmdbGenreEntity::class,
         GuideSourceEntity::class, GuideDiagnosticsEntity::class, ChannelGuideMapEntity::class, ChannelEnrichmentEntity::class],
-    version = 18,
+    version = 19,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,7 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Every step from the first version to the current one, in order. There is no destructive fallback: a database that cannot be upgraded is never emptied. */
-        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+        val MIGRATIONS: Array<androidx.room.migration.Migration> get() = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
 
         /**
          * "A to Z" and "Newest year" over the whole library read straight from an index: a lower-case copy of the title (kept by two triggers, so no write path has to know about it) with an
@@ -110,6 +110,16 @@ abstract class AppDatabase : RoomDatabase() {
          */
         val MIGRATION_17_18 = object : androidx.room.migration.Migration(17, 18) {
             override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) { ensureSortTriggers(db) }
+        }
+
+        /**
+         * A folder's own queries (`moviesIn`, `seriesIn`, `channelsIn`, the folder counts and the picture lists) ask by the folder alone, which the (sourceId, categoryId) indexes cannot serve: each one scanned the
+         * whole table (145 ms against 0.9 ms with an index of its own, measured by the performance report). One index per table; nothing else changes.
+         */
+        val MIGRATION_18_19 = object : androidx.room.migration.Migration(18, 19) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                for (t in listOf("channels", "movies", "series")) db.execSQL("CREATE INDEX IF NOT EXISTS `index_${t}_categoryId` ON `$t` (`categoryId`)")
+            }
         }
 
         /** The triggers that keep titleSort equal to the sort key of the title (see [app.streamsetu.core.model.SortKey]). Safe to run again; made with a new database and by the 11 to 12 step. */

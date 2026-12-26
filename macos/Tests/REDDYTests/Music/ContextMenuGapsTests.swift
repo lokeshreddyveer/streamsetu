@@ -686,7 +686,7 @@ struct AcoustIDTests {
     }
 
     @Test func theToolIsFoundInOrderAndAbsenceIsReported() {
-        let defaults = UserDefaults(suiteName: "acoustid-test-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "acoustid-test-\(UUID().uuidString)")!
         defaults.set("/custom/fpcalc", forKey: ChromaprintTool.pathKey)
         #expect(ChromaprintTool.locate(fileExists: { $0 == "/custom/fpcalc" }, defaults: defaults) == "/custom/fpcalc")
         #expect(ChromaprintTool.locate(fileExists: { _ in false }, defaults: defaults) == nil)
@@ -1761,7 +1761,7 @@ struct MusicSetupTests {
 
 @Suite("Seek intervals and resume")
 struct SeekAndResumeTests {
-    private func defaults() -> UserDefaults { let d = UserDefaults(suiteName: "seek-\(UUID().uuidString)")!; return d }
+    private func defaults() -> UserDefaults { let d = UserDefaults.test(suiteName: "seek-\(UUID().uuidString)")!; return d }
 
     @Test func skipLengthsDefaultToTenSecondsAndOnlyOfferedValuesAreUsed() {
         let d = defaults()
@@ -1867,11 +1867,46 @@ struct RelatedAndVarietyTests {
     }
 
     @Test func theLastFewBecauseSongsAreRememberedNewestFirstAndCapped() {
-        let d = UserDefaults(suiteName: "because-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "because-\(UUID().uuidString)")!
         let s = (0..<5).map { MusicEntityID.provisional(kind: .recording, name: "Song \($0)") }
         for id in s { MusicHomeFeedModel.noteBecause(id, d) }
         #expect(MusicHomeFeedModel.recentBecause(d) == Set(s.suffix(3)))
         MusicHomeFeedModel.noteBecause(s[4], d)
         #expect(MusicHomeFeedModel.recentBecause(d).count == 3)
+    }
+}
+
+/// The grouped albums and artists of a local library are remembered per version of its entries (MMS-M-15).
+@Suite struct LocalGroupMemoTests {
+    private func entry(_ id: String, album: String) -> LocalEntry {
+        LocalEntry(id: id, folderID: "f", path: "/x/\(id).mp3", title: "T\(id)", artist: "A", album: album, trackNumber: nil, durationMs: 1000, modified: Date(), artworkFile: nil, ext: "mp3")
+    }
+
+    @Test func aChangeToTheEntriesIsSeenByTheNextAsk() {
+        var index = LocalLibraryIndex()
+        index.entries = [entry("1", album: "One")]
+        #expect(index.albums().count == 1)
+        index.entries.append(entry("2", album: "Two"))
+        #expect(index.albums().count == 2)
+        #expect(index.artists().count == 1)
+    }
+
+    @Test func aCopyThatChangesDoesNotChangeTheOriginal() {
+        var a = LocalLibraryIndex()
+        a.entries = [entry("1", album: "One")]
+        _ = a.albums()
+        var b = a
+        b.entries.append(entry("2", album: "Two"))
+        #expect(b.albums().count == 2)
+        #expect(a.albums().count == 1, "the original keeps its own groups")
+        #expect(b.albums().count == 2)
+    }
+
+    @Test func savingAndLoadingKeepsOnlyTheRealFields() throws {
+        var a = LocalLibraryIndex()
+        a.entries = [entry("1", album: "One")]
+        _ = a.albums()
+        let back = try JSONDecoder().decode(LocalLibraryIndex.self, from: JSONEncoder().encode(a))
+        #expect(back.entries.count == 1 && back.albums().count == 1)
     }
 }

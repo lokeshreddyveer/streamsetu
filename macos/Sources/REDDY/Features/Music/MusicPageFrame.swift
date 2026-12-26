@@ -64,6 +64,6 @@ struct MusicPageColumn<Content: View>: View {
         .scrollIndicators(.hidden)
         // In 8 pt steps: `available` only picks the margin, and a live resize would otherwise redraw the whole page for every half point the window moves.
         .onGeometryChange(for: CGFloat.self) { ($0.size.width / 8).rounded() * 8 } action: { w in if abs(w - available) > 0.5 { available = w } }
-        if let memoryKey { scroll.musicScrollMemory(key: memoryKey) } else { scroll }
+        if let memoryKey { scroll.musicScrollMemory(key: memoryKey, trailingGutter: available - frame.leadingEdge - frame.contentWidth) } else { scroll }
     }
 }

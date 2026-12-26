@@ -58,9 +58,11 @@ struct MusicImportPage: View {
 
     private func read(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url) else { job.load(file: Data(), name: url.lastPathComponent); return }
-        job.load(file: d, name: url.lastPathComponent)
+        // A Spotify export can be hundreds of megabytes: read off the main thread, with access to the picked file held until it is read.
+        Task {
+            let d = await Task.detached { () -> Data? in defer { if scoped { url.stopAccessingSecurityScopedResource() } }; return try? Data(contentsOf: url) }.value
+            job.load(file: d ?? Data(), name: url.lastPathComponent)
+        }
     }
 
     // MARK: steps

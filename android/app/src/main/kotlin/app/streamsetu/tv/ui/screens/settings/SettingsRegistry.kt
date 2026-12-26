@@ -10,8 +10,6 @@ data class SettingDef(
     val sensitive: Boolean,
     /** Other words people use for it ("dns" for App DNS, "lag" for the buffer). Written by hand in [SettingsRegistry]. */
     val aliases: List<String> = emptyList(),
-    /** Where it exists: "tv", "phone". A setting is never listed on a device that does not have it. */
-    val platforms: Set<String> = setOf("tv", "phone"),
     /** What the device must offer for the setting to be usable, or null. */
     val capability: String? = null,
 ) {

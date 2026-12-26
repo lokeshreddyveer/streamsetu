@@ -303,7 +303,8 @@ final class MusicOpusPlayback {
     private func startMonitor(token t: Int) {
         monitor = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 150_000_000)
+                let paused = !(self?.playing ?? false)
+                try? await Task.sleep(nanoseconds: paused ? 500_000_000 : 150_000_000)          // a paused stream is not starving: look less often
                 guard let self, !Task.isCancelled, self.token == t else { return }
                 let starving = self.playing && self.session != nil && self.ring.isStarving
                 if starving != self.announcedBuffering { self.announcedBuffering = starving; self.onBufferingChanged?(t, starving) }

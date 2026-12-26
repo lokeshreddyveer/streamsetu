@@ -78,8 +78,20 @@ final class MusicNativeNames: @unchecked Sendable {
             let wanted = lock.withLock { preferred }
             if let n = await Self.lookup(r, store: store, preferred: wanted) {
                 lock.withLock { names[r.key] = n }
-                await MainActor.run { self.revision.value += 1 }
+                bumpSoon()
             }
+        }
+    }
+
+    /// Names arrive one by one while a page loads; each used to redraw every title on screen. They are gathered: one redraw at most every 250 ms, which draws all that arrived.
+    private var bumpScheduled = false
+    private func bumpSoon() {
+        let start = lock.withLock { () -> Bool in if bumpScheduled { return false }; bumpScheduled = true; return true }
+        guard start else { return }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            self.lock.withLock { self.bumpScheduled = false }
+            self.revision.value += 1
         }
     }
 

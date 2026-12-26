@@ -18,6 +18,7 @@ enum MusicFacetShelves {
         // what the graph itself tags with this facet (incoming edges), by kind
         let tagged = (try? await store.edges(of: id, predicate: nil, direction: .incoming, limit: 200)) ?? []
         var albums: [MusicFillTile] = [], films: [MusicFillTile] = [], songs: [MusicFillTile] = []
+        await r.warm(tagged.filter { $0.predicate == .inLanguage || $0.predicate == .ofEra || $0.predicate == .hasGenre || $0.predicate == .fromRegion }.map(\.subject))
         for e in tagged where e.predicate == .inLanguage || e.predicate == .ofEra || e.predicate == .hasGenre || e.predicate == .fromRegion {
             switch e.subject.kind {
             case .album, .release: if let (t, n) = await r.tile(e.subject, kind: .album) { albums.append(t); if n { needs.append(t.entity) } }

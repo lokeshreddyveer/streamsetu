@@ -59,11 +59,17 @@ import javax.inject.Inject
 /** One channel as the list shows it. When the same channel comes in several qualities or from several connections, [variants] holds them all and [rep] is the best one. */
 data class ChannelGroup(val rep: Channel, val variants: List<Channel>)
 
+private val RANK_4K = Regex("(?i)\\b(4k|uhd)\\b")
+private val RANK_FHD = Regex("(?i)\\b(fhd|1080p?)\\b")
+private val RANK_HD = Regex("(?i)\\bhd\\b|720p")
+private val RANK_SD = Regex("(?i)\\bsd\\b")
+
+/** The patterns are made once (this runs inside sort comparisons, thousands of times per list). */
 private fun qualityRank(name: String): Int = when {
-    Regex("(?i)\\b(4k|uhd)\\b").containsMatchIn(name) -> 4
-    Regex("(?i)\\b(fhd|1080p?)\\b").containsMatchIn(name) -> 3
-    Regex("(?i)\\bhd\\b|720p").containsMatchIn(name) -> 2
-    Regex("(?i)\\bsd\\b").containsMatchIn(name) -> 0
+    RANK_4K.containsMatchIn(name) -> 4
+    RANK_FHD.containsMatchIn(name) -> 3
+    RANK_HD.containsMatchIn(name) -> 2
+    RANK_SD.containsMatchIn(name) -> 0
     else -> 1
 }
 fun qualityLabel(name: String) = when (qualityRank(name)) { 4 -> "4K"; 3 -> "FHD"; 2 -> "HD"; 0 -> "SD"; else -> "Standard" }

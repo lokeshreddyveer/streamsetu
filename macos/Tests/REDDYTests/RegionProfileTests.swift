@@ -11,7 +11,7 @@ import AppKit
         func bump() { lock.lock(); n += 1; lock.unlock() }
         var value: Int { lock.lock(); defer { lock.unlock() }; return n }
     }
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "reddy-region-\(UUID().uuidString)")! }
+    private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "reddy-region-\(UUID().uuidString)")! }
     private let reg = ProviderRegistry.standard
     private var jio: ProviderDefinition { reg.definition(for: .jiohotstar)! }
 

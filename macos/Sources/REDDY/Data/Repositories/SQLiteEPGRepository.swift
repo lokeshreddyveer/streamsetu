@@ -81,6 +81,10 @@ final class SQLiteEPGRepository: EPGRepository {
         }
     }
 
+    func lastGuideUpdate(sourceID: UUID) throws -> Date? {
+        try db.read { c in try c.queryOne("SELECT updated_at FROM epg_state WHERE source_id=?", [sourceID]) { $0.date(0) } }
+    }
+
     func guideChannels(sourceID: UUID) throws -> [(id: String, name: String)] {
         try db.read { c in
             try c.query("SELECT xmltv_id, COALESCE(display_name, xmltv_id) FROM epg_channels WHERE source_id=? ORDER BY display_name COLLATE SETU_LOCALE", [sourceID]) {
@@ -106,12 +110,12 @@ final class SQLiteEPGRepository: EPGRepository {
         var sql = Self.programSelect + ", m.channel_id, COALESCE(o.display_name, c.name)" + """
 
             FROM epg_programs p
-            JOIN epg_state st ON st.source_id = p.source_id AND st.import_id = p.import_id
-            JOIN epg_channel_mappings m ON m.source_id = p.source_id AND m.xmltv_channel_id = p.xmltv_channel_id
-            JOIN channels c ON c.id = m.channel_id
+            CROSS JOIN epg_state st ON st.source_id = p.source_id AND st.import_id = p.import_id
+            CROSS JOIN epg_channel_mappings m ON m.source_id = p.source_id AND m.xmltv_channel_id = p.xmltv_channel_id
+            CROSS JOIN channels c ON c.id = m.channel_id
             LEFT JOIN metadata_overrides o ON o.item_id = c.id
             WHERE p.end_time > ?
-            """
+            """          // CROSS JOIN fixes the order (programmes first): without statistics SQLite could pick mappings × programmes
         var args: [(any SQLConvertible)?] = [from.timeIntervalSince1970]
         if let sourceID { sql += " AND p.source_id = ?"; args.append(sourceID) }
         for w in words { sql += " AND p.title LIKE ? ESCAPE '\\'"; args.append("%" + w.replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%") }

@@ -67,10 +67,9 @@ fun rememberTmdbDetailsState(c: AppContainer, id: String?, title: String, year: 
 @Composable
 fun TmdbProblemLine(state: TmdbDetailsState, tv: Boolean) {
     val msg = state.problem ?: return
-    Row(Modifier.padding(horizontal = if (tv) 32.dp else 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label(msg, if (tv) Tokens.small else 13.sp, Tokens.textTertiary, modifier = Modifier.weight(1f, fill = false))
-        if (tv) Focusable(state.retry, Modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(Tokens.radiusSmall), container = Tokens.card, browse = true) { _ -> Label("Retry", Tokens.small, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
-        else Label("Retry", 13.sp, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)).clickable(onClick = state.retry).padding(horizontal = 10.dp, vertical = 6.dp))
+    Row(Modifier.padding(horizontal = 32.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Label(msg, Tokens.small, Tokens.textTertiary, modifier = Modifier.weight(1f, fill = false))
+        Focusable(state.retry, Modifier, shape = androidx.compose.foundation.shape.RoundedCornerShape(Tokens.radiusSmall), container = Tokens.card, browse = true) { _ -> Label("Retry", Tokens.small, Tokens.text, FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) }
     }
 }
 
@@ -84,19 +83,19 @@ fun CastPerson(m: TmdbCast.Member, size: androidx.compose.ui.unit.Dp, tv: Boolea
         }
     }
     val label: @Composable () -> Unit = {
-        Label(m.name, if (tv) Tokens.small else 12.sp, Tokens.text, FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
-        Label(m.role ?: " ", if (tv) Tokens.caption else 11.sp, Tokens.textTertiary, maxLines = 1, textAlign = TextAlign.Center)
+        Label(m.name, Tokens.small, Tokens.text, FontWeight.Medium, maxLines = 2, textAlign = TextAlign.Center)
+        Label(m.role ?: " ", Tokens.caption, Tokens.textTertiary, maxLines = 1, textAlign = TextAlign.Center)
     }
-    if (tv) Focusable(onClick, Modifier.width(size + 28.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(Tokens.radius), container = androidx.compose.ui.graphics.Color.Transparent, browse = true) { _ ->
+    Focusable(onClick, Modifier.width(size + 28.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(Tokens.radius), container = androidx.compose.ui.graphics.Color.Transparent, browse = true) { _ ->
         Column(Modifier.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { photo(); label() }
-    } else Column(Modifier.width(size + 12.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).clickable(onClick = onClick), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) { photo(); label() }
+    }
 }
 
 /** The row itself: nothing when there is no cast. */
 @Composable
 fun CastRow(cast: List<TmdbCast.Member>, tv: Boolean, onPerson: (TmdbCast.Member) -> Unit) {
     if (cast.isEmpty()) return
-    LazyRow(if (tv) Modifier.bleedStart(24.dp).safeFocusRestorer() else Modifier, horizontalArrangement = Arrangement.spacedBy(if (tv) 10.dp else 8.dp), contentPadding = PaddingValues(start = if (tv) 32.dp else 16.dp, end = 12.dp)) {
-        items(cast.distinctBy { it.id }, key = { it.id }, contentType = { "person" }) { m -> CastPerson(m, if (tv) 84.dp else 72.dp, tv) { onPerson(m) } }
+    LazyRow(Modifier.bleedStart(24.dp).safeFocusRestorer(), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(start = 32.dp, end = 12.dp)) {
+        items(cast.distinctBy { it.id }, key = { it.id }, contentType = { "person" }) { m -> CastPerson(m, 84.dp, tv) { onPerson(m) } }
     }
 }

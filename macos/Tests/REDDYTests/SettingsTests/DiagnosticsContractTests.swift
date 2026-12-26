@@ -30,7 +30,7 @@ private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
         CaptureProtocol.request = nil; CaptureProtocol.body = nil
         let cfg = URLSessionConfiguration.ephemeral
         cfg.protocolClasses = [CaptureProtocol.self]
-        let uploader = DiagnosticsUploader(defaults: UserDefaults(suiteName: "diag-contract-\(UUID().uuidString)")!, session: URLSession(configuration: cfg))
+        let uploader = DiagnosticsUploader(defaults: UserDefaults.test(suiteName: "diag-contract-\(UUID().uuidString)")!, session: URLSession(configuration: cfg))
         #expect(await uploader.send(trigger: trigger, note: note), "the stand-in server answered 200")
         let req = try #require(CaptureProtocol.request)
         let body = try #require(CaptureProtocol.body)
@@ -76,7 +76,7 @@ private final class CaptureProtocol: URLProtocol, @unchecked Sendable {
         // The feedback screens show `payload(...)`; what is sent must be exactly that, key for key.
         CaptureProtocol.request = nil; CaptureProtocol.body = nil
         let cfg = URLSessionConfiguration.ephemeral; cfg.protocolClasses = [CaptureProtocol.self]
-        let uploader = DiagnosticsUploader(defaults: UserDefaults(suiteName: "diag-contract-\(UUID().uuidString)")!, session: URLSession(configuration: cfg))
+        let uploader = DiagnosticsUploader(defaults: UserDefaults.test(suiteName: "diag-contract-\(UUID().uuidString)")!, session: URLSession(configuration: cfg))
         let shown = uploader.payload(trigger: "manual", note: "n")
         #expect(await uploader.send(trigger: "manual", note: "n"))
         let body = try #require(CaptureProtocol.body)

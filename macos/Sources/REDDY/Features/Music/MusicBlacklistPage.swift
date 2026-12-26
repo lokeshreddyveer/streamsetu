@@ -44,7 +44,7 @@ struct MusicBlacklistPage: View {
 
     private var all: [MusicBlacklistLogic.Entry] {
         let library = hub.library
-        let known = library.history.map(\.track) + library.liked + library.playlists.flatMap(\.tracks) + hub.player.queue
+        let known = library.historyIndex.tracks + library.liked + library.playlists.flatMap(\.tracks) + hub.player.queue
         return MusicBlacklistLogic.entries(keys: library.blacklist, known: known)
     }
 

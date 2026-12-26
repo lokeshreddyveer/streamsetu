@@ -87,7 +87,7 @@ import Foundation
     }
 
     @Test func choicesAreWrittenOnlyWhenNotDefaultAndMigrateFromNothing() {
-        let d = UserDefaults(suiteName: "tabmodes-" + UUID().uuidString)!
+        let d = UserDefaults.test(suiteName: "tabmodes-" + UUID().uuidString)!
         #expect(TopBarTabModes.load(from: d).isDefault && d.object(forKey: TopBarTabModes.defaultsKey) == nil)
         var t = TopBarTabModes(); t.set(.iconOnly, for: .movies); t.set(.iconAndName, for: .home)
         t.save(to: d)

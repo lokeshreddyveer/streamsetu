@@ -42,7 +42,10 @@ private struct TitleByID: View {
         }
         .task(id: ref) {
             guard let c = container else { return }
-            let found: LibraryItem? = ref.isSeries ? ((try? c.catalog.seriesItem(id: ref.id)) ?? nil).map { .series($0) } : ((try? c.catalog.movie(id: ref.id)) ?? nil).map { .movie($0) }
+            let ref = ref
+            let found: LibraryItem? = await Task.detached { () -> LibraryItem? in          // read off the main thread, like every other title lookup
+                ref.isSeries ? ((try? c.catalog.seriesItem(id: ref.id)) ?? nil).map { .series($0) } : ((try? c.catalog.movie(id: ref.id)) ?? nil).map { .movie($0) }
+            }.value
             item = found; missing = found == nil
         }
     }

@@ -10,8 +10,28 @@ cd "$(dirname "$0")/.."
 python3 ../legal/sync-legal.py --check
 VERSION="${1:-1.0.0}"
 BUILD="${2:-$(date +%Y%m%d%H%M)}"
-DIST=dist
-rm -rf "$DIST" && mkdir -p "$DIST"
+DIST="${REDDY_DIST:-dist}"
+# Where the build output goes, and what may be deleted before it is written.
+#  - The default is dist/ inside this folder: the normal release output, replaced by each release build as before (it must not be a link, or point anywhere else).
+#  - A staging build names its own folder with REDDY_DIST. That folder must be an absolute path inside a temporary location, must not be (or contain) the repository, the home folder or dist/,
+#    and may only be emptied if this script created it earlier (it carries the marker file). Anything else already there is left alone and the build stops.
+OUT_MARK=".streamsetu-build-output"
+if [ "$DIST" = "dist" ]; then
+  [ ! -L dist ] || { echo "✘ dist is a symbolic link; not touching it"; exit 1; }
+else
+  case "$DIST" in /*) ;; *) echo "✘ REDDY_DIST must be an absolute path: $DIST"; exit 1 ;; esac
+  case "$DIST" in *..*) echo "✘ REDDY_DIST must not contain '..': $DIST"; exit 1 ;; esac
+  REPO="$(cd .. && pwd -P)"; HERE="$(pwd -P)"
+  [ ! -L "$DIST" ] || { echo "✘ $DIST is a symbolic link; not touching it"; exit 1; }
+  PARENT="$(dirname "$DIST")"; [ -d "$PARENT" ] || { echo "✘ the folder that should hold $DIST does not exist"; exit 1; }
+  REAL="$(cd "$PARENT" && pwd -P)/$(basename "$DIST")"
+  case "$REAL" in /private/tmp/*|/private/var/folders/*|/tmp/*) ;; *) echo "✘ a staging folder must be inside a temporary location (/tmp, /private/tmp, /var/folders): $REAL"; exit 1 ;; esac
+  case "$REAL/" in "$REPO"/*|"$HERE"/*|"$HOME/"|"$HOME/Documents/"*|"$HOME/Desktop/"*) echo "✘ refusing a staging folder inside the repository or the home folders: $REAL"; exit 1 ;; esac
+  if [ -e "$REAL" ]; then [ -f "$REAL/$OUT_MARK" ] && [ ! -L "$REAL/$OUT_MARK" ] || { echo "✘ $REAL exists and was not made by this script; refusing to empty it"; exit 1; }; fi
+  DIST="$REAL"
+fi
+[ "$DIST" = "dist" ] && rm -rf dist || { [ -f "$DIST/$OUT_MARK" ] && rm -rf "$DIST"; }
+mkdir -p "$DIST"; [ "$DIST" = "dist" ] || : > "$DIST/$OUT_MARK"
 
 # The optional built-in keys (TMDB token, fanart.tv key, TheTVDB key: from $STREAMSETU_* or the private keys folder), each scrambled into a gitignored Swift file; with none, the build has no built-in key.
 python3 ../Scripts/gen-builtin-key.py tmdb Sources/REDDY/Generated/GeneratedTMDB.swift
@@ -43,6 +63,12 @@ fi
 APP="$DIST/StreamSetu.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/StreamSetu"; rm -f "$DIST/StreamSetu-universal"
+# Symbols: kept apart in dist/symbols (one folder per build, named by version and build number) for crash reports, then taken out of the shipped program.
+# The program keeps its exported names, so nothing that looks a name up at run time changes; only the ~1.3 million local symbols and the debug map go.
+# The UUID of the program and of the .dSYM stay the same, which is what the crash symbolicator matches on.
+mkdir -p "$DIST/symbols"
+dsymutil "$APP/Contents/MacOS/StreamSetu" -o "$DIST/symbols/StreamSetu-$VERSION-$BUILD.dSYM" 2>/dev/null || echo "  (no .dSYM was made; the program is not stripped)"
+[ -d "$DIST/symbols/StreamSetu-$VERSION-$BUILD.dSYM" ] && strip -x -S "$APP/Contents/MacOS/StreamSetu" 2>/dev/null
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD/" Configuration/Info.plist > "$APP/Contents/Info.plist"
 cp Configuration/PrivacyInfo.xcprivacy "$APP/Contents/Resources/PrivacyInfo.xcprivacy"
 # The app's wording in Hindi and Telugu (and the English marker): one folder per language, each with its Localizable.strings.
@@ -56,6 +82,14 @@ cp Resources/Branding/TMDBLogo.png "$APP/Contents/Resources/TMDBLogo.png"
 mkdir -p "$APP/Contents/Resources/ServiceIcons" && cp Resources/ServiceIcons/*.png "$APP/Contents/Resources/ServiceIcons/"
 # The YouTube ad-skipping rules (data only; checked name by name when loaded).
 cp Resources/youtube-ads.json "$APP/Contents/Resources/youtube-ads.json"
+# What's New: the notes for this exact version must exist, so the screen shown after an update never describes an older release.
+python3 -I - "$VERSION" Resources/WhatsNew.json <<'PY' || { echo "error: Resources/WhatsNew.json has no \"mac\" entry for $VERSION. Add this release's notes (newest first) and build again." >&2; exit 1; }
+import json, sys
+v, path = sys.argv[1], sys.argv[2]
+mac = json.load(open(path))["mac"]
+sys.exit(0 if any(r["version"] == v and r["rows"] for r in mac) else 1)
+PY
+cp Resources/WhatsNew.json "$APP/Contents/Resources/WhatsNew.json"
 # fpcalc (opt-in: Scripts/fetch-fpcalc.sh fetches it). With it, recognising songs by sound needs nothing installed; without it the app looks for the person's own.
 if [ -x Resources/Helpers/fpcalc ]; then
   cp Resources/Helpers/fpcalc "$APP/Contents/MacOS/fpcalc"
@@ -113,3 +147,6 @@ if [ "$ARCH_CHOICE" = "arm64" ] || [ "$ARCH_CHOICE" = "x86_64" ]; then
   rm -rf "$DIST/StreamSetu-$ARCH_CHOICE.app" && cp -R "$APP" "$DIST/StreamSetu-$ARCH_CHOICE.app"
   echo "✔ $DIST/StreamSetu-$ARCH_CHOICE.app  ($ARCH_CHOICE only)"
 fi
+# Size check: the program must be stripped, the sizes within the budget of this build's architectures, and the matching .dSYM archived.
+echo "▸ Size check…"
+SYMBOLS="$DIST/symbols" Scripts/check-app-size.sh "$APP"

@@ -16,7 +16,7 @@ import Foundation
 
     /// Hosts of fixed https:// addresses written in the app's source: the services it contacts. Documentation links and examples are not services.
     private func serviceHosts() throws -> Set<String> {
-        let notServices: Set<String> = ["example.com", "mpv.io", "ffmpeg.org", "nas.local", "host", "www.youtube.com", "youtube.com", "ai.google.dev", "www.apple.com", "creativecommons.org", "sparkle-project.org", "www.netflix.com", "netflix.com", "www.wikidata.org"]   // links opened in the browser (including licence texts in the legal screen), never fetched by the app
+        let notServices: Set<String> = ["example.com", "mpv.io", "ffmpeg.org", "nas.local", "reddyapps.app", "host", "www.youtube.com", "youtube.com", "ai.google.dev", "www.apple.com", "creativecommons.org", "sparkle-project.org", "www.netflix.com", "netflix.com", "www.wikidata.org"]   // links opened in the browser (including licence texts in the legal screen), never fetched by the app
         var hosts = Set<String>()
         let e = try #require(FileManager.default.enumerator(at: Self.repo.appendingPathComponent("macos/Sources"), includingPropertiesForKeys: nil))
         let rx = try NSRegularExpression(pattern: #"https://([a-z0-9][a-z0-9.-]*\.[a-z]{2,})"#)

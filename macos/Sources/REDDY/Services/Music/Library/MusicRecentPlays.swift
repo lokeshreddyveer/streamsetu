@@ -167,6 +167,20 @@ enum MusicRecentPlays {
         }
     }
 
+    /// The plays behind each entry of `unique`, keyed by the entry's id, worked out in one pass (asking once per entry compared every entry with every play).
+    static func playsByEntry(_ plays: [PlayRecord], kind: Kind) -> [String: [PlayRecord]] {
+        var out: [String: [PlayRecord]] = [:]
+        for r in plays {
+            let t = r.track
+            switch kind {
+            case .all, .songs: out[t.uid, default: []].append(r)
+            case .albums: if let key = albumKey(t) { out[key, default: []].append(r) }
+            case .artists: for key in Set(t.artists.compactMap { artistKey($0, provider: t.providerID) }) { out[key, default: []].append(r) }          // once per play, even when an artist is credited twice
+            }
+        }
+        return out
+    }
+
     // MARK: grouping
 
     struct Heading: Equatable, Sendable { var key: String; var title: String }

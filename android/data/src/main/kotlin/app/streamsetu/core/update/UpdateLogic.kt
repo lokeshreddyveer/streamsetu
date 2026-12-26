@@ -66,12 +66,12 @@ object UpdateLogic {
     fun latest(releases: List<ReleaseInfo>): ReleaseInfo? = releases.fold(null as ReleaseInfo?) { best, r -> if (best == null || isNewer(r.version, best.version)) r else best }
 
     /**
-     * The file for this device: a television takes the television file ("streamsetu-tv-0.20.0.apk", or "StreamSetu-FireTV-0.19.0.apk" in earlier releases), a phone or
-     * tablet the Android file. A release with only one APK (the older single-file releases) offers that one to both. Null when the release has no APK.
+     * The file for a television: "streamsetu-tv-0.20.0.apk" (or "StreamSetu-FireTV-0.19.0.apk" in earlier releases). An older release with a single APK offers that one.
+     * Null when the release has no APK.
      */
-    fun pickAsset(release: ReleaseInfo, television: Boolean): ReleaseAsset? {
+    fun pickAsset(release: ReleaseInfo): ReleaseAsset? {
         val apks = release.assets.filter { it.name.endsWith(".apk", true) }
-        val wanted = if (television) listOf("-tv-", "-firetv-") else listOf("-android-")
+        val wanted = listOf("-tv-", "-firetv-")
         return apks.firstOrNull { a -> wanted.any { a.name.lowercase().contains(it) } } ?: apks.firstOrNull()
     }
 
@@ -79,7 +79,7 @@ object UpdateLogic {
 
     /**
      * The SHA-256 published for a file. A line of the notes that names the file and holds a checksum wins; otherwise the first checksum in the notes
-     * is used (the two Android files are the same build and share one). Null when the notes hold none, and then the file is not installed.
+     * is used (a release's APK files share one when they are the same build). Null when the notes hold none, and then the file is not installed.
      */
     fun checksumFor(notes: String, assetName: String): String? {
         val lines = notes.lines()

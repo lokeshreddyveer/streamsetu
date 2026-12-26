@@ -341,6 +341,10 @@ struct ReddyTopBar: View {
     /// Shift+Return forces Setu, Option+Return forces a plain search (see `SearchIntent`).
     var onSubmitMode: (SearchIntent.ReturnMode) -> Void = { _ in }
     var onResultsFocus: () -> Void = {}
+    /// Reads the saved searches when the empty box gets the cursor; the list is drawn under the box until something is typed.
+    var loadRecents: () async -> [String] = { [] }
+    var onRemoveRecent: (String) -> Void = { _ in }
+    var onClearRecents: () -> Void = {}
     /// ⌘Return: hand what is typed to Setu instead of searching.
     var onAsk: (String) -> Void = { _ in }
     var onSelectTab: (AppTab) -> Void
@@ -356,6 +360,7 @@ struct ReddyTopBar: View {
     @Namespace private var underline
     @FocusState private var searchFocused: Bool
     @State private var searchHover = false
+    @State private var recents: [String] = []
     @State private var accountHover = false
     @State private var dismissRegion = SearchDismissRegion()
     @State private var servicesOpen = false
@@ -595,6 +600,46 @@ struct ReddyTopBar: View {
     }
 
     /// A real text field. Typing searches and shows results in the content area; nothing opens.
+    /// Earlier searches, under the empty box that has the cursor: a click runs one again, the cross forgets it.
+    @ViewBuilder private var recentsPanel: some View {
+        if searchFocused, draft.isEmpty, !recents.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack {
+                    Text("Recent searches").font(Typography.caption).foregroundStyle(ColorTokens.textTertiary)
+                    Spacer()
+                    Button("Clear") { recents = []; onClearRecents() }
+                        .buttonStyle(.plain).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
+                        .accessibilityLabel("Clear recent searches").atlas("control.nav.searchRecentClear")
+                }
+                .padding(.horizontal, 10).padding(.top, 6)
+                ForEach(recents, id: \.self) { term in
+                    HStack(spacing: 6) {
+                        Button { draft = term; query = term; onSubmit() } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "clock.arrow.circlepath").font(.system(size: 11)).foregroundStyle(ColorTokens.textTertiary)
+                                Text(term).font(Typography.row).lineLimit(1).truncationMode(.tail)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel("Search for \(term)").atlas("control.nav.searchRecentRun")
+                        Button { recents.removeAll { $0 == term }; onRemoveRecent(term) } label: { Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)) }
+                            .buttonStyle(.plain).foregroundStyle(ColorTokens.textTertiary).accessibilityLabel("Remove \(term) from recent searches").atlas("control.nav.searchRecentRemove")
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                }
+            }
+            .padding(.bottom, 6)
+            .frame(width: max(metrics.searchIdeal, 220), alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ColorTokens.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ColorTokens.line))
+            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+            .background(SearchRegionAnchor(region: dismissRegion, isPanel: true))
+            .offset(y: TopBarMetrics.rowHeight + 6)
+            .accessibilityElement(children: .contain)
+        }
+    }
+
     private var searchBox: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(ColorTokens.textTertiary)
@@ -636,7 +681,9 @@ struct ReddyTopBar: View {
         .onChange(of: searchFocused) { _, f in
             if f && !SearchFocusPolicy.allowsFocus(titleOpen: titleOpen) { closeSearchPanel() }
             if !f && draft.isEmpty { searchExpanded = false }
+            if f { Task { recents = await loadRecents() } }
         }
+        .overlay(alignment: .topLeading) { recentsPanel }
         .onChange(of: titleOpen) { _, open in if open { closeSearchPanel() } }
         .background(SearchRegionAnchor(region: dismissRegion, isPanel: false))
         .background(SearchOutsideClickMonitor(region: dismissRegion, isActive: searchFocused, onOutsideClick: closeSearchPanel))

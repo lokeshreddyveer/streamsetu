@@ -131,7 +131,7 @@ import Foundation
     // MARK: coordinator
 
     @MainActor private func coordinator(key: String? = nil) throws -> (SmartMixCoordinator, UserDefaults) {
-        let d = UserDefaults(suiteName: "smartmix-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "smartmix-test-\(UUID().uuidString)")!
         let creds = InMemoryCredentialStore()
         if let key { try creds.save(Credentials(username: "tmdb", password: key), ref: MetadataMatchService.keyRef) }
         return (SmartMixCoordinator(db: db, catalog: catalog, memory: RecommendationMemory(db: db, catalog: catalog), credentials: creds, defaults: d), d)

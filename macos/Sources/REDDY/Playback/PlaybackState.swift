@@ -141,3 +141,16 @@ enum PlaybackEvent: Sendable {
     case failed(PlaybackError)
     case stop, retry, recover
 }
+
+/// When a player's loader appears (shared by every player screen). A wait that usually ends in a moment (a seek, a short refill) shows it only once it has lasted past the delay, the way
+/// streaming players avoid a spinner that flashes on every skip; starting a title or reconnecting shows it at once.
+enum PlayerLoaderTiming {
+    static let delayNanoseconds: UInt64 = 600_000_000
+    static func isShortWait(_ s: PlaybackState) -> Bool { s == .buffering || s == .seeking }
+    enum Step: Equatable { case show, hide, after }
+    /// A short wait right after a loader that was already up (starting, reconnecting, a long seek) keeps it up, so it never blinks off and on.
+    static func next(from old: PlaybackState, to new: PlaybackState, shown: Bool) -> Step {
+        guard isShortWait(new) else { return .hide }
+        switch old { case .resolving, .preparing, .recovering: return .show; default: return shown && isShortWait(old) ? .show : .after }
+    }
+}

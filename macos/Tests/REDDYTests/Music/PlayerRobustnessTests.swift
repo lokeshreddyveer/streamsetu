@@ -224,7 +224,7 @@ struct OutputDeviceTests {
 
     @Test func theControllerAppliesTheChoiceRemembersFailuresAndRecovers() throws {
         let suite = "music.output.test.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: suite))
+        let d = try #require(UserDefaults.test(suiteName: suite))
         defer { d.removePersistentDomain(forName: suite) }
         var listed = [speakers, dac]
         var opens: [String?] = []

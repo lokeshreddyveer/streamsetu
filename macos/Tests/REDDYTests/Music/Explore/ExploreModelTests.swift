@@ -33,7 +33,7 @@ struct ExploreModelTests {
     private func rig(region: String = "us", enable extra: [String] = []) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("exploremodel-\(UUID().uuidString)", isDirectory: true)
         let suite = "exploremodel.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         hub.registry.setEnabled(true, id: ITunesChartsDiscoveryProvider.id)

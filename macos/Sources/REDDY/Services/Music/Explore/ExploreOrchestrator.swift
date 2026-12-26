@@ -27,6 +27,14 @@ actor ExploreChartCache {
     /// A cache that lives on disk when given a file (the app's Explore folder, `defaultFile`), so a chart opened before opens at once after a restart; without one it is in memory (tests).
     init(file: URL? = nil) {
         self.file = file
+        loaded = file == nil
+    }
+
+    private var loaded: Bool
+    /// The stored charts are read the first time any answer is asked, on the actor's own thread, so creating the cache (when Explore opens) never reads the file on the main thread.
+    private func load() {
+        guard !loaded else { return }
+        loaded = true
         if let file, let data = try? Data(contentsOf: file), let p = try? JSONDecoder().decode(Persisted.self, from: data) { entries = p.entries; history = p.history }
     }
 
@@ -36,14 +44,16 @@ actor ExploreChartCache {
     }
 
     func fresh(_ key: String, now: Date) -> Entry? {
+        load()
         guard let e = entries[key], ExploreCachePolicy.isFresh(fetchedAt: e.fetchedAt, now: now, kind: e.kind, key: key) else { return nil }
         return e
     }
     /// A stored answer however old (for a source that is down, or to show at once while a fresh one is asked).
-    func stored(_ key: String) -> Entry? { entries[key] }
+    func stored(_ key: String) -> Entry? { load(); return entries[key] }
 
     /// Keeps an answer. An empty answer, or one that holds fewer than half the places of the one already kept, is not kept (a partial read must not replace a valid chart or enter the history).
     func store(_ key: String, kind: ExploreDataKind, tracks: [MusicBrowseItem], now: Date, period: ExploreChartPeriod = .daily) {
+        load()
         guard !tracks.isEmpty else { return }
         if let kept = entries[key], tracks.count * 2 < kept.tracks.count { return }
         entries[key] = Entry(fetchedAt: now, tracks: tracks, kind: kind)
@@ -66,12 +76,14 @@ actor ExploreChartCache {
 
     /// How the entries of the chart read at `readAt` moved since the reading of the previous reporting window of the same chart; empty when there is none.
     func movements(_ key: String, keys: [String], readAt: Date, period: ExploreChartPeriod) -> [String: ExploreChartMovement] {
+        load()
         guard let previous = ExploreChartComparison.previous(in: history[key] ?? [], readAt: readAt, period: period) else { return [:] }
         return ExploreChartComparison.movements(current: keys, previous: previous)
     }
 
     /// Marks an answer as old (so it is asked again) without losing it: it is still shown if the source is down. A recorded failure is forgotten, so a person's Refresh is not held back by it.
     func expire(_ key: String) {
+        load()
         if let e = entries[key] { entries[key] = Entry(fetchedAt: .distantPast, tracks: e.tracks, kind: e.kind) }
         failures[key] = nil
     }
@@ -85,9 +97,9 @@ actor ExploreChartCache {
         return until
     }
 
-    func clear() { entries = [:]; history = [:]; failures = [:]; scheduleSave() }
-    var count: Int { entries.count }
-    func readings(_ key: String) -> [ExploreChartSnapshot] { history[key] ?? [] }
+    func clear() { loaded = true; entries = [:]; history = [:]; failures = [:]; scheduleSave() }
+    var count: Int { load(); return entries.count }
+    func readings(_ key: String) -> [ExploreChartSnapshot] { load(); return history[key] ?? [] }
 
     /// One write at most every few seconds, whatever the number of charts stored in between.
     private func scheduleSave() {
@@ -99,6 +111,7 @@ actor ExploreChartCache {
     }
 
     func writeNow() {
+        load()
         saveTask = nil
         guard let file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)

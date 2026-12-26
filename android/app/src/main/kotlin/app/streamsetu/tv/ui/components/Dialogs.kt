@@ -1,5 +1,6 @@
 package app.streamsetu.tv.ui.components
 
+import kotlinx.coroutines.launch
 import app.streamsetu.tv.ui.theme.ui
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -132,14 +133,18 @@ fun PinDialog(create: Boolean, check: (String) -> Boolean, onDone: (String) -> U
     var firstEntry by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
+    var checking by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(Unit) { app.streamsetu.tv.ui.components.requestFocusSoon(first, 8) }
     fun press(d: String) {
-        if (entered.length >= 4) return
+        if (entered.length >= 4 || checking) return
         entered += d
         if (entered.length == 4) {
             val pin = entered; entered = ""
             when {
-                !create -> if (check(pin)) onDone(pin) else { message = "That PIN is not right."; app.streamsetu.tv.UISound.play(app.streamsetu.tv.UISoundEvent.ERROR) }
+                // The check hashes the PIN (a deliberately slow step, a quarter of a second or more): it runs off the main thread, and presses wait for it.
+                !create -> { checking = true; scope.launch { val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { check(pin) }; checking = false
+                    if (ok) onDone(pin) else { message = "That PIN is not right."; app.streamsetu.tv.UISound.play(app.streamsetu.tv.UISoundEvent.ERROR) } } }
                 firstEntry == null -> { firstEntry = pin; message = "Enter it once more to confirm." }
                 firstEntry == pin -> onDone(pin)
                 else -> { firstEntry = null; message = "The two PINs did not match. Start again." }

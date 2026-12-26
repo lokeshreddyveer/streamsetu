@@ -17,7 +17,7 @@ import Foundation
     /// On-device first (nothing leaves the device); otherwise the first model of the person's own chain, which already honours the online-services switch.
     func atlasLanguageModel() -> (any AtlasLanguageModel)? {
         guard atlasModelEnabled, !parental.kidsMode else { return nil }
-        if AppleAtlasLanguageModel.isAvailable { return AppleAtlasLanguageModel() }
+        if AppleAtlasLanguageModel.isAvailable { AppleAtlasLanguageModel.prewarm(); return AppleAtlasLanguageModel() }
         guard let first = assistantModelChain().first(where: { $0.provider != .apple }) else { return nil }
         return ProviderAtlasLanguageModel(config: first)
     }

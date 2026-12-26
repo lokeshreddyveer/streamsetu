@@ -21,6 +21,7 @@ actor YouTubeInstances {
     private let now: @Sendable () -> Date
     private var healthy: [Kind: [Health]] = [:]
     private var checkedAt: [Kind: Date] = [:]
+    private var emptyStreak: [Kind: Int] = [:]
     private var inFlight: [Kind: Task<[Health], Never>] = [:]
     /// The person's own servers (settings), tried before any public one.
     let own: MusicOwnInstanceTracker
@@ -102,7 +103,8 @@ actor YouTubeInstances {
 
     private func healthyList(_ kind: Kind) async -> [Health] {
         if let at = checkedAt[kind] {
-            let ttl = (healthy[kind] ?? []).isEmpty ? Self.emptyTTL : Self.healthTTL
+            // Empty answers back off (3, 6, 12, 24 minutes, then 30) so a blocked network is not probed with ~24 requests every three minutes; any healthy answer resets it.
+            let ttl = (healthy[kind] ?? []).isEmpty ? min(Self.emptyTTL * pow(2, Double(max(0, (emptyStreak[kind] ?? 1) - 1))), Self.healthTTL) : Self.healthTTL
             if now().timeIntervalSince(at) < ttl { return healthy[kind] ?? [] }
         }
         if let running = inFlight[kind] { return await running.value }
@@ -112,6 +114,7 @@ actor YouTubeInstances {
         let result = await task.value
         inFlight[kind] = nil
         healthy[kind] = result
+        emptyStreak[kind] = result.isEmpty ? (emptyStreak[kind] ?? 0) + 1 : 0
         checkedAt[kind] = now()
         return result
     }

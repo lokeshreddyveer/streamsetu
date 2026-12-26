@@ -77,6 +77,8 @@ protocol PlaybackEngine: AnyObject {
     func setSubtitleDelay(_ seconds: Double)
     /// Loads a subtitle file for the current stream and selects it. Returns false if the engine can't.
     func addSubtitleFile(_ url: URL) -> Bool
+    /// Reads the subtitle file loaded from this path again from disk (it was rewritten with another encoding).
+    @discardableResult func reloadExternalSubtitle(_ url: URL) -> Bool
     /// End of what is buffered, in the stream's own time, when the engine keeps a rewindable live buffer. Nil otherwise.
     var liveBufferEnd: TimeInterval? { get }
     func setPicture(_ picture: PictureAdjustments)
@@ -142,6 +144,7 @@ extension PlaybackEngine {
     func setAudioProcessing(_ mode: AudioProcessingMode) {}
     func setSubtitleDelay(_ seconds: Double) {}
     func addSubtitleFile(_ url: URL) -> Bool { false }
+    func reloadExternalSubtitle(_ url: URL) -> Bool { false }
     var liveBufferEnd: TimeInterval? { nil }
     func setPicture(_ picture: PictureAdjustments) {}
 }

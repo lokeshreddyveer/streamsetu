@@ -31,7 +31,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = "album.r7.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let hub = MusicHub(directory: root, defaults: defaults)
         let before = hub.nav.top
@@ -60,7 +60,7 @@ import Testing
 
     @MainActor @Test func aSwitchedOffMetadataSourceIsNotReturned() {
         let suite = "album.r7.reg.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        let defaults = UserDefaults.test(suiteName: suite) ?? .standard
         defer { defaults.removePersistentDomain(forName: suite) }
         let reg = MusicRegistry(defaults: defaults)
         MusicBuiltIns.register(into: reg)

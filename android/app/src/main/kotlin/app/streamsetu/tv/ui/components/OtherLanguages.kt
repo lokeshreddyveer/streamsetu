@@ -74,32 +74,14 @@ fun <T> TvOtherLanguages(versions: List<Pair<OtherVersions.Version, T>>?, poster
     }
 }
 
-/** The row on a phone: chips that scroll sideways and come to rest on a chip, with the press feel of the app's start screens. */
-@Composable
-fun <T> PhoneOtherLanguages(versions: List<Pair<OtherVersions.Version, T>>?, poster: (T) -> String?, onOpen: (T) -> Unit, modifier: Modifier = Modifier) {
-    if (versions != null && versions.size < 2) return
-    Column(modifier) {
-        Box(Modifier.padding(horizontal = 20.dp)) { SectionHeading(versions?.size, tv = false) }
-        val state = rememberLazyListState()
-        LazyRow(state = state, flingBehavior = rememberSnapFlingBehavior(state), horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp)) {
-            if (versions == null) items(3) { SkeletonChip(PhoneChipWidth, tv = false) }
-            else items(versions, key = { it.first.id }) { (v, item) ->
-                if (v.current) VersionChip(v, poster(item), PhoneChipWidth, tv = false)
-                else VersionChip(v, poster(item), PhoneChipWidth, tv = false, modifier = Modifier.pressable(Role.Button) { onOpen(item) })
-            }
-        }
-    }
-}
-
 private val TvChipWidth = 236.dp
-private val PhoneChipWidth = 176.dp
 
 @Composable
 private fun SectionHeading(count: Int?, tv: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Label("Other languages", if (tv) Tokens.heading else 17.sp, Tokens.text, FontWeight.SemiBold)
+        Label("Other languages", Tokens.heading, Tokens.text, FontWeight.SemiBold)
         if (count != null) Box(Modifier.background(Tokens.elevated, RoundedCornerShape(50)).padding(horizontal = 9.dp, vertical = 2.dp)) {
-            Label("$count versions", if (tv) Tokens.small else 12.sp, Tokens.textSecondary, FontWeight.Medium)
+            Label("$count versions", Tokens.small, Tokens.textSecondary, FontWeight.Medium)
         }
     }
 }
@@ -110,7 +92,7 @@ private fun SectionHeading(count: Int?, tv: Boolean) {
  */
 @Composable
 private fun VersionChip(v: OtherVersions.Version, poster: String?, width: Dp, tv: Boolean, focused: Boolean = false, modifier: Modifier = Modifier) {
-    val shape = RoundedCornerShape(if (tv) 18.dp else 14.dp)
+    val shape = RoundedCornerShape(18.dp)
     val raised = if (v.current) Modifier.graphicsLayer { translationY = -2.dp.toPx() } else Modifier
     Box(modifier.then(raised).width(width)
         .clearAndSetSemantics { contentDescription = spoken(v) + if (v.current) "" else ". Opens this version." }
@@ -118,7 +100,7 @@ private fun VersionChip(v: OtherVersions.Version, poster: String?, width: Dp, tv
         .border(if (v.current) 2.dp else 1.dp, if (v.current) Tokens.accent else Tokens.lineStrong, shape)) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.padding(top = 3.dp, start = 3.dp)) {
-                Box(Modifier.size(if (tv) 48.dp else 44.dp, if (tv) 68.dp else 62.dp).clip(RoundedCornerShape(8.dp)).background(Tokens.elevated)) {
+                Box(Modifier.size(48.dp, 68.dp).clip(RoundedCornerShape(8.dp)).background(Tokens.elevated)) {
                     if (!poster.isNullOrBlank()) AsyncImage(poster, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     TileRating(v.id, Modifier.align(Alignment.BottomEnd).padding(2.dp), small = true)          // the same star as on every tile
                 }
@@ -127,12 +109,12 @@ private fun VersionChip(v: OtherVersions.Version, poster: String?, width: Dp, tv
                 }
             }
             Column(Modifier.weight(1f).padding(end = if (v.quality != null) 30.dp else 0.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Label(v.language ?: v.label, if (tv) 18.sp else 16.sp, Tokens.text, FontWeight.Bold)
-                (v.native ?: if (v.current) "Now open" else null)?.let { Label(it, if (tv) 14.sp else 13.sp, Tokens.textSecondary) }
+                Label(v.language ?: v.label, 18.sp, Tokens.text, FontWeight.Bold)
+                (v.native ?: if (v.current) "Now open" else null)?.let { Label(it, 14.sp, Tokens.textSecondary) }
             }
         }
         v.quality?.let { q -> Box(Modifier.align(Alignment.TopEnd).padding(6.dp).background(Tokens.accent.copy(alpha = 0.18f), RoundedCornerShape(50)).padding(horizontal = 7.dp, vertical = 1.dp)) {
-            Label(q, if (tv) 12.sp else 11.sp, Tokens.accent, FontWeight.Bold)
+            Label(q, 12.sp, Tokens.accent, FontWeight.Bold)
         } }
     }
 }
@@ -160,8 +142,8 @@ private fun TvVersionChip(v: OtherVersions.Version, poster: String?, onClick: ()
 private fun SkeletonChip(width: Dp, tv: Boolean) {
     val reduced = reducedMotion()
     val t = if (reduced) null else rememberInfiniteTransition(label = "skeleton").animateFloat(0f, 1f, infiniteRepeatable(tween(1200, easing = LinearEasing)), label = "shimmer")
-    val shape = RoundedCornerShape(if (tv) 18.dp else 14.dp)
-    Box(Modifier.width(width).height(if (tv) 84.dp else 78.dp).clip(shape).background(Tokens.card).drawWithCache {
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.width(width).height(84.dp).clip(shape).background(Tokens.card).drawWithCache {
         val band = size.width * 0.5f
         val light = Brush.horizontalGradient(0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.06f), 1f to Color.Transparent, startX = 0f, endX = band)
         onDrawBehind {

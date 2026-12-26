@@ -91,11 +91,16 @@ struct PlayerSearchSheet: View {
             if let e = try? c.catalog.episode(id: id), let s = try? c.catalog.seriesItem(id: seriesID) { onEpisode(e, s); dismiss() }
         case .series(let id):
             Task {
-                guard let s = try? c.catalog.seriesItem(id: id), let d = try? await c.details.series(id: id) else { return }
-                let progress = d.episodes.compactMap { e in (try? c.historyRepo.progress(for: e.id)).flatMap { $0 }.map { (e, $0) } }
-                let resume = progress.filter { !$0.1.completed && $0.1.positionSeconds > 30 }.max { $0.1.updatedAt < $1.1.updatedAt }?.0
-                let first = d.episodes.min { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
-                if let e = resume ?? first { onEpisode(e, s); dismiss() }
+                let catalog = c.catalog, history = c.historyRepo
+                guard let s = try? catalog.seriesItem(id: id), let d = try? await c.details.series(id: id) else { return }
+                // one episode per progress lookup: done off the main thread
+                let pick: Episode? = await Task.detached(priority: .userInitiated) {
+                    let progress = d.episodes.compactMap { e in (try? history.progress(for: e.id)).flatMap { $0 }.map { (e, $0) } }
+                    let resume = progress.filter { !$0.1.completed && $0.1.positionSeconds > 30 }.max { $0.1.updatedAt < $1.1.updatedAt }?.0
+                    let first = d.episodes.min { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }
+                    return resume ?? first
+                }.value
+                if let e = pick { onEpisode(e, s); dismiss() }
             }
         default: break
         }

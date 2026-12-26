@@ -10,7 +10,9 @@ enum Perf {
     /// Set by the benchmarks only.
     nonisolated(unsafe) static var collecting = false
     private nonisolated static let store = OSAllocatedUnfairLock(initialState: Store())
-    private struct Store { var counts: [String: Int] = [:]; var mainMs: [String: [Double]] = [:] }
+    private struct Store { var counts: [String: Int] = [:]; var mainMs: [String: [Double]] = [:]; var events: [(t: Double, name: String, detail: String)] = [] }
+    /// The most timeline entries kept; the oldest are dropped first.
+    nonisolated static let eventLimit = 2000
 
     nonisolated static func begin(_ name: StaticString) -> OSSignpostIntervalState { signposter.beginInterval(name, id: signposter.makeSignpostID()) }
     nonisolated static func end(_ name: StaticString, _ state: OSSignpostIntervalState) { signposter.endInterval(name, state) }
@@ -28,6 +30,19 @@ enum Perf {
     /// The main-thread database time of the databases under one folder only.
     nonisolated static func mainTimes(under folder: String) -> [String: [Double]] { store.withLock { $0.mainMs.filter { k, _ in k.contains("@" + folder) } } }
     nonisolated static func counts() -> [String: Int] { store.withLock { $0.counts } }
+    /// A moment on the timeline (a reload and why, a value that changed), for finding what set off a burst of redraws. Emitted as a signpost event
+    /// (Points of Interest in Instruments) and kept in a bounded list. No-op unless collecting. `detail` holds ids and numbers only.
+    nonisolated static func event(_ name: StaticString, _ detail: @autoclosure () -> String = "") {
+        guard collecting else { return }
+        let d = detail()
+        signposter.emitEvent(name, "\(d, privacy: .public)")
+        let t = ProcessInfo.processInfo.systemUptime, n = "\(name)"
+        store.withLock { s in s.events.append((t, n, d)); if s.events.count > eventLimit { s.events.removeFirst(s.events.count - eventLimit) } }
+    }
+    /// The timeline since the last reset, oldest first: seconds since the first entry, name, detail.
+    nonisolated static func events() -> [(t: Double, name: String, detail: String)] {
+        store.withLock { s in let t0 = s.events.first?.t ?? 0; return s.events.map { ($0.t - t0, $0.name, $0.detail) } }
+    }
     nonisolated static func mainTimes() -> [String: [Double]] { store.withLock { $0.mainMs } }
     nonisolated static func resetCounters() { store.withLock { $0 = Store() } }
 }

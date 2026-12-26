@@ -59,6 +59,21 @@ struct MusicPersonWorkWriter: Sendable {
         return best?.0
     }
 
+    /// `existing` for several works at once, a few at a time on the store's read pool. Keyed by the work's index; works not in the graph are absent.
+    private func existingAll(_ indices: [Int], works: [MusicPersonWork], person: MusicEntityID?) async -> [Int: MusicEntityID] {
+        var out: [Int: MusicEntityID] = [:]
+        var next = 0
+        while next < indices.count, !Task.isCancelled {
+            let batch = Array(indices[next..<min(next + 6, indices.count)])
+            next += batch.count
+            await withTaskGroup(of: (Int, MusicEntityID?).self) { g in
+                for i in batch { g.addTask { (i, await self.existing(works[i], person: person)) } }
+                for await (i, id) in g { if let id { out[i] = id } }
+            }
+        }
+        return out
+    }
+
     // MARK: write
 
     private static func provenance(_ s: MusicSourceID) -> (license: SourceLicense, retention: TimeInterval?, attribution: String?, confidence: Float) {
@@ -104,13 +119,16 @@ struct MusicPersonWorkWriter: Sendable {
             var batch = MusicClaimBatch(source: source, license: meta.license, retrievedAt: now(), retention: meta.retention, attribution: meta.attribution)
             var bind: [MusicDraftRef: MusicEntityID] = [:]
             var refs: [Int: MusicDraftRef] = [:], editionRefs: [Int: MusicDraftRef] = [:]
+            // Whether each work is already in the graph is looked up before the loop, six at a time: nothing is written until the batch is ingested below, so the
+            // answers do not depend on the order (the first pass over a prolific artist made hundreds of these one after another).
+            let known = await existingAll(indices.filter { bindings[$0] == nil }, works: works, person: person)
             for i in indices {
                 let w = works[i]
                 let kind = Self.entityKind(w.kind)
                 let canon = MusicPersonWorkKey.canon(w)
                 let ref = MusicDraftRef.local(kind, canon.value)
                 refs[i] = ref
-                if let id = bindings[i] { bind[ref] = id } else if let id = await existing(w, person: person) { bind[ref] = id }
+                if let id = bindings[i] { bind[ref] = id } else if let id = known[i] { bind[ref] = id }
                 let p = MusicPersonWorkKey.parse(w.title)
                 var attrs: [String: String] = [:]
                 if let d = w.filmTitle { attrs["filmHint"] = d }
@@ -118,7 +136,7 @@ struct MusicPersonWorkWriter: Sendable {
                 // Display name: an album is shown under the title the source gave (editions stay in the edition list, not in the name).
                 let draft = MusicEntityDraft(kind: kind, name: w.title, subkind: w.subkind, lang: w.lang ?? p.lang, year: w.year, imageRef: w.providerUID == nil ? nil : w.imageHint,
                                              attrs: attrs, externalIDs: [canon] + strong)
-                if !batch.drafts.contains(where: { $0.ref == ref }) { batch.drafts.append(MusicSourceDraft(ref, draft)) }
+                batch.appendNew(MusicSourceDraft(ref, draft))
                 if let h = w.imageHint, w.providerUID == nil { batch.imageHints[ref] = h }
                 for rel in w.relations.sorted(by: { $0.rawValue < $1.rawValue }) {
                     guard let personRef, let (pred, role, level, order) = Self.credit(rel, on: w, personIsComposer: personIsComposer) else { continue }
@@ -133,7 +151,7 @@ struct MusicPersonWorkWriter: Sendable {
                     editionRefs[i] = er
                     var rd = MusicEntityDraft(kind: .release, name: w.title, subkind: w.subkind, lang: w.lang ?? p.lang, year: w.year, imageRef: w.imageHint, externalIDs: [ExternalID(.provider, uid)], provisional: true)
                     if let d = w.filmTitle { rd.attrs["filmHint"] = d }
-                    if !batch.drafts.contains(where: { $0.ref == er }) { batch.drafts.append(MusicSourceDraft(er, rd)) }
+                    batch.appendNew(MusicSourceDraft(er, rd))
                     batch.claims.append(MusicClaimDraft(subject: er, predicate: .editionOf, object: ref, creditLevel: .album, confidence: 0.85, evidence: ["title+artist", "provider-listing"], sourceRef: w.sourceRef))
                     if let personRef, let (pred, role, level, order) = Self.credit(.performer, on: w, personIsComposer: false) {
                         batch.claims.append(MusicClaimDraft(subject: er, predicate: pred, object: personRef, role: role, order: order, creditLevel: level, confidence: 0.6, evidence: ["provider-listing"]))

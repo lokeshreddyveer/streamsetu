@@ -11,6 +11,20 @@ struct SubsonicProvider: MusicMetadataProvider, MusicAudioProvider, MusicScrobbl
     private let serverList: @Sendable () -> [SubsonicServer]
     private let passwordFor: @Sendable (String) -> String?
     private let transcodeSetting: @Sendable () -> SubsonicTranscode
+    private let memo = SessionMemo()
+
+    /// The signed sessions for the current server list, kept for 30 seconds while the list is unchanged: building them decoded the saved list, read the Keychain per server and
+    /// hashed a password on every request and status read.
+    private final class SessionMemo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var servers: [SubsonicServer] = []
+        private var sessions: [SubsonicSession] = []
+        private var at = Date.distantPast
+        func get(for list: [SubsonicServer], now: Date = Date()) -> [SubsonicSession]? {
+            lock.withLock { now.timeIntervalSince(at) < 30 && list == servers ? sessions : nil }
+        }
+        func set(_ list: [SubsonicServer], _ s: [SubsonicSession], now: Date = Date()) { lock.withLock { servers = list; sessions = s; at = now } }
+    }
 
     init(http: MusicHTTP = MusicHTTP(),
          servers: @escaping @Sendable () -> [SubsonicServer] = { SubsonicServers.load() },
@@ -36,7 +50,13 @@ struct SubsonicProvider: MusicMetadataProvider, MusicAudioProvider, MusicScrobbl
 
     // MARK: sessions and requests
 
-    private func sessions() -> [SubsonicSession] { SubsonicServers.sessions(serverList(), password: { passwordFor(SubsonicServers.passwordAccount($0)) }) }
+    private func sessions() -> [SubsonicSession] {
+        let list = serverList()
+        if let hit = memo.get(for: list) { return hit }
+        let built = SubsonicServers.sessions(list, password: { passwordFor(SubsonicServers.passwordAccount($0)) })
+        if !built.isEmpty { memo.set(list, built) }
+        return built
+    }
 
     private func requireSessions() throws -> [SubsonicSession] {
         let s = sessions()

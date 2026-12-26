@@ -10,6 +10,19 @@ private typealias T = GraphTestSupport
                    album: MusicAlbumRef(id: "al1", title: "Awaara (Original Motion Picture Soundtrack)", releaseDate: "1951-01-01", albumType: "Album"), explicit: false, isrc: "inx510000001")
     }
 
+    @Test func mintingManyAtOnceGivesTheSameGraphAsMintingOneByOne() async throws {
+        let tracks = (1...6).map { track("s\($0)", title: "Song \($0)") }
+        let (a, da) = T.makeStore(); defer { T.cleanup(da) }
+        let (b, db) = T.makeStore(); defer { T.cleanup(db) }
+        let one = MusicEntityIndex(store: a), many = MusicEntityIndex(store: b)
+        var singles: [MusicEntityID] = []
+        for t in tracks { singles.append(try await one.mint(MusicGraphAdapters.plan(for: t))) }
+        let together = try await many.mintAll(tracks.map { MusicGraphAdapters.plan(for: $0) })
+        #expect(singles == together)
+        let ca = try await a.counts(), cb = try await b.counts()
+        #expect(ca.entities == cb.entities && ca.edges == cb.edges)
+    }
+
     @Test func providerUIDMapsToAStableIDWithoutRewritingTheLibrary() async throws {
         let (s, dir) = T.makeStore(); defer { T.cleanup(dir) }
         let index = MusicEntityIndex(store: s)

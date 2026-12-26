@@ -46,6 +46,13 @@ final class MusicEntityModelCenter {
     private var slots: [MusicEntityID: Slot] = [:]
     private var clock: UInt64 = 0
     private var listener: Task<Void, Never>?
+    /// Models that a change concerns, refreshed together after a short quiet moment: a page's completeness work reports a change after every step (dozens in a first visit), and each report re-ran every loaded section.
+    private var pendingRefresh: Set<MusicEntityID> = []
+    private var refreshTask: Task<Void, Never>?
+    var refreshQuietTime: Duration = .milliseconds(350)
+    /// After a refresh ran, the next one waits at least this long: enrichment and completeness notify dozens of times in a row, and each refresh re-runs every loaded section.
+    var refreshMinGap: Duration = .milliseconds(1500)
+    private var lastRefreshAt: ContinuousClock.Instant?
     /// Starts the full-list (completeness) run of an entity when its model is first taken and cancels it when the model is dropped: the lease is the lifetime.
     var completeness: (any MusicEntityCompleting)?
 
@@ -133,10 +140,19 @@ final class MusicEntityModelCenter {
             guard let slot = slots[loser] else { continue }
             if slots[winner] == nil, slot.leases == 0 { drop(loser) }
         }
-        for id in change.ids {
-            guard let slot = slots[id] else { continue }
-            let model = slot.model
-            Task { await model.refresh() }
+        for id in change.ids where slots[id] != nil { pendingRefresh.insert(id) }
+        guard !pendingRefresh.isEmpty, refreshTask == nil else { return }
+        refreshTask = Task { [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(for: self.refreshQuietTime)
+            if let last = self.lastRefreshAt {
+                let wait = self.refreshMinGap - (ContinuousClock.now - last)
+                if wait > .zero { try? await Task.sleep(for: wait) }
+            }
+            self.lastRefreshAt = .now
+            self.refreshTask = nil
+            let ids = self.pendingRefresh; self.pendingRefresh = []
+            for id in ids { if let model = self.slots[id]?.model { Task { await model.refresh() } } }
         }
     }
 }

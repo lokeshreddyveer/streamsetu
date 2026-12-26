@@ -39,7 +39,7 @@ private func site(api: @escaping @Sendable (URLRequest) -> (Int, String)) -> SCS
 private func makeClient(_ stub: SCStub, clock: SCClock = SCClock()) -> (SoundCloudClient, SoundCloudHealth) {
     let http = MusicHTTP(transport: stub)
     let health = SoundCloudHealth(clock: { clock.read() })
-    let defaults = UserDefaults(suiteName: "sc-test-" + UUID().uuidString)!
+    let defaults = UserDefaults.test(suiteName: "sc-test-" + UUID().uuidString)!
     let ids = SoundCloudClientID(http: http, health: health, defaults: defaults, clock: { clock.read() })
     return (SoundCloudClient(http: http, health: health, ids: ids), health)
 }
@@ -164,7 +164,7 @@ private func scTrack(_ json: String) -> SCTrack { SoundCloudJSON.track(SoundClou
 
     @Test func concurrentCallersShareOneScrape() async throws {
         let stub = site { _ in (200, "{}") }
-        let ids = SoundCloudClientID(http: MusicHTTP(transport: stub), health: SoundCloudHealth(), defaults: UserDefaults(suiteName: "sc-" + UUID().uuidString)!)
+        let ids = SoundCloudClientID(http: MusicHTTP(transport: stub), health: SoundCloudHealth(), defaults: UserDefaults.test(suiteName: "sc-" + UUID().uuidString)!)
         async let a = ids.current()
         async let b = ids.current()
         async let c = ids.current()
@@ -180,7 +180,7 @@ private func scTrack(_ json: String) -> SCTrack { SoundCloudJSON.track(SoundClou
         let clock = SCClock()
         let suite = "sc-" + UUID().uuidString
         func make() -> SoundCloudClientID {
-            SoundCloudClientID(http: MusicHTTP(transport: stub), health: SoundCloudHealth(), defaults: UserDefaults(suiteName: suite)!, clock: { clock.read() })
+            SoundCloudClientID(http: MusicHTTP(transport: stub), health: SoundCloudHealth(), defaults: UserDefaults.test(suiteName: suite)!, clock: { clock.read() })
         }
         _ = try await make().current()
         _ = try await make().current()   // a new run reads it from preferences

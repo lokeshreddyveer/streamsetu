@@ -86,7 +86,7 @@ struct MusicPersonPage: View {
 
     // MARK: artist pills
 
-    private var catalog: MusicArtistCatalog? { model.viewData.map(MusicArtistCatalog.build) }
+    private var catalog: MusicArtistCatalog? { state.catalog(for: model.viewData) }
 
     private var listeningKey: String {
         "\(hub.library.historyRevision)|\(hub.library.likedRevision)|\(model.activeView?.rawValue ?? "")|\(playback.providerArtist?.id ?? "")|\(model.viewData?.sections.reduce(0) { $0 + $1.entries.count } ?? 0)|\(model.header?.names.display ?? "")"

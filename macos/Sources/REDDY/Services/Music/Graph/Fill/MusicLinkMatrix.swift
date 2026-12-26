@@ -142,6 +142,21 @@ enum MusicLinkMatrix {
 
     // MARK: reading
 
+    /// The edges (both directions, 100 each) of several entities, read a few at a time on the store's read pool. Entities whose read failed are absent.
+    private static func edgesOf(_ ids: [MusicEntityID], store: any MusicGraphStoring) async -> [MusicEntityID: [MusicEdge]] {
+        var out: [MusicEntityID: [MusicEdge]] = [:]
+        var next = 0
+        while next < ids.count, !Task.isCancelled {
+            let batch = Array(ids[next..<min(next + 6, ids.count)])
+            next += batch.count
+            await withTaskGroup(of: (MusicEntityID, [MusicEdge]?).self) { g in
+                for id in batch { g.addTask { (id, try? await store.edges(of: id, predicate: nil, direction: .both, limit: 100)) } }
+                for await (id, e) in g { if let e { out[id] = e } }
+            }
+        }
+        return out
+    }
+
     private struct Acc {
         var link: MusicConnection
         var order: Int
@@ -179,6 +194,12 @@ enum MusicLinkMatrix {
             guard let s = try? await store.entity(live), s.state == .live else { return nil }
             names[e] = s; names[live] = s
             return s
+        }
+        /// Reads the snapshots of ids not held yet in one call. Ids it does not return (merged or not live) still go through `name`'s own path.
+        func prefetch(_ ids: [MusicEntityID]) async {
+            let need = Array(Set(ids.filter { names[$0] == nil }))
+            guard need.count > 1, let found = try? await store.entities(need) else { return }
+            for (id, s) in found where s.state == .live { names[id] = s }
         }
         func add(_ k: MusicConnectionKind, _ other: MusicEntityID, role: MusicRole? = nil, derived: Bool, count: Int = 1) async {
             guard let s = await name(other), !isVariousArtists(s.name), s.id != canonical else { return }
@@ -225,6 +246,7 @@ enum MusicLinkMatrix {
 
         // Direct edges, both directions.
         var songs: [MusicEntityID] = []
+        await prefetch(edges.filter { !$0.tombstone }.map { $0.subject == canonical ? $0.object : $0.subject })
         for e in edges where !e.tombstone {
             let outgoing = e.subject == canonical
             let other = outgoing ? e.object : e.subject
@@ -283,8 +305,11 @@ enum MusicLinkMatrix {
         }
         // Second hop through the songs: an album, a film, a playlist and a person have the credits, albums, films and playlists of their songs.
         if kind != .song {
-            for s in Array(Set(songs)).sorted().prefix(songBudget) {
-                let se = (try? await store.edges(of: s, predicate: nil, direction: .both, limit: 100)) ?? []
+            let hop = Array(Array(Set(songs)).sorted().prefix(songBudget))
+            let read = await edgesOf(hop, store: store)
+            await prefetch(hop.flatMap { s in (read[s] ?? []).filter { !$0.tombstone }.map { $0.subject == s ? $0.object : $0.subject } })
+            for s in hop {
+                let se = read[s] ?? []
                 for e in se where !e.tombstone {
                     let outgoing = e.subject == s
                     switch e.predicate {
@@ -306,6 +331,7 @@ enum MusicLinkMatrix {
         if kind != .film {
             for f in targets(.film).prefix(3) {
                 let fe = (try? await store.edges(of: f, predicate: nil, direction: .outgoing, limit: 40)) ?? []
+                await prefetch(fe.filter { !$0.tombstone }.map(\.object))
                 var cast = 0
                 for e in fe.sorted(by: { ($0.order ?? 99) < ($1.order ?? 99) }) where !e.tombstone {
                     if e.predicate == .hasCast, cast < 6 { cast += 1; await addPerson(e.object, role: .actor, derived: true) }

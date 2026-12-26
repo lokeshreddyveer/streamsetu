@@ -87,6 +87,15 @@ actor MusicSimilarityService {
     func configure(lastFM: LastFMReadClient, listenBrainz: ListenBrainzReadClient) { self.lastFM = lastFM; self.listenBrainz = listenBrainz; cache = [:] }
     func clearCache() { cache = [:] }
 
+    /// Kept lists are bounded: past 300 the expired ones go, then the oldest, so a long session does not grow without limit.
+    static let cacheLimit = 300
+    private func remember(_ key: String, _ items: [MusicSimilarCandidate], now: Date = Date()) {
+        cache[key] = (now, items)
+        guard cache.count > Self.cacheLimit else { return }
+        cache = cache.filter { now.timeIntervalSince($0.value.at) < Self.cacheSeconds }
+        if cache.count > Self.cacheLimit { for k in cache.sorted(by: { $0.value.at < $1.value.at }).prefix(cache.count - Self.cacheLimit / 2).map(\.key) { cache[k] = nil } }
+    }
+
     private func cached(_ key: String, now: Date = Date()) -> [MusicSimilarCandidate]? {
         guard let c = cache[key], now.timeIntervalSince(c.at) < Self.cacheSeconds else { return nil }
         return c.items
@@ -109,7 +118,7 @@ actor MusicSimilarityService {
         if let hit = cached(key) { return hit }
         let list = await guarded("lastfm") { try await lastFM.similarTracks(artist: artist, title: track.title, mbid: nil, limit: limit) }
         let out = MusicSimilarityRules.merged([list])
-        if !out.isEmpty { cache[key] = (Date(), out) }
+        if !out.isEmpty { remember(key, out) }
         return out
     }
 
@@ -119,7 +128,7 @@ actor MusicSimilarityService {
         let key = "g|" + MusicText.normalize(tag)
         if let hit = cached(key) { return hit }
         let list = await guarded("lastfm") { try await lastFM.tagTracks(tag, limit: limit) }
-        if !list.isEmpty { cache[key] = (Date(), list) }
+        if !list.isEmpty { remember(key, list) }
         return list
     }
 
@@ -129,7 +138,7 @@ actor MusicSimilarityService {
         let key = "p|" + (listenBrainz.user ?? "")
         if let hit = cached(key) { return hit }
         let list = await guarded("listenbrainz") { try await listenBrainz.candidates(count: count) }
-        if !list.isEmpty { cache[key] = (Date(), list) }
+        if !list.isEmpty { remember(key, list) }
         return list
     }
 

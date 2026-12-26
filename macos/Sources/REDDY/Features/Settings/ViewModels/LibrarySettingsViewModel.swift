@@ -25,9 +25,9 @@ final class LibrarySettingsViewModel {
     /// Refreshes every number on the page off the main thread.
     func refresh(_ c: AppContainer) async {
         let catalog = c.catalog, epg = c.epgRepo, maintenance = c.maintenance
-        let artwork = StorageService.shared.cacheSize()
         let r = await Task.detached { () -> (CatalogOverview, StorageBreakdown, IndexStats?) in
-            (CatalogOverviewService.load(catalog: catalog, epg: epg, sourceID: nil), maintenance.storage(artworkCacheBytes: artwork), try? maintenance.indexStats())
+            let artwork = StorageService.shared.cacheSize()          // walks the whole Caches folder: off main with the rest
+            return (CatalogOverviewService.load(catalog: catalog, epg: epg, sourceID: nil), maintenance.storage(artworkCacheBytes: artwork), try? maintenance.indexStats())
         }.value
         overview = r.0; storage = r.1; index = r.2
         integrity = integrity ?? nil

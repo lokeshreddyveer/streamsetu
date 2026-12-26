@@ -21,6 +21,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        MainActor.assumeIsolated { AppDelegate.coordinator?.shutdown(); MusicHub.shared.library.flush() }   // what was saved a moment ago (a like and its date) is on disk before the app ends
+        MainActor.assumeIsolated { AppDelegate.coordinator?.shutdown(); if MusicHub.sharedExists { MusicHub.shared.library.flush() } }   // what was saved a moment ago (a like and its date) is on disk before the app ends
     }
 }

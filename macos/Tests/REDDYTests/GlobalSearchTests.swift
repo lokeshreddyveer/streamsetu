@@ -215,7 +215,7 @@ import Foundation
     @Test func choosingAResultGoesToItsDestination() async throws {
         let w = try world()
         let c = w.c
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "gs-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "gs-\(UUID().uuidString)")!)
         state.reload()
         let r = try await w.service.search("matrix")
         func perform(_ kind: SearchResultKind) throws -> AppRouter {
@@ -245,7 +245,7 @@ import Foundation
     @Test func choosingAResultInAnotherPlaylistSwitchesToIt() async throws {
         let w = try world()
         let c = w.c
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "gs-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "gs-\(UUID().uuidString)")!)
         state.reload(); state.switchPlaylist(w.alpha.id)
         let tv = (try await w.service.search("matrix tv")).byKind[.channel]?.first
         let result = try #require(tv)

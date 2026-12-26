@@ -39,24 +39,37 @@ struct ScrollChromeTracker {
     private(set) var topMerged = false
     @ObservationIgnored private var tracker = ScrollChromeTracker()
     @ObservationIgnored private var settle: Task<Void, Never>?
+    /// When the page last moved with the top buttons folded (system uptime, nanoseconds). One waiting task reads it, instead of a new task on every frame.
+    @ObservationIgnored private var lastMove: UInt64 = 0
     /// How long the page must be still before the top buttons spread out again.
     static let stillFor: UInt64 = 450_000_000
 
     func scrolled(to y: CGFloat, dragging: Bool = true) {
         let r = tracker.moved(to: y, dragging: dragging)
         set(bar: r.barCollapsed, top: r.topMerged)
-        settle?.cancel()
-        guard r.topMerged else { return }
+        guard r.topMerged else { settle?.cancel(); settle = nil; return }
+        lastMove = DispatchTime.now().uptimeNanoseconds
+        guard settle == nil else { return }          // the waiting task sees the new time and waits longer
         settle = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: Self.stillFor)
-            guard !Task.isCancelled else { return }
-            self?.set(bar: nil, top: false)
+            while let wait = self?.stillLeft(), wait > 0 {
+                try? await Task.sleep(nanoseconds: wait)
+                if Task.isCancelled { return }
+            }
+            guard !Task.isCancelled, let self else { return }
+            self.settle = nil
+            self.set(bar: nil, top: false)
         }
+    }
+
+    /// How much longer the page must stay still before the top buttons spread out again.
+    private func stillLeft() -> UInt64 {
+        let due = lastMove &+ Self.stillFor, now = DispatchTime.now().uptimeNanoseconds
+        return due > now ? due - now : 0
     }
 
     /// Tapping the small pill, or changing screen, brings the bars back.
     func reset() {
-        settle?.cancel(); tracker = ScrollChromeTracker()
+        settle?.cancel(); settle = nil; tracker = ScrollChromeTracker()
         set(bar: false, top: false)
     }
 

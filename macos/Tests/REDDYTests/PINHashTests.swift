@@ -45,7 +45,7 @@ import CryptoKit
 
     @MainActor @Test func aProfilePINStoredTheOldWayIsUpgradedOnTheFirstRightEntry() throws {
         let db = try TestSupport.makeDB()
-        let defaults = UserDefaults(suiteName: "pin-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "pin-\(UUID().uuidString)")!
         let service = ProfileService(db: db, defaults: defaults)
         let salt = "legacy-salt"
         let legacy = PINHash.hex(Array(SHA256.hash(data: Data((salt + "2468").utf8))))
@@ -63,7 +63,7 @@ import CryptoKit
 
     @MainActor @Test func aNewProfilePINIsStoredInTheNewForm() throws {
         let db = try TestSupport.makeDB()
-        let service = ProfileService(db: db, defaults: UserDefaults(suiteName: "pin-\(UUID().uuidString)")!)
+        let service = ProfileService(db: db, defaults: UserDefaults.test(suiteName: "pin-\(UUID().uuidString)")!)
         let kid = try #require(service.add(name: "Anya", kind: .kids, pin: "1357"))
         let stored: String? = try db.read { try $0.queryOne("SELECT pin_hash FROM profiles WHERE id = ?", [kid.id]) { $0.string(0) } }
         #expect(stored?.hasPrefix("pbkdf2-sha256$") == true)

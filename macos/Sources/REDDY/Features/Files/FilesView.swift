@@ -211,7 +211,7 @@ struct BrowserView: View {
         guard let place = location ?? root else { error = "This folder is no longer available. Remove it and add it again."; loading = false; return }
         loading = true; error = nil
         do {
-            entries = source.kind == .webdav ? try await (dav?.list(place) ?? []) : try MediaListing.local(place)
+            entries = source.kind == .webdav ? try await (dav?.list(place) ?? []) : try await Task.detached(priority: .userInitiated) { try MediaListing.local(place) }.value     // a big or network folder is read off the main thread
         } catch { self.error = (error as? LocalizedError)?.errorDescription ?? "This folder could not be opened." }
         loading = false
     }

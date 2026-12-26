@@ -188,8 +188,10 @@ struct MusicSonicSettingsRows: View {
     private func refresh() async {
         // Polled lightly while the row is on screen.
         while !Task.isCancelled {
-            status = await SonicJobs.shared.currentStatus()
-            count = await SonicStore.shared.count()
+            let s = await SonicJobs.shared.currentStatus()
+            if s != status { status = s }
+            let c = await SonicStore.shared.count()
+            if c != count { count = c }
             try? await Task.sleep(nanoseconds: 3_000_000_000)
         }
     }

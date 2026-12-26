@@ -194,9 +194,12 @@ final class SyncCore: @unchecked Sendable {
     private static let quarantineLimit = 5_000
 
     private static func hold(_ r: SyncRow, reason: Substring, _ c: Connection) throws {
-        let held = try c.scalarInt("SELECT COUNT(*) FROM sync_quarantine")
+        // A row already held is replaced (a primary-key probe); only a new row needs the size check, and that count stops at the limit instead of walking the table.
         let known = try c.scalarInt("SELECT COUNT(*) FROM sync_quarantine WHERE tbl = ? AND key = ?", [r.table, r.key]) > 0
-        guard held < quarantineLimit || known else { return }                  // bounded: a flood of unusable rows must not fill the database
+        if !known {
+            let held = try c.scalarInt("SELECT COUNT(*) FROM (SELECT 1 FROM sync_quarantine LIMIT \(quarantineLimit))")
+            guard held < quarantineLimit else { return }                       // bounded: a flood of unusable rows must not fill the database
+        }
         try c.execute("INSERT OR REPLACE INTO sync_quarantine(tbl, key, vals, modified, reason) VALUES(?, ?, ?, ?, ?)", [r.table, r.key, r.values, r.modified, String(reason)])
     }
 

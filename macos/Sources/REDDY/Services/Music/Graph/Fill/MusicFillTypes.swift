@@ -81,15 +81,20 @@ enum MusicFillLanguage {
     /// The language code for a code or a language name ("hi", "hin" and "Hindi" are all `hi`), or nil when the text is not a language.
     static func key(_ raw: String?) -> String? {
         guard let r = raw?.trimmingCharacters(in: .whitespaces).lowercased(), !r.isEmpty else { return nil }
-        let english = Locale(identifier: "en")
         if r.count == 2, english.localizedString(forLanguageCode: r) != nil, Locale.LanguageCode(r).isISOLanguage { return r }
+        return byNameOrAlpha3[r]
+    }
+    private static let english = Locale(identifier: "en")
+    /// English name and three-letter code of every ISO language, to its two-letter code: built once instead of walking every code on every call.
+    private static let byNameOrAlpha3: [String: String] = {
+        var out: [String: String] = [:]
         for code in Locale.LanguageCode.isoLanguageCodes {
             let c = code.identifier
-            if english.localizedString(forLanguageCode: c)?.lowercased() == r { return c }
-            if let alpha3 = Locale.Language(identifier: c).languageCode?.identifier(.alpha3), alpha3.lowercased() == r { return c }
+            if let n = english.localizedString(forLanguageCode: c)?.lowercased(), out[n] == nil { out[n] = c }
+            if let a3 = Locale.Language(identifier: c).languageCode?.identifier(.alpha3)?.lowercased(), out[a3] == nil { out[a3] = c }
         }
-        return nil
-    }
+        return out
+    }()
     static func name(_ raw: String?) -> String? {
         guard let k = key(raw) else { return nil }
         return MusicLanguageNames.displayName(code: k)

@@ -55,7 +55,7 @@ import Foundation
         var keys = HubSettingsModel.cards.map(\.help) + [HubSettingsModel.keepNote, ServiceCredits.privacy, HubAttribution.tvdbFooter, HubAttribution.fanartCredit, HubAttribution.tvmazeCredit]
         keys += ServiceCredits.all.map(\.text)
         keys += HubSettingsModel.cards.compactMap(\.keyLabel)
-        let d = UserDefaults(suiteName: "hubset-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "hubset-\(UUID().uuidString)")!
         for s in [HubSource.fanart, .tvdb, .tvmaze] {
             let a = HubAccess(source: s, secrets: MemorySecretStore(), builtIn: { s == .tvmaze ? nil : "K" }, defaults: d)
             keys.append(a.statusLine)
@@ -71,7 +71,7 @@ import Foundation
     // MARK: model
     final class Box: @unchecked Sendable { var statuses: [Int] = []; var requests: [URLRequest] = [] }
     @MainActor func model(builtIn: String? = "BUILTIN", store: HubStore? = nil, box: Box = Box(), status: Int? = nil) -> (HubSettingsModel, Box, MemorySecretStore, UserDefaults) {
-        let secrets = MemorySecretStore(); let d = UserDefaults(suiteName: "hubset-\(UUID().uuidString)")!
+        let secrets = MemorySecretStore(); let d = UserDefaults.test(suiteName: "hubset-\(UUID().uuidString)")!
         let fetch: HubFetch = { req in box.requests.append(req); if let s = status { throw NetworkError.http(status: s, retryAfter: nil) }; return Data(#"{"data":{"token":"T"}}"#.utf8) }
         let m = HubSettingsModel(store: store, fetch: fetch, access: { HubAccess(source: $0, secrets: secrets, builtIn: { builtIn }, defaults: d) })
         return (m, box, secrets, d)
@@ -99,8 +99,8 @@ import Foundation
         #expect(store.fact("a", "logo") == nil && store.fact("a", "poster") != nil)
     }
     @Test func theTestButtonReportsOnlyOkRefusedOrNoAnswer() async {
-        let d = UserDefaults(suiteName: "hubset-\(UUID().uuidString)")!
-        func access(_ s: HubSource) -> HubAccess { var a = HubAccess(source: s, secrets: MemorySecretStore(), builtIn: { "BUILTIN" }, defaults: UserDefaults(suiteName: "hubset-\(UUID().uuidString)")!); a.enabled = true; return a }
+        let d = UserDefaults.test(suiteName: "hubset-\(UUID().uuidString)")!
+        func access(_ s: HubSource) -> HubAccess { var a = HubAccess(source: s, secrets: MemorySecretStore(), builtIn: { "BUILTIN" }, defaults: UserDefaults.test(suiteName: "hubset-\(UUID().uuidString)")!); a.enabled = true; return a }
         let ok: HubFetch = { _ in Data(#"{"data":{"token":"T"}}"# .utf8) }
         let refused: HubFetch = { _ in throw NetworkError.http(status: 403, retryAfter: nil) }
         let down: HubFetch = { _ in throw NetworkError.offline }

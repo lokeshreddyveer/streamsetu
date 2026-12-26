@@ -22,7 +22,7 @@ private final class FakeKeychain: KeychainStore, @unchecked Sendable {
 
     private func store(_ d: URL, _ kc: FakeKeychain, stable: Bool) -> StandardCredentialStore {
         StandardCredentialStore(keychain: kc, local: LocalCredentialStore(directory: d), stableIdentity: stable,
-                                defaults: UserDefaults(suiteName: "mig-\(UUID().uuidString)")!)
+                                defaults: UserDefaults.test(suiteName: "mig-\(UUID().uuidString)")!)
     }
 
     @Test func aSignedBuildMovesTheEncryptedFilesLoginsIntoTheKeychain() throws {

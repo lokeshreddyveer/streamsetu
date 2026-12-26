@@ -121,7 +121,7 @@ import Foundation
     // MARK: karaoke, resolver
 
     @MainActor @Test func resolverRemembersWhoServedATrackOnlyWhenAChainDid() {
-        let registry = MusicRegistry(defaults: UserDefaults(suiteName: "music.integration.\(UUID().uuidString)") ?? .standard)
+        let registry = MusicRegistry(defaults: UserDefaults.test(suiteName: "music.integration.\(UUID().uuidString)") ?? .standard)
         let r = MusicStreamResolver(registry: registry)
         let t = MusicTrack(id: "1", providerID: "x", title: "T", durationMs: 1000, artists: [])
         #expect(r.servedBy(t) == nil)

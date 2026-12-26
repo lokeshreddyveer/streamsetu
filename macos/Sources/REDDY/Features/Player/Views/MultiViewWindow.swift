@@ -350,10 +350,14 @@ private struct ChannelPicker: View {
         .task(id: "\(text)|\(favouritesOnly)") {
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled else { return }
-            results = model.find(text, favouritesOnly)
+            let found = await model.findOffMain(text, favouritesOnly)
+            guard !Task.isCancelled else { return }
+            results = found
         }
         .task(id: results.map(\.id)) {
-            guide = model.programmes(for: Array(results.prefix(40).map(\.id)))
+            let g = await model.programmesOffMain(for: Array(results.prefix(40).map(\.id)))
+            guard !Task.isCancelled else { return }
+            guide = g
         }
     }
 

@@ -164,7 +164,8 @@ private struct ChannelRow: View {
     @State private var hovering = false
 
     private var hidden: Bool { vm.isHidden(channel.id) }
-    private var fav: Bool { state.isFavorite(channel.id) }
+    /// This channel's own mark, so a heart redraws this row only (reading the favourites set redrew every row).
+    private var fav: Bool { TitleMarksStore.shared.marks(for: channel.id, state: state, queue: nil).values.isFavorite }
 
     var body: some View {
         HStack(spacing: 12) {

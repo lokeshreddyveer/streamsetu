@@ -28,7 +28,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = "nav.playback.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let hub = MusicHub(directory: root, defaults: defaults)
         let p = hub.player
@@ -45,7 +45,7 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let suite = "nav.twice.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let hub = MusicHub(directory: root, defaults: defaults)
         let before = hub.nav.stack.count

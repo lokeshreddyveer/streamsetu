@@ -93,7 +93,7 @@ private func album(_ id: String, _ title: String, artist: String = "Artist", thu
         h.clear(); #expect(h.items.isEmpty)
     }
     @Test func historySurvivesARestartAndClearingForgetsIt() {
-        let d = UserDefaults(suiteName: "search.contract.\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "search.contract.\(UUID().uuidString)")!
         var h = MusicRecentSearches(); h.add("rain"); h.add("అల్లు అర్జున్"); h.save(to: d)
         #expect(MusicRecentSearches(defaults: d).items == ["అల్లు అర్జున్", "rain"])
         h.clear(); h.save(to: d)

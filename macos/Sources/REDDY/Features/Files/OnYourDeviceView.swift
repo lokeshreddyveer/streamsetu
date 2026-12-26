@@ -26,21 +26,24 @@ final class DeviceLibrary {
         var status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         if status == .notDetermined { status = await PHPhotoLibrary.requestAuthorization(for: .readWrite) }
         access = Self.access(from: status)
-        if access == .granted || access == .limited { load() }
+        if access == .granted || access == .limited { await load() }
     }
 
-    private func load() {
-        func fetch(_ type: PHAssetMediaType) -> [PHAsset] {
-            let o = PHFetchOptions()
-            o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
-            o.fetchLimit = 3000
-            let r = PHAsset.fetchAssets(with: type, options: o)
-            var out: [PHAsset] = []; out.reserveCapacity(r.count)
-            r.enumerateObjects { a, _, _ in out.append(a) }
-            return out
-        }
-        videos = fetch(.video)
-        pictures = fetch(.image)
+    /// Reading up to 3,000 videos and 3,000 pictures from Photos takes a while on a big library: done off the main thread.
+    nonisolated private static func fetch(_ type: PHAssetMediaType) -> [PHAsset] {
+        let o = PHFetchOptions()
+        o.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+        o.fetchLimit = 3000
+        let r = PHAsset.fetchAssets(with: type, options: o)
+        var out: [PHAsset] = []; out.reserveCapacity(r.count)
+        r.enumerateObjects { a, _, _ in out.append(a) }
+        return out
+    }
+
+    private func load() async {
+        let (v, p) = await Task.detached(priority: .userInitiated) { (Self.fetch(.video), Self.fetch(.image)) }.value
+        videos = v
+        pictures = p
     }
 
     /// A file the player can read for this video, or nil when it cannot be opened (a slow-motion video made of several parts, or one that could not be fetched from iCloud).

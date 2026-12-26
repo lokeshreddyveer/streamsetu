@@ -120,18 +120,32 @@ final class PodcastParser: NSObject, XMLParserDelegate {
     /// Show notes come with HTML in them; the list shows plain text.
     static func plain(_ s: String) -> String {
         var out = s.replacingOccurrences(of: "<br>", with: "\n").replacingOccurrences(of: "<br/>", with: "\n").replacingOccurrences(of: "</p>", with: "\n")
-        while let a = out.range(of: "<"), let b = out.range(of: ">", range: a.upperBound..<out.endIndex) { out.removeSubrange(a.lowerBound..<b.upperBound) }
+        out = stripTags(out)
         for (e, c) in [("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"), ("&quot;", "\""), ("&#39;", "'"), ("&nbsp;", " ")] { out = out.replacingOccurrences(of: e, with: c) }
         return out.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// One formatter per accepted format, made once (a formatter per episode was the cost of parsing a long feed). Reading dates from a formatter is thread-safe.
+    private nonisolated(unsafe) static let dateFormatters: [DateFormatter] = ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z", "yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd'T'HH:mm:ssXXXXX"].map { format in
+        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = format; return f
+    }
+
     static func date(_ s: String) -> Date? {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX")
-        for format in ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z", "yyyy-MM-dd'T'HH:mm:ssZ", "yyyy-MM-dd'T'HH:mm:ssXXXXX"] {
-            f.dateFormat = format
-            if let d = f.date(from: s) { return d }
-        }
+        for f in dateFormatters { if let d = f.date(from: s) { return d } }
         return nil
+    }
+
+    /// Removes every `<…>` pair in one pass (an unmatched `<` stays), instead of searching from the start again after each removal.
+    private static func stripTags(_ s: String) -> String {
+        let u = s.unicodeScalars
+        var out = String.UnicodeScalarView()
+        var i = u.startIndex
+        while i < u.endIndex {
+            if u[i] == "<", let close = u[i...].firstIndex(of: ">") { i = u.index(after: close); continue }
+            out.append(u[i])
+            i = u.index(after: i)
+        }
+        return String(out)
     }
 
     /// "1:02:03", "45:10" or a number of seconds.

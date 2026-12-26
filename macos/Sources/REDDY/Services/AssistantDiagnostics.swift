@@ -260,6 +260,9 @@ enum AssistantDiagnostics {
         if s.syncStatus.lowercased().contains("fail") || s.syncStatus.lowercased().contains("error") {
             return .init(what: "“\(s.name)” could not be refreshed the last time.", why: "The server is reachable, but loading its list failed. \(CredentialRedactor.redact(s.syncStatus)).", cause: .provider, observed: observed, next: ["Refresh it again.", "If it keeps failing, check the playlist address and login."], actions: ["refresh"])
         }
+        if s.syncStatus == "partial" {
+            return .init(what: "“\(s.name)” was only partly refreshed the last time.", why: "Some of its lists (live, movies or series) loaded and at least one did not. What loaded is kept, and the app tries the missing part again by itself.", cause: .provider, observed: observed, next: ["Refresh it now, or wait a few minutes for the automatic retry.", "If it keeps happening, check free disk space and the connection."], actions: ["refresh"])
+        }
         if s.channels + s.movies + s.series == 0 {
             return .init(what: "“\(s.name)” is connected but has nothing in it yet.", why: "It may not have been refreshed, or the provider's list is empty.", cause: .provider, observed: observed, next: ["Refresh it and wait for it to finish."], actions: ["refresh"])
         }

@@ -11,6 +11,25 @@ struct ITunesProvider: MusicMetadataProvider {
     static let maxWindow = 200
     private let http: MusicHTTP
     private let country: @Sendable () -> String?
+    private let lookups = LookupMemo()
+
+    /// Lookup replies kept for a minute: the album and artist pages ask for the whole list again for every page of it.
+    private final class LookupMemo: @unchecked Sendable {
+        private let lock = NSLock()
+        private var table: [String: (at: Date, rows: [[String: Any]])] = [:]
+        static let ttl: TimeInterval = 60, capacity = 24
+        func get(_ key: String, now: Date = Date()) -> [[String: Any]]? {
+            lock.lock(); defer { lock.unlock() }
+            guard let e = table[key], now >= e.at, now.timeIntervalSince(e.at) < Self.ttl else { return nil }
+            return e.rows
+        }
+        func put(_ key: String, _ rows: [[String: Any]], now: Date = Date()) {
+            lock.lock(); defer { lock.unlock() }
+            if table.count >= Self.capacity { table = table.filter { now.timeIntervalSince($0.value.at) < Self.ttl } }
+            if table.count >= Self.capacity, let oldest = table.min(by: { $0.value.at < $1.value.at })?.key { table[oldest] = nil }
+            table[key] = (now, rows)
+        }
+    }
 
     /// `country` names the Apple storefront to use (two letters). It defaults to the device region, and a value Apple does not know is ignored.
     init(http: MusicHTTP = MusicHTTP(), country: @escaping @Sendable () -> String? = { Locale.current.region?.identifier }) {
@@ -66,7 +85,13 @@ struct ITunesProvider: MusicMetadataProvider {
     /// A lookup of an id that is not a number is answered 400; to the person that is simply "not found".
     private func lookup(_ query: [String: String]) async throws -> [[String: Any]] {
         guard let id = query["id"], id.split(separator: ",").allSatisfy({ Int($0) != nil }) else { throw MusicError.notFound }
-        do { return try await results(Self.lookupURL, query) } catch MusicError.network(let m) where m == "HTTP 400" { throw MusicError.notFound }
+        let key = (country() ?? "") + "|" + query.sorted { $0.key < $1.key }.map { $0.key + "=" + $0.value }.joined(separator: "&")
+        if let hit = lookups.get(key) { return hit }
+        do {
+            let rows = try await results(Self.lookupURL, query)
+            if !rows.isEmpty { lookups.put(key, rows) }
+            return rows
+        } catch MusicError.network(let m) where m == "HTTP 400" { throw MusicError.notFound }
     }
 
     /// Apple's search ignores `offset` now (page 2 came back identical to page 1), so a page is cut from one larger reply instead:

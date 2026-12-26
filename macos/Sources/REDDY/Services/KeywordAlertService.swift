@@ -14,6 +14,7 @@ final class KeywordAlertService {
     private let schedule: Schedule
     private let defaults: UserDefaults
     private var timer: Task<Void, Never>?
+    @ObservationIgnored private var scanning = false
     private let wordsKey = "alerts.keywords", doneKey = "alerts.done"
     static let maxKeywords = 20
     /// How far ahead to look, so a week of guide does not become a week of notifications.
@@ -50,12 +51,15 @@ final class KeywordAlertService {
     /// Looks for new matches now. Returns how many reminders were set.
     @discardableResult
     func scan(now: Date = Date()) async -> Int {
-        guard !keywords.isEmpty else { return 0 }
+        guard !keywords.isEmpty, !scanning else { return 0 }
+        scanning = true
+        defer { scanning = false }
         var done = Set(defaults.stringArray(forKey: doneKey) ?? [])
         var set = 0
         var found: [String] = []
         for word in keywords {
-            guard let hits = try? search(word, now) else { continue }
+            let search = self.search          // a guide scan: never on the main thread
+            guard let hits = await Task.detached(priority: .utility, operation: { try? search(word, now) }).value else { continue }
             for hit in hits where hit.program.start > now.addingTimeInterval(120) && hit.program.start < now.addingTimeInterval(Self.horizon) {
                 let key = "\(hit.program.id)|\(word.lowercased())"
                 guard !done.contains(key) else { continue }

@@ -170,7 +170,7 @@ fun HomeScreen(vm: HomeViewModel, c: AppContainer, nav: Navigator) {
         }
         }
         // Undo after a removal from Continue Watching, at the bottom of the page.
-        ContinueUndoBar(vm, tv = true, modifier = Modifier.align(Alignment.BottomCenter))
+        ContinueUndoBar(vm, modifier = Modifier.align(Alignment.BottomCenter))
       }
 
         HomeMenuHost(menuTarget, menuRow, vm, c, nav) { menuTarget = null }

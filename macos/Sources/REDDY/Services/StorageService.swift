@@ -37,7 +37,7 @@ final class StorageService: Sendable {
 
     @discardableResult
     static func ensure(_ url: URL) -> URL {
-        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: url.path) { try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }          // a stat, not a create call, on every access
         return url
     }
 

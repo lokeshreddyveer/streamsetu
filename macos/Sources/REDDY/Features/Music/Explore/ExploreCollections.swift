@@ -18,9 +18,10 @@ struct ExploreReleasesPage: View {
     /// The date of a release when it is known to the day; nil for a release dated only by a month or a year (it is not "this week" on that evidence).
     private func day(_ a: MusicAlbum) -> Date? {
         guard let d = a.releaseDate, d.count >= 10 else { return nil }
-        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX")
-        return f.date(from: String(d.prefix(10)))
+        return Self.dayFormatter.date(from: String(d.prefix(10)))
     }
+    /// One formatter for the page (creating one per call, inside a sort, was the cost).
+    private static let dayFormatter: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); return f }()
 
     var body: some View {
         VStack(alignment: .leading, spacing: MusicSpace.lg) {
@@ -34,9 +35,11 @@ struct ExploreReleasesPage: View {
                     ExploreSegmented(items: [false, true], selection: asList, title: { $0 ? Localized.string("List") : Localized.string("Grid") }, select: { asList = $0 }, atlasID: "control.music.exploreReleaseLayout")
                     ExploreSegmented(items: [true, false], selection: newestFirst, title: { $0 ? Localized.string("Newest first") : Localized.string("Oldest first") }, select: { newestFirst = $0 }, atlasID: "control.music.exploreReleaseOrder")
                 }
-                let albums = list.albums.filter(matches).sorted { (day($0) ?? .distantPast) == (day($1) ?? .distantPast) ? false : (newestFirst ? (day($0) ?? .distantPast) > (day($1) ?? .distantPast) : (day($0) ?? .distantPast) < (day($1) ?? .distantPast)) }
+                let days = Dictionary(list.albums.map { ($0.id, day($0) ?? .distantPast) }, uniquingKeysWith: { a, _ in a })          // each release's day read once, not in every comparison
+                let dayOf: (MusicAlbum) -> Date = { days[$0.id] ?? .distantPast }
+                let albums = list.albums.filter(matches).sorted { dayOf($0) == dayOf($1) ? false : (newestFirst ? dayOf($0) > dayOf($1) : dayOf($0) < dayOf($1)) }
                 let week = Date().addingTimeInterval(-7 * 86_400)
-                let recent = albums.filter { (day($0) ?? .distantPast) >= week }, earlier = albums.filter { (day($0) ?? .distantPast) < week }
+                let recent = albums.filter { dayOf($0) >= week }, earlier = albums.filter { dayOf($0) < week }
                 if albums.isEmpty { Text(Localized.string("No releases of this kind")).font(Typography.body).foregroundStyle(ColorTokens.textSecondary) }
                 if !recent.isEmpty { grid(Localized.string("This week"), recent) }
                 if !earlier.isEmpty { grid(recent.isEmpty ? Localized.string("Recent releases") : Localized.string("Earlier"), earlier) }

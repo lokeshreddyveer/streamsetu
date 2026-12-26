@@ -1,4 +1,7 @@
 import Foundation
+#if os(macOS)
+import SystemConfiguration
+#endif
 #if canImport(UIKit)
 import UIKit
 #endif
@@ -10,6 +13,8 @@ final class AppContainer {
     let screens = ScreenRetention.makeStore()
     /// Filter languages and qualities per playlist and catalog state, shared by every Movies / Series model.
     let filterOptionsStore = FilterOptionsStore()
+    /// Whether the assistant may use Apple's on-device model. On unless a test turns it off, so a test never waits on real model inference (slow, and dependent on the machine's load).
+    var onDeviceAssistantModelAllowed = true
     let db: DatabaseManager
     let catalog: SQLiteCatalogRepository
     let epgRepo: SQLiteEPGRepository
@@ -133,9 +138,11 @@ final class AppContainer {
         details = DetailService(catalog: catalog, indexer: indexer, sources: sources)
         featured = FeaturedService(catalog: catalog, details: details)
         artwork = ArtworkService(cache: ImageCache(root: StorageService.caches, http: http, headers: { [sources] url in sources.artworkHeaders(for: url) }))
-        try? PlexTokenCleanup.run(db)
-        memoryGuard = MemoryPressureGuard { [artwork, screens, filterOptionsStore] in
-            await AppContainer.relieveMemory(artwork: artwork, screens: screens, filterOptions: filterOptionsStore)
+        // Five LIKE '%…%' scans of the title tables (no index can serve them) in a write transaction: done in the background with the other launch tidying (`wirePrivacy`),
+        // not on the main thread before the first window. Test processes keep doing it here, so what they assert right after building a container stays as it was.
+        if TestIsolation.isIsolated { try? PlexTokenCleanup.run(db) }
+        memoryGuard = MemoryPressureGuard { [artwork, screens, filterOptionsStore] critical in
+            await AppContainer.relieveMemory(artwork: artwork, screens: screens, filterOptions: filterOptionsStore, critical: critical)
         }
         diagnostics = DiagnosticsService(db: db, catalog: catalog)
         reminders = ReminderService()
@@ -149,7 +156,9 @@ final class AppContainer {
         let box = matchProfile
         let matchStore = MatchStateStore(defaults: settings.defaultsStore, profileID: { box.id })
         metadata.lookupsAllowed = { matchStore.enabled }
+        #if os(macOS)
         let filmTMDB = metadata; MusicFilmTMDBGate.shared.install { path, query in try await filmTMDB.get(path, query: query) }          // Music's film info asks through the app's one TMDB client
+        #endif
         let providerDetails = details
         metadata.setProviderLookup { c in c.isSeries ? await providerDetails.extras(series: c.id)?.tmdbID : await providerDetails.extras(movie: c.id)?.tmdbID }          // the provider's own TMDB id for a title that is opened
         artworkMatcher = ArtworkAutoMatcher(service: metadata, store: matchStore, network: matchNetwork)
@@ -314,11 +323,15 @@ final class AppContainer {
         if parental.artworkSweepPending { sweepRestrictedArtwork() }          // the last session ended while unlocked (a crash or a quit): its pictures are still on disk
         // The launch purge of what the shelves remember about restricted titles is NOT done here: it asks the database about every remembered title with a heavy query, and here it ran on the main thread
         // before the indexes it needs existed, which held the window for seconds on a large library (the opening could not even start). It runs below, in the background, after the indexes. (What the shelves remember is only ever written for titles the person may see, so this purge only tidies the record; nothing restricted is shown from it while it waits.)
-        _ = metadata.purgeExpired(); hub.purgeExpired()
+        if TestIsolation.isIsolated { _ = metadata.purgeExpired(); hub.purgeExpired() }
         let restrictedNow = (try? purge.restrictedFolderIDs()) ?? []
         knownHidden = Set((try? db.read { try $0.query("SELECT item_id FROM hidden_items WHERE kind='category'") { $0.string(0) } }) ?? [])
         if !TestIsolation.isIsolated {
             let identity = IdentityStore(db: db), database = db
+            Task.detached(priority: .utility) {          // the retention purges and the token cleanup are writes: they wait for the writer here, never on the main thread
+                try? PlexTokenCleanup.runOnce(database)
+                _ = metadata.purgeExpired(); hub.purgeExpired()          // nothing from TMDB kept past 180 days (the matcher repeats this before every run)
+            }
             Task.detached(priority: .background) {
                 metadata.purgeStored(inFolders: restrictedNow); hub.purge(inFolders: restrictedNow)          // anything saved about a title that is locked or hidden now
                 SchemaV19.ensureQueryIndexes(db: database)              // the big indexes are built here, never in the launch migration
@@ -378,13 +391,16 @@ final class AppContainer {
         onCloudChange?(SyncApplyResult(applied: 1, tables: ["favorites", "playback_progress", "collections", "profiles"]))
     }
 
-    static var deviceName: String {
+    /// The name shown to other devices, read once. On the Mac it is the computer name from the system configuration store (the name in Sharing settings, the same value
+    /// `Host.localizedName` gives); `Host.current()` itself resolves every local address through DNS first, which can hold the main thread for seconds on a slow network.
+    static let deviceName: String = {
         #if os(macOS)
-        Host.current().localizedName ?? "Mac"
+        if let name = SCDynamicStoreCopyComputerName(nil, nil) as String?, !name.isEmpty { return name }
+        return Host.current().localizedName ?? "Mac"
         #else
         UIDevice.current.name
         #endif
-    }
+    }()
 
     /// Another device changed something: refresh what depends on it.
     private func cloudApplied(_ r: SyncApplyResult) {
@@ -409,7 +425,8 @@ final class AppContainer {
 
     /// Makes iCloud sync and the login storage match the two switches in Settings.
     func updateCloudSync() async {
-        let all = (try? catalog.sources()) ?? []
+        let catalog = self.catalog
+        let all = await Task.detached(priority: .utility) { (try? catalog.sources()) ?? [] }.value
         let refs = all.compactMap(\.credentialRef) + all.map { SourceManager.guideRef($0.id) } + [MetadataMatchService.keyRef]
         (credentials as? StandardCredentialStore)?.applySync(settings.iCloudSync && settings.syncLogins, refs: refs)
         await cloud.setEnabled(settings.iCloudSync && profiles.isMainActive)
@@ -435,8 +452,9 @@ final class AppContainer {
     }
 
     /// What a memory-pressure event gives back: pictures held in memory, kept screen models, cached filter options. Nothing here touches playback or stored data.
-    static func relieveMemory(artwork: ArtworkService, screens: ScreenRetention.Store, filterOptions: FilterOptionsStore) async {
-        await artwork.relieveMemory()
+    static func relieveMemory(artwork: ArtworkService, screens: ScreenRetention.Store, filterOptions: FilterOptionsStore, critical: Bool = true) async {
+        await artwork.relieveMemory(critical: critical)
+        guard critical else { return }          // a warning keeps screen models: rebuilding them costs more than they hold
         await MainActor.run { screens.clear(); filterOptions.invalidate() }          // kept screen models are the first thing to give back
     }
 }

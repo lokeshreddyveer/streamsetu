@@ -206,30 +206,38 @@ struct MusicLibraryHealthSheet: View {
             let folders = await LocalLibraryStore.shared.folderPaths()
             let locked = MusicCollectionSafety.locks()
             // Each song moves inside the music folder it already lives in.
-            var moves: [MusicRenameTemplate.Move] = [], skipped = 0
-            for root in folders {
-                let inRoot = index.entries.filter { $0.path.hasPrefix(root + "/") }
-                let r = MusicRenameTemplate.plan(inRoot, root: root, template: t, locked: locked)
-                moves += r.moves; skipped += r.skipped
-            }
-            plan = (moves, skipped)
+            // Sorting every song into its folder and planning the names is the heavy part on a big library: off the main thread.
+            let made = await Task.detached(priority: .userInitiated) { () -> ([MusicRenameTemplate.Move], Int) in
+                var moves: [MusicRenameTemplate.Move] = [], skipped = 0
+                for root in folders {
+                    let inRoot = index.entries.filter { $0.path.hasPrefix(root + "/") }
+                    let r = MusicRenameTemplate.plan(inRoot, root: root, template: t, locked: locked)
+                    moves += r.moves; skipped += r.skipped
+                }
+                return (moves, skipped)
+            }.value
+            plan = (made.0, made.1)
         }
     }
 
     private func applyRename(_ moves: [MusicRenameTemplate.Move]) {
         guard MusicCollectionSafety.isReadOnly() == false else { return }
         Task { @MainActor in
-            var done = 0
-            let fm = FileManager.default
-            for m in moves {
-                guard MusicCollectionSafety.verdict(for: m.from) == .allowed, fm.fileExists(atPath: m.from), !fm.fileExists(atPath: m.to) else { continue }
-                do {
-                    try fm.createDirectory(atPath: (m.to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-                    try fm.moveItem(atPath: m.from, toPath: m.to)
-                    _ = MusicChangeJournal.shared.noteRename(from: m.from, to: m.to)
-                    done += 1
-                } catch { continue }
-            }
+            // The moves are file operations (a big library is thousands of them): done off the main thread, one after another as before.
+            let done = await Task.detached(priority: .userInitiated) { () -> Int in
+                var done = 0
+                let fm = FileManager.default
+                for m in moves {
+                    guard MusicCollectionSafety.verdict(for: m.from) == .allowed, fm.fileExists(atPath: m.from), !fm.fileExists(atPath: m.to) else { continue }
+                    do {
+                        try fm.createDirectory(atPath: (m.to as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                        try fm.moveItem(atPath: m.from, toPath: m.to)
+                        _ = MusicChangeJournal.shared.noteRename(from: m.from, to: m.to)
+                        done += 1
+                    } catch { continue }
+                }
+                return done
+            }.value
             note = Localized.plural(done, one: "Renamed %@ file. Scanning your folders again…", other: "Renamed %@ files. Scanning your folders again…")
             plan = nil
             records = MusicChangeJournal.shared.all

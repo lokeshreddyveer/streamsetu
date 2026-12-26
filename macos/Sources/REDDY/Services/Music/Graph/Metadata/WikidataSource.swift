@@ -134,7 +134,7 @@ enum MusicWikidataParser {
         if let fr = franchise, fr.qid != item {
             // The franchise is its own entity (a series), so every film that names it can be found from it.
             let fd = MusicSourceDraft(.external(.series, ExternalID(.wikidata, fr.qid)), MusicEntityDraft(kind: .series, name: fr.name, subkind: "franchise", externalIDs: [ExternalID(.wikidata, fr.qid)]))
-            if !b.drafts.contains(where: { $0.ref == fd.ref }) { b.drafts.append(fd) }
+            b.appendNew(fd)
             b.claims.append(MusicClaimDraft(subject: film, predicate: .inFranchise, object: fd.ref, creditLevel: .film, confidence: 0.85, evidence: ["wikidata-statement", "P179"], sourceRef: item))
         }
 
@@ -147,7 +147,7 @@ enum MusicWikidataParser {
         func emit(_ prop: String, _ pred: MusicPredicate, _ role: MusicRole, limit: Int, level: CreditLevel, cast: Bool = false) {
             for (i, st) in statements(claims, prop).prefix(limit).enumerated() {
                 guard let (r, d) = person(st), pred.accepts(subject: kind, object: r.kind) else { continue }
-                if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(d) }
+                b.appendNew(d)
                 var a = EdgeAttributes()
                 if cast { a.characterName = qualifierText(st, "P4633"); a.creditOrder = i }
                 b.claims.append(MusicClaimDraft(subject: film, predicate: pred, object: r, role: role, attributes: a, order: cast ? i : nil, creditLevel: level, confidence: 0.95,
@@ -173,7 +173,7 @@ enum MusicWikidataParser {
             // "Influenced by" (P737): stated by Wikidata, kept as a link between the two, never worked out from genre or era.
             for st in statements(claims, "P737").prefix(6) {
                 guard let q = qid(st), let who = people[q], who.isHuman || who.isGroup, let (r, d) = person(st), MusicPredicate.influencedBy.accepts(subject: kind, object: r.kind), r != film else { continue }
-                if !b.drafts.contains(where: { $0.ref == r }) { b.drafts.append(d) }
+                b.appendNew(d)
                 b.claims.append(MusicClaimDraft(subject: film, predicate: .influencedBy, object: r, creditLevel: .unknown, confidence: 0.8,
                                                 evidence: ["wikidata-statement", "P737"], sourceRef: item))
             }

@@ -56,7 +56,7 @@ import Foundation
 
     @Test func theQueuedTitlesAndNewEpisodeMarksBelongToTheProfile() throws {
         let db = try TestSupport.makeDB()
-        let d = UserDefaults(suiteName: "prof.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "prof.\(UUID())")!
         let service = ProfileService(db: db, defaults: d)
         d.set(["movie:a"], forKey: "watchQueue")
         try db.write { try $0.execute("INSERT INTO new_episodes(episode_id, series_id, discovered_at) VALUES('e1', 's1', 1)") }

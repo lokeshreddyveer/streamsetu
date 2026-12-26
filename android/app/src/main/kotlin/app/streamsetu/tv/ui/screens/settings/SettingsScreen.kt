@@ -234,7 +234,7 @@ fun SettingsScreen(c: AppContainer, nav: Navigator) {
 }
 
 
-/** The controls of one category. Shared by the remote layout (beside the list) and the phone layout (a page of its own). */
+/** The controls of one category. Drawn beside the list. */
 @Composable
 fun SettingsPanel(current: Category, c: AppContainer, nav: Navigator) {
     when (current) {
@@ -341,7 +341,7 @@ fun PlaybackSettings(c: AppContainer) {
         val confirmLeave by s.confirmLeavingPlayer.collectAsStateWithLifecycle()
         ToggleRow("Ask before leaving the player", "Back shows Continue watching or Exit instead of leaving at once.", confirmLeave) { s.setConfirmLeavingPlayer(it) }
         val bgAudio by s.backgroundAudio.collectAsStateWithLifecycle()
-        ToggleRow("Keep playing when I leave the app", "Keeps audio playing in the background with system controls.", bgAudio) { s.setBackgroundAudio(it) }
+        ToggleRow("Keep playing when I leave the app", "Keeps audio playing in the background.", bgAudio) { s.setBackgroundAudio(it) }
         ToggleRow("Play the next episode automatically", "Only continues to the very next episode; it never plays across a missing one.", next) { s.setPlayNext(it) }
     }
     SettingGroup("Recovery", "Retries the same stream. Another provider stream is never selected automatically.") {

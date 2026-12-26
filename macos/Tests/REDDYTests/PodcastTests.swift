@@ -33,7 +33,7 @@ import Foundation
     }
 
     @Test func subscribingKeepsTheShowAndUnsubscribingForgetsIt() async throws {
-        let d = UserDefaults(suiteName: "pod.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "pod.\(UUID())")!
         let service = PodcastService(defaults: d, fetch: { _ in Data(Self.rss.utf8) })
         let url = URL(string: "https://feeds.example/evening.xml")!
         let sub = try await service.subscribe(url)

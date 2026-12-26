@@ -119,10 +119,20 @@ struct ArtworkTile: View {
 /// A soft highlight that sweeps across a placeholder while its picture loads, as in the streaming apps. Still when Reduce Motion is on.
 private struct LoadingShimmer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The sweep starts only when the picture is still not there after a moment. Most pictures come from memory or disk well inside that, so a scroll no longer starts
+    /// (and at once removes) one endless animation per tile; a picture that really waits on the network gets the same sweep as before.
+    @State private var waited = false
+    static let delay: UInt64 = 300_000_000
 
     /// The sweep exists only while it can be seen (the app in front and on screen), so a placeholder that waits costs nothing in the background.
     var body: some View {
-        if !(reduceMotion || BrandMotion.reduced(false)) && AppActivity.shared.isLive { ShimmerSweep() } else { Color.clear.allowsHitTesting(false).accessibilityHidden(true) }
+        ZStack {
+            if waited && !(reduceMotion || BrandMotion.reduced(false)) && AppActivity.shared.isLive { ShimmerSweep() } else { Color.clear.allowsHitTesting(false).accessibilityHidden(true) }
+        }
+        .task {
+            try? await Task.sleep(nanoseconds: Self.delay)
+            if !Task.isCancelled { waited = true }
+        }
     }
 }
 
@@ -148,6 +158,7 @@ struct ChannelLogo: View {
     /// The playlist's logo, else one from the public channel database (an overlay), else the initials.
     private var shownURL: String? { url.nilIfEmpty ?? GuideLogoOverlay.logo(forName: name) }
     var body: some View {
+        let shownURL = self.shownURL          // looked up once per body: the public-database fallback normalises the channel name
         ZStack {
             RoundedRectangle(cornerRadius: size * 0.2, style: .continuous).fill(Color.white.opacity(0.05))
             ArtworkImage(url: shownURL, kind: .logo, contentMode: .fit, symbol: "tv")

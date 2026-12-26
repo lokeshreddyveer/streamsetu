@@ -115,7 +115,9 @@ struct ExploreDiscoverTab: View {
     /// The songs chart of the place Discover is for (the world; on a country's page, that country), one source at a time: the source menu replaces the list.
     @ViewBuilder private func topSongs(_ state: DiscoverSectionState) -> some View {
         let list = model.preview.result?.primary
-        ExploreShelf(title: title("topSongsWorldwide", type: .songs), onShowAll: showAllSongs(list), showAllTitle: list.map { Localized.string("Show all %lld", $0.count) }, state: state.shelfBody, onRefresh: { model.refresh(section: "topSongsWorldwide") }) {
+        ExploreShelf(title: title("topSongsWorldwide", type: .songs), onShowAll: showAllSongs(list), showAllTitle: list.map { Localized.string("Show all %lld", $0.count) },
+                     // with no list, its own message says why this place has none and offers others
+                     state: state == .empty ? .content : state.shelfBody, onRefresh: { model.refresh(section: "topSongsWorldwide") }) {
             ExploreRankedPreview(model: model, hub: hub, state: model.preview, id: "preview-top", title: title("topSongsWorldwide", type: .songs), picksSource: true, showsAllAction: false, showsHeader: false)
         }
     }
@@ -217,6 +219,27 @@ struct ExploreDiscoverTab: View {
 extension DiscoverSectionState {
     /// What a shelf should draw for a section state: its own loading, empty and failed rows, or its content (a partial answer is content, still being completed).
     var shelfBody: DiscoverSectionState { self == .partial || self == .idle ? .content : self }
+
+    /// What a shelf that fills itself from a list should draw. With items it shows them. Without, it waits (skeleton) while its section or its first collection is
+    /// still coming, says so when the sources failed, and otherwise is not drawn at all: a title with nothing under it is never shown.
+    /// `content` is the loading state of the collection the shelf previews: `.some(nil)` when that collection has not been asked for yet.
+    static func shelf(hasItems: Bool, section: DiscoverSectionState, content: ExploreModel.CollectionContent?? = nil) -> DiscoverSectionState {
+        if hasItems { return .content }
+        switch section {
+        case .failed: return .failed
+        case .unavailable, .empty: return .unavailable
+        case .idle, .loading: return .loading
+        case .partial, .content:
+            // a plain list: the directory answered and holds nothing for this shelf (or is still being completed)
+            guard let content else { return section == .partial ? .loading : .unavailable }
+            guard let state = content else { return .loading }   // the previewed collection is not asked for yet
+            switch state {
+            case .loading: return .loading
+            case .failed: return .failed
+            case .loaded, .none: return .unavailable
+            }
+        }
+    }
 }
 
 /// A short ranked list: its title, where it comes from and when, a control to change the source (for the chosen place's own chart), and the first five rows with their covers.
@@ -257,12 +280,23 @@ struct ExploreRankedPreview: View {
     }
 
     /// Where the list is from and when; for the chosen place's own chart, a small control beside it changes the source (the new source replaces this list, never adds another).
+    /// The source control's face: the source the list now comes from ("From Apple Music ⌄"), so the line is never a bare word with nothing after it.
+    private var sourceLabel: some View {
+        let id = state.result?.primary?.providerID
+        let name = id.map { model.capabilities.capability($0)?.name ?? $0 }
+        return HStack(spacing: 3) {
+            Text(verbatim: name.map { Localized.string("From %@", $0) } ?? Localized.string("Choose source"))
+            Image(systemName: "chevron.down").font(.system(size: 8, weight: .semibold))
+        }
+        .font(Typography.caption).foregroundStyle(ColorTokens.textSecondary)
+    }
+
     /// The source control on its own: the new source replaces this list, never adds another.
     @ViewBuilder private var sourceMenu: some View {
         Menu {
             Button(Localized.string("Automatic")) { model.choose(provider: nil) }.atlas("control.music.exploreSourceOption")
             ForEach(model.availableSources, id: \.providerID) { s in Button(s.name) { model.choose(provider: s.providerID) }.atlas("control.music.exploreSourceOption") }
-        } label: { Label(Localized.string("Source"), systemImage: "chevron.down.circle").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary) }
+        } label: { sourceLabel }
             .exploreDropdown().accessibilityLabel(Localized.string("Change source")).atlas("control.music.exploreSourcePicker")
     }
 
@@ -274,7 +308,7 @@ struct ExploreRankedPreview: View {
                 Menu {
                     Button(Localized.string("Automatic")) { model.choose(provider: nil) }.atlas("control.music.exploreSourceOption")
                     ForEach(sources, id: \.providerID) { s in Button(s.name) { model.choose(provider: s.providerID) }.atlas("control.music.exploreSourceOption") }
-                } label: { Label(Localized.string("Source"), systemImage: "chevron.down.circle").font(Typography.caption).foregroundStyle(ColorTokens.textSecondary) }
+                } label: { sourceLabel }
                     .exploreDropdown().foregroundStyle(ColorTokens.textSecondary)
                     .help(ExploreTitles.attribution(name, asOf: list.asOf))
                     .accessibilityLabel(Localized.string("Change source")).atlas("control.music.exploreSourcePicker")

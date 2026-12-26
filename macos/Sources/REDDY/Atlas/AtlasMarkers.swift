@@ -54,13 +54,25 @@ enum AtlasMarkerGate {
     @MainActor static var enabled: Bool { forceEnabled || ShowMeController.shared.isActive }
 }
 
+private struct AtlasHiddenKey: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues {
+    /// True for a screen that is built but hidden (an iPhone tab that is not on show): its markers record nothing, so a hidden tab never feeds frames into the preference tree.
+    var atlasHidden: Bool {
+        get { self[AtlasHiddenKey.self] }
+        set { self[AtlasHiddenKey.self] = newValue }
+    }
+}
+
 private struct AtlasMarkerModifier: ViewModifier {
     let id: String?
+    @Environment(\.atlasHidden) private var hidden
     @MainActor func body(content: Content) -> some View {
-        if AtlasMarkerGate.enabled, let id {
-            content.anchorPreference(key: AtlasFramesKey.self, value: .bounds) { [id: $0] }
-        } else {
-            content
+        // The marked view itself is always the same view: only an overlay of the same size comes and goes with Show-me, so starting or ending a session
+        // never gives every marked tile and row a new identity (which dropped their state and rebuilt them).
+        content.overlay {
+            if !hidden, AtlasMarkerGate.enabled, let id {
+                Color.clear.allowsHitTesting(false).accessibilityHidden(true).anchorPreference(key: AtlasFramesKey.self, value: .bounds) { [id: $0] }
+            }
         }
     }
 }

@@ -56,7 +56,18 @@ actor MusicPersonReader {
         return nil
     }
 
+    /// Reads the snapshots of these ids that are not held yet in one read (one unit of the read budget), so the loops below find them in memory.
+    func prefetch(_ ids: [MusicEntityID]) async {
+        let need = Array(Set(ids.filter { snapCache[$0] == nil && !snapMissing.contains($0) }))
+        guard need.count > 1, spend() else { return }
+        guard let found = try? await store.entities(need) else { return }
+        for id in need {
+            if let s = found[id], s.state == .live { snapCache[id] = s } else { snapMissing.insert(id) }
+        }
+    }
+
     func snapshots(_ ids: [MusicEntityID]) async -> [MusicEntitySnapshot] {
+        await prefetch(ids)
         var out: [MusicEntitySnapshot] = []
         for id in ids {
             if Task.isCancelled { break }
@@ -177,6 +188,7 @@ actor MusicPersonReader {
         // artist's songs and only then rank those. A wider window (three times the cap) is read, ranked, and then cut: the top songs are the best of many, not of a few.
         let window = cap * 3
         var seen = Set<MusicEntityID>(), picked: [(MusicEntitySnapshot, MusicEdge)] = []
+        var firsts = Set<MusicEntityID>(); await prefetch(edges.compactMap { firsts.insert($0.subject).inserted ? $0.subject : nil }.prefix(window).map { $0 })
         for e in edges where seen.insert(e.subject).inserted {
             if picked.count >= window { truncated = truncated || edges.count > window; break }
             if Task.isCancelled { break }

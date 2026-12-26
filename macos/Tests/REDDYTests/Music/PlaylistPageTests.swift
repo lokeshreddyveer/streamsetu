@@ -213,7 +213,7 @@ private enum PlaylistPersona {
 
 @Suite("Playlist page: view mode") struct PlaylistViewModeTests {
     @Test func theChoiceIsRememberedAndFallsBackToArtwork() {
-        let suite = UserDefaults(suiteName: "playlist-view-mode-tests")!
+        let suite = UserDefaults.test(suiteName: "playlist-view-mode-tests")!
         suite.removePersistentDomain(forName: "playlist-view-mode-tests")
         #expect(MusicPlaylistViewMode.load(suite) == .comfortable)
         MusicPlaylistViewMode.table.save(suite)

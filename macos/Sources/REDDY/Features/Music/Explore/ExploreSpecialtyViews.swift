@@ -8,14 +8,20 @@ import SwiftUI
 @MainActor @Observable final class ExploreSpecialtyFacets {
     private(set) var languages: [MusicLanguage] = []
     private var started = ""
+    private var task: Task<Void, Never>?
+
+    /// Stops the probing when the page is left; a later visit starts again.
+    func cancel() { task?.cancel(); task = nil; started = "" }
 
     func load(model: ExploreModel, hub: ExploreSpecialtyHub) {
         guard hub.offersLanguages, started != hub.id else { return }
         started = hub.id
         let loader = model.catalogueLoader
         let tags = hub.tags, type = hub.type
-        Task {
+        languages = []
+        task = Task {
             for l in ExploreScope.languages {
+                if Task.isCancelled { return }
                 guard let code = ExploreScope.musicBrainzCode(for: l) else { continue }
                 var q = ExploreCatalogueQuery(language: code); q.tags = tags; q.type = type
                 if let p = try? await loader(q, .albums), !p.albums.isEmpty { languages.append(l) }
@@ -40,6 +46,7 @@ struct ExploreSpecialtyPage: View {
     @State private var instruments: [ExploreEntity] = []
     @State private var family: String?
     @State private var instrumentQuery = ""
+    @State private var instrumentsGen = 0
     @State private var instrumentsLoading = false
     @State private var instrumentsFailed = false
     @State private var instrumentsFinished = false
@@ -58,6 +65,7 @@ struct ExploreSpecialtyPage: View {
                 }
             }
             .onAppear { model.loadCollections(); model.loadEraRange(); model.loadGenreRegistry(); if language == nil { facets.load(model: model, hub: s) } }
+            .onDisappear { facets.cancel() }
         } else {
             Text(Localized.string("This category is not available any more.")).font(Typography.body).foregroundStyle(ColorTokens.textSecondary)
         }
@@ -191,7 +199,10 @@ struct ExploreSpecialtyPage: View {
     }
 
     private func loadInstruments(more: Bool) {
-        guard !instrumentsLoading else { return }
+        // "Show more" waits for the load in flight; a new family or search text starts afresh and the load it replaces is ignored when it ends.
+        guard !instrumentsLoading || !more else { return }
+        instrumentsGen += 1
+        let gen = instrumentsGen
         instrumentsLoading = true; instrumentsFailed = false
         var q = ExploreCatalogueQuery(offset: more ? instruments.count : 0)
         q.role = family; q.text = instrumentQuery.isEmpty ? nil : instrumentQuery
@@ -199,10 +210,13 @@ struct ExploreSpecialtyPage: View {
         Task {
             do {
                 let p = try await model.catalogueLoader(q, .instruments)
-                guard token == (family ?? "") + "|" + instrumentQuery else { instrumentsLoading = false; return }
+                guard token == (family ?? "") + "|" + instrumentQuery, gen == instrumentsGen else { return }
                 instruments = more ? instruments + p.entities.filter { e in !instruments.contains { $0.id == e.id } } : p.entities
                 instrumentsFinished = p.entities.count < 100
-            } catch { if token == (family ?? "") + "|" + instrumentQuery { instrumentsFailed = !more; instrumentsFinished = true } }
+            } catch {
+                guard token == (family ?? "") + "|" + instrumentQuery, gen == instrumentsGen else { return }
+                instrumentsFailed = !more; instrumentsFinished = true
+            }
             instrumentsLoading = false
         }
     }

@@ -314,9 +314,15 @@ private final class ExploreProviderBox: @unchecked Sendable {
 
     /// Only the sources the person has switched on are asked, with the tables learned so far.
     var capabilities: ExploreCapabilityRegistry {
+        // Built once for the same learned tables and the same switched-on sources (the page asks for it hundreds of times per draw).
+        let enabled = hub.registry.enabled
+        if let m = capabilitiesMemo, m.learned == learned, m.enabled == enabled { return m.registry }
         let all = Self.registry(learned)
-        return ExploreCapabilityRegistry(capabilities: all.capabilities.filter { hub.registry.isEnabled(registryID($0.providerID)) })
+        let built = ExploreCapabilityRegistry(capabilities: all.capabilities.filter { hub.registry.isEnabled(registryID($0.providerID)) })
+        capabilitiesMemo = (learned, enabled, built)
+        return built
     }
+    @ObservationIgnored private var capabilitiesMemo: (learned: ExploreLearnedTables, enabled: Set<String>, registry: ExploreCapabilityRegistry)?
 
     var plan: ExplorePlan { ExploreResolver.plan(for: selection, registry: capabilities) }
 

@@ -5,16 +5,36 @@ struct HomeView: View {
     @Environment(AppState.self) private var state
     @Environment(IOSRouter.self) private var router
     @Environment(\.container) private var container
-    @State private var content: DiscoverContent?
-    @State private var featured: [LibraryItem] = []
-    @State private var resume: [ContinueItem] = []
-    @State private var recentChannels: [Channel] = []
-    @State private var topChannels: [Channel] = []
-    @State private var upNext: [HistoryService.UpNextEntry] = []
-    @State private var watchLater: [LibraryItem] = []
-    @State private var nowPlaying: [String: String] = [:]
-    @State private var scrollY: CGFloat = 0
-    @State private var loaded = false
+    @Environment(\.screenMemory) private var memory
+    /// What the last load produced lives in the shared store, so Home built again (an iPad sidebar switch) shows it at once.
+    private var store: HomeStore { .shared }
+    private var content: DiscoverContent? { get { store.content } nonmutating set { store.content = newValue } }
+    private var featured: [LibraryItem] { store.featured }
+    private var resume: [ContinueItem] { store.resume }
+    private var recentChannels: [Channel] { store.recentChannels }
+    private var topChannels: [Channel] { store.topChannels }
+    private var upNext: [HistoryService.UpNextEntry] { store.upNext }
+    private var watchLater: [LibraryItem] { store.watchLater }
+    private var nowPlaying: [String: String] { store.nowPlaying }
+    private var loaded: Bool { store.loaded }
+    /// Where Home rests (see `ScrollKeeper`), kept by shelf, and one update when the page itself moves the view so `scrollPosition` reads the new place.
+    @State private var keeper = ScrollKeeper()
+    @State private var jumps = 0
+    private static let placeKey = "home/place"
+    /// Written on every frame of a scroll; only the banner reads it, so Home's shelves are not built again per frame.
+    @State private var scroll = ScrollOffset()
+    /// The inputs the last load was started for. A hidden tab keeps asking for this one, so a library change while another tab is on show is loaded when
+    /// Home comes back into view, not at once in every tab kept underneath (they all read the database at the same moment otherwise).
+    @State private var loadedKey = ""
+    @Environment(\.tabActive) private var tabActive
+    @State private var reloadWhenShown = false
+    private var loadKey: String { "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.shuffleTick)" }          // not the Watch Later count: that moves one row (see `reloadWatchLater`), not the whole mix
+    /// What the shown content was built from. Wider than `loadKey` (which decides when to load while Home is on screen): a Home built again also
+    /// reloads after a profile, kids mode, language or restriction change, or after something was watched meanwhile.
+    private var contentKey: String {
+        "\(loadKey)|\(container?.profiles.activeID ?? "")|\(container?.parental.kidsMode == true)|\(container?.settings.preferredAudioLanguage ?? "")|\(container?.parental.restrictionRevision ?? 0)|\(state.watchedIDs.count)|\(state.partialIDs.count)"
+    }
+    private var resetCount: Int { router.rootResets[.home, default: 0] }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The view switch of a ranked shelf rebuilds only that shelf; a newer tap on the same shelf cancels the older build.
     @State private var modeTasks: [String: Task<Void, Never>] = [:]
@@ -28,10 +48,14 @@ struct HomeView: View {
     private var heroHeight: CGFloat { HeroMetrics.height(wide: wide, share: 0.6) }
 
     var body: some View {
-        NavigationStack {
+        let _ = Perf.collecting ? Perf.bump("HomeBody") : ()
+        let _ = Perf.event("HomeBody")
+        let _ = jumps
+        RetainedStack(tab: .home) {
             ScrollView {
-                VStack(alignment: .leading, spacing: HomeLayout.rowGap) {
-                    if !featured.isEmpty { FeaturedBanner(items: featured, height: heroHeight, scrollY: scrollY, immersive: true) }
+                // Lazy: a shelf below the screen is not built, nor are its tiles or pictures loaded, until it scrolls near (a plain stack built every shelf on each load).
+                LazyVStack(alignment: .leading, spacing: HomeLayout.rowGap) {          // the shelves are the scroll targets (by id) that Home's place is kept by
+                    if !featured.isEmpty { FeaturedBanner(items: featured, height: heroHeight, scroll: scroll, immersive: true) }
                     if let container { OfflineHomeBanner(container: container).padding(.horizontal, 16) }
                     if let container { NowPlayingStrip(container: container).padding(.horizontal, 16) }
                     if !resume.isEmpty {
@@ -90,8 +114,8 @@ struct HomeView: View {
                         }
                     }
                     // The rows rise in one after another the first time Home appears.
-                    ForEach(Array((content?.shelves ?? []).enumerated()), id: \.element.id) { shelfIndex, shelf in
-                        let labels = DisplayTitle.labels(shelf.items.map { ($0.id, $0.title) })
+                    ForEach((content?.shelves ?? []).indexedElements, id: \.element.id) { shelfIndex, shelf in
+                        let labels = DisplayTitle.labelsCached(shelf.items.map { ($0.id, $0.title, nil) })          // remembered per row: cleaning every title runs several regular expressions
                         if !shelf.collections.isEmpty {
                             Shelf(title: shelf.title, caption: shelf.caption) {
                                 ForEach(shelf.collections) { tile in
@@ -124,12 +148,21 @@ struct HomeView: View {
                                    message: state.isSyncing ? "Movies and series appear as soon as the playlist has been read." : "This playlist has no movies or series. Live channels are in the Live TV tab.")
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.top, featured.isEmpty ? UIScreen.safeTop + 12 : 0).padding(.bottom, 12)
             }
+            .scrollPosition(keeper.binding, anchor: .top)
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, g in keeper.scrolled(visible: g.visibleRect, insets: g.contentInsets) }
+            .onScrollPhaseChange { old, new in if new == .interacting { keeper.releaseHold() }; if new == .idle, old != .idle { keepPlace() } }
             .ignoresSafeArea(edges: .top)          // the featured artwork runs up under the status bar
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in scrollY = v }
+            .environment(store.shelves)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in scroll.y = v }
             .navigationTitle("Home").atlasScreen("screen.ios.tab.home").themed("Home", tabRoot: true)
             .titleAndPersonDestinations()
+            .navigationDestination(for: GenreRoute.self) { genreList($0.key) }
+            .navigationDestination(for: CollectionRoute.self) { r in
+                CollectionGrid(tile: r.tile, width: wide ? 160 : 108) { item in NavigationLink(value: item) { PosterCard(item: item, width: wide ? 160 : 108, uniformHeight: true) }.buttonStyle(.press).atlasCovers("context.tile.menu") }.navigationTitle(r.tile.name)
+            }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { SyncIndicator() }
                 TrailingPills {
@@ -143,20 +176,31 @@ struct HomeView: View {
             .miniPlayerInset()
         }
         .onAppear { state.reloadWatched() }
-        .task(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.watchLaterIDs.count)-\(state.shuffleTick)") {
-            await load(); container?.smartMix.refreshTrendingIfNeeded()
+        .task(id: state.watchLaterIDs.count) { if store.loaded { await reloadWatchLater() } }
+        .task(id: tabActive || loadedKey.isEmpty ? loadKey : loadedKey) {
+            Perf.event("HomeLoad", "task key=\(loadKey) was=\(loadedKey)")
+            loadedKey = loadKey
+            if store.resets != resetCount { store.clear(); store.resets = resetCount }          // a second tap on Home takes it back to its start
+            if store.reusable(key: contentKey, resets: resetCount) {
+                Perf.event("homeLoad", "reused")
+                await restorePlace()
+                return
+            }
+            Perf.event("homeLoad", "reload")
+            await load(); await restorePlace(); container?.smartMix.refreshTrendingIfNeeded()
             container?.smartMix.refreshListsIfNeeded(genres: (content?.shelves ?? []).compactMap(\.genre))
             if let c = container {
                 let warm = (content?.shelves ?? []).compactMap { sh in sh.smartID.flatMap { id in sh.mode.map { (id: id, mode: $0) } } }
                 await c.smartMix.warmOtherViews(profile: c.profiles.activeID, sourceID: state.activeSourceID, preferredLanguage: c.settings.preferredAudioLanguage, shelves: warm, kids: c.parental.kidsMode)
             }
         }
-        .navigationDestination(for: GenreRoute.self) { genreList($0.key) }
-        .navigationDestination(for: CollectionRoute.self) { r in
-            CollectionGrid(tile: r.tile, width: wide ? 160 : 108) { item in NavigationLink(value: item) { PosterCard(item: item, width: wide ? 160 : 108, uniformHeight: true) }.buttonStyle(.press).atlasCovers("context.tile.menu") }.navigationTitle(r.tile.name)
-        }
         // Back from the player: Continue Watching and Recently Watched Channels show what was just played (not before, so nothing runs while it plays).
-        .onChange(of: container?.playback.isExpanded ?? false) { old, now in if old && !now { Task { await load() } } }
+        .onChange(of: container?.playback.isExpanded ?? false) { old, now in
+            guard old && !now else { return }
+            Perf.event("HomeLoad", tabActive ? "back from player" : "back from player (deferred)")
+            if tabActive { Task { await load() } } else { reloadWhenShown = true }          // Home hidden under another tab: read once it is shown again
+        }
+        .onChange(of: tabActive) { _, on in if on, reloadWhenShown { reloadWhenShown = false; Perf.event("HomeLoad", "shown after deferred"); Task { await load() } } }
     }
 
     private func setMode(_ m: SMShelfMode, _ shelf: DiscoverShelf) {
@@ -184,20 +228,40 @@ struct HomeView: View {
         }
     }
 
-    private func load() async {
+    /// A title added to or removed from Watch Later changes that row only; the rest of Home is not read again for it.
+    private func reloadWatchLater() async {
         guard let c = container else { return }
-        let source = state.activeSourceID
-        watchLater = await Task.detached { () -> [LibraryItem] in
+        let rows = await Task.detached { () -> [LibraryItem] in
             ((try? c.favoritesRepo.collectionItems(id: AppState.watchLaterListID)) ?? []).reversed().prefix(20).compactMap { entry -> LibraryItem? in
                 if entry.kind == .series { return (try? c.catalog.seriesItem(id: entry.itemID)).flatMap { $0 }.map { .series($0) } }
                 return (try? c.catalog.movie(id: entry.itemID)).flatMap { $0 }.map { .movie($0) }
             }
         }.value
+        if rows.map(\.id) != store.watchLater.map(\.id) { store.watchLater = rows }
+    }
+
+    private func load() async {
+        guard let c = container else { return }
+        if Perf.collecting { Perf.bump("HomeLoad") }
+        store.latestLoad += 1
+        let generation = store.latestLoad
+        let key = contentKey
+        Perf.event("HomeLoad.begin", "gen=\(generation)")
+        let source = state.activeSourceID
+        // The reads that do not depend on each other start together (they were a chain of five, one after another).
+        async let laterRead = Task.detached { () -> [LibraryItem] in
+            ((try? c.favoritesRepo.collectionItems(id: AppState.watchLaterListID)) ?? []).reversed().prefix(20).compactMap { entry -> LibraryItem? in
+                if entry.kind == .series { return (try? c.catalog.seriesItem(id: entry.itemID)).flatMap { $0 }.map { .series($0) } }
+                return (try? c.catalog.movie(id: entry.itemID)).flatMap { $0 }.map { .movie($0) }
+            }
+        }.value
+        async let upNextRead = Task.detached { ((try? c.history.upNext(sourceID: source)) ?? [], (try? c.history.mostWatchedChannels(sourceID: source)) ?? []) }.value
         let smart = await c.smartMix.home(profile: c.profiles.activeID, sourceID: source, preferredLanguage: c.settings.preferredAudioLanguage, kids: c.parental.kidsMode)
+        let hero: [LibraryItem]
         if let order = smart?.heroOrder, !order.isEmpty {
-            featured = Array(order.filter { $0.posterURL != nil || $0.backdropURL != nil }.prefix(6))
+            hero = Array(order.filter { $0.posterURL != nil || $0.backdropURL != nil }.prefix(6))
         } else {
-            featured = await Task.detached { (try? c.discover.featured(sourceID: source, kinds: [.movie, .series], count: 6, seed: FeaturedPicker.launchSeed)) ?? [] }.value
+            hero = await Task.detached { (try? c.discover.featured(sourceID: source, kinds: [.movie, .series], count: 6, seed: FeaturedPicker.launchSeed)) ?? [] }.value
         }
         let (built, items, channels, now) = await Task.detached { () -> (DiscoverContent?, [ContinueItem], [Channel], [String: String]) in
             let chans = (try? c.history.recentChannels(limit: 12, sourceID: source)) ?? []
@@ -206,8 +270,54 @@ struct HomeView: View {
             return (try? c.discover.build(sourceID: source, smart: smart), (try? c.history.continueWatching(limit: 12, sourceID: source)) ?? [], chans,
                     guide.compactMapValues { $0.now?.title })
         }.value
-        let (next, top) = await Task.detached { ((try? c.history.upNext(sourceID: source)) ?? [], (try? c.history.mostWatchedChannels(sourceID: source)) ?? []) }.value
-        content = built; resume = items; recentChannels = channels; nowPlaying = now; upNext = next; topChannels = top; loaded = true
+        let (next, top) = await upNextRead
+        let later = await laterRead
+        #if STREAMSETU_PERFTEST
+        if let hold = PerfTestDriver.takeHomeLoadHold() { await Task.detached { try? await Task.sleep(nanoseconds: UInt64(hold * 1_000_000_000)) }.value }          // test copy only: hold this load so a newer one overtakes it (detached, like the load's own work, so a cancelled task still finishes)
+        #endif
+        guard generation == store.latestLoad else { Perf.event("HomeLoad.stale", "gen=\(generation) latest=\(store.latestLoad)"); return }          // a newer load began meanwhile: it publishes
+        Perf.event("HomeLoad.publish", "gen=\(generation) resume=\(items.map(\.id).joined(separator: ","))")
+        if Perf.collecting {
+            let old = (content?.shelves ?? []).map { "\($0.id):" + $0.items.map(\.id).joined(separator: ",") }, new = (built?.shelves ?? []).map { "\($0.id):" + $0.items.map(\.id).joined(separator: ",") }
+            let changed = zip(old, new).filter { $0 != $1 }.map { String($1.prefix(while: { $0 != ":" })) }
+            Perf.event("HomeContent", "shelves \(old.count)->\(new.count) changed=\(changed.joined(separator: "|"))")
+        }
+        store.watchLater = later; store.featured = hero
+        store.content = built; store.resume = items; store.recentChannels = channels; store.nowPlaying = now; store.upNext = next; store.topChannels = top; store.loaded = true
+        store.loadedKey = key; store.resets = resetCount
+    }
+
+    /// Keeps where Home came to rest, by shelf: only a scroll that stopped, once the shelves are shown and the kept place has been put back.
+    /// Above the first shelf (the banner still on screen) is kept as the top.
+    private func keepPlace() {
+        guard let memory, loaded, !keeper.restoring, !keeper.shownKey.isEmpty, keeper.visible.height > 0 else { return }
+        let shelves = (content?.shelves ?? []).map(\.id)
+        var id = keeper.id.flatMap { shelves.contains($0) ? $0 : nil } ?? ""
+        if id == shelves.first, scroll.y < heroHeight { id = "" }
+        memory.places.keep(SavedPlace(key: Self.placeKey, id: id, distance: 0, width: keeper.visible.width, loaded: 0, viewHeight: keeper.visible.height, itemHeight: 0, insets: keeper.insets, offset: keeper.visible.minY))
+        keeper.rest()
+    }
+
+    /// Puts Home back on the shelf that was at the top, once the shelves are shown and the view has been laid out (an event, not a delay). Only once per
+    /// built Home; a shelf that is gone leaves Home at the top.
+    private func restorePlace() async {
+        guard keeper.shownKey.isEmpty, loaded, let memory else { return }
+        keeper.restoring = true
+        keeper.bump = { jumps &+= 1 }
+        defer { keeper.restoring = false; if !Task.isCancelled { keeper.shownKey = Self.placeKey } }
+        guard let saved = memory.places.place(Self.placeKey), !saved.id.isEmpty, (content?.shelves ?? []).contains(where: { $0.id == saved.id }) else { return }
+        await keeper.gridReady { [keeper] in keeper.visible.height > 0 }
+        guard !Task.isCancelled else { return }
+        let before = keeper.visible.minY
+        keeper.show(saved.id); jumps &+= 1
+        // The shelf is at the top; the person may have had it partly scrolled away. Once its row is in, the exact offset is put back (the rows between
+        // are inside that one shelf, so they are built): event-driven, woken by the scroll view's own geometry reports.
+        if let off = saved.offset, abs(off - before) > 2 {
+            await keeper.gridReady { [keeper] in abs(keeper.visible.minY - before) > 1 || abs(keeper.visible.minY - off) < 2 }
+            guard !Task.isCancelled else { return }
+            if abs(keeper.visible.minY - off) >= 2 { keeper.showOffset(off) }
+        }
+        Perf.event("homeRestore", "\(saved.id) offset \(Int(saved.offset ?? -1)) at \(Int(keeper.visible.minY))")
     }
 
     /// "Resume · 45m left" (or the episode, for a series).
@@ -226,6 +336,7 @@ struct HomeView: View {
         }
     }
 }
+
 
 
 /// A small spinner while a playlist is being read, so a long first sync never looks stuck.

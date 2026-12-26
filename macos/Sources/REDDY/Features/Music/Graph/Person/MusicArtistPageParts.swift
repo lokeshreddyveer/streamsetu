@@ -5,6 +5,15 @@ import Observation
 /// song search redraws the song list and nothing else of the page.
 @MainActor @Observable
 final class MusicArtistPageState {
+    /// The catalogue built from the page's data, kept while the data is the same (the page asks for it several times per draw).
+    @ObservationIgnored private var catalogMemo: (data: MusicPersonViewData, catalog: MusicArtistCatalog)?
+    func catalog(for data: MusicPersonViewData?) -> MusicArtistCatalog? {
+        guard let data else { return nil }
+        if let m = catalogMemo, m.data == data { return m.catalog }
+        let built = MusicArtistCatalog.build(data)
+        catalogMemo = (data, built)
+        return built
+    }
     var pill: MusicArtistPill = .overview
     var songs = MusicArtistSongFilter()
     var year: Int?

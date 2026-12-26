@@ -295,6 +295,7 @@ final class MusicStreamResolver {
         let found = try? await Self.withDeadline(Self.providerDeadline) { try await provider.searchTracks(q, page: nil).items }
         if let found, var twin = MusicOfficialAudio.choose(for: t, among: found) {
             twin.counterpartVideoID = t.videoID ?? t.id
+            if officialAudio.count >= 500 { officialAudio.removeAll() }          // bounded: a long session re-finds a twin rather than holding every one
             officialAudio[t.uid] = twin
             return twin
         }

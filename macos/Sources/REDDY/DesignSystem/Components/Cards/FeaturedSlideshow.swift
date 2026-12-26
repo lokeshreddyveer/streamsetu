@@ -192,7 +192,7 @@ struct FeaturedSlideshow: View {
                 HStack(spacing: 6) {
                     roundButton("chevron.left", "Previous slide") { controller.previous() }
                     HStack(spacing: 5) {
-                        ForEach(Array(slides.enumerated()), id: \.element.id) { n, slide in
+                        ForEach(slides.indexedElements, id: \.element.id) { n, slide in
                             Button { controller.go(to: n) } label: {
                                 Capsule().fill(n == controller.index ? accent : Color.white.opacity(0.4)).frame(width: n == controller.index ? 18 : 6, height: 6)
                                     .frame(height: 16).contentShape(Rectangle())

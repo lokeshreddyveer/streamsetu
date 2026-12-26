@@ -83,7 +83,7 @@ private let invidiousAudio = #"{"adaptiveFormats":[{"url":"/videoplayback?id=1",
     }
 
     @Test func savedAndLoadedThroughDefaults() throws {
-        let d = try #require(UserDefaults(suiteName: "own-instances-test-\(UUID().uuidString)"))
+        let d = try #require(UserDefaults.test(suiteName: "own-instances-test-\(UUID().uuidString)"))
         MusicOwnInstances(piped: ["https://a.example.org"], invidious: ["http://10.0.0.5:3000"], ownNetwork: true).save(d)
         let back = MusicOwnInstances.load(d)
         #expect(back.piped == ["https://a.example.org"] && back.invidious == ["http://10.0.0.5:3000"] && back.ownNetwork)
@@ -98,7 +98,7 @@ private let invidiousAudio = #"{"adaptiveFormats":[{"url":"/videoplayback?id=1",
             #expect(!MusicDefaultsKeys.sourceChoices.contains(key) && !MusicDefaultsKeys.activity.contains(key))
             #expect(MusicDefaultsKeys.typedValue(key, "https://a.example.org") == nil)
         }
-        let d = UserDefaults(suiteName: "own-instances-snap-\(UUID().uuidString)")
+        let d = UserDefaults.test(suiteName: "own-instances-snap-\(UUID().uuidString)")
         if let d { MusicOwnInstances(piped: ["https://a.example.org"], invidious: [], ownNetwork: false).save(d); #expect(MusicDefaultsKeys.snapshot(d).isEmpty) }
     }
 }

@@ -89,6 +89,7 @@ struct TitleGrid: View {
                 }
             }
         }
+        .reportsGrid(itemWidth: width)          // the grid as a whole, so the screen that scrolls it can keep its place (see `keepsGridPlace`)
     }
 }
 

@@ -28,6 +28,8 @@ struct ScrubBar: View {
     @Binding var scrubbing: Double?
     /// Chapter starts, drawn as small ticks on the track.
     var marks: [Double] = []
+    /// Seconds already loaded past the position: a lighter part of the track, what a skip forward lands in at once.
+    var bufferedAhead: Double = 0
     var began: () -> Void
     var ended: (Double) -> Void
     @State private var active = false
@@ -39,6 +41,9 @@ struct ScrubBar: View {
             let thick: CGFloat = active ? 10 : 6
             ZStack(alignment: .leading) {
                 Capsule().fill(.white.opacity(0.28)).frame(height: thick)
+                if duration > 0, bufferedAhead > 0 {
+                    Capsule().fill(.white.opacity(0.45)).frame(width: g.size.width * min(1, max(0, (position + bufferedAhead) / duration)), height: thick)
+                }
                 Capsule().fill(ColorTokens.accentDefault).frame(width: max(thick, g.size.width * fraction), height: thick)
                 ForEach(marks.filter { $0 > 1 && $0 < duration - 1 }, id: \.self) { m in
                     Rectangle().fill(.white.opacity(0.85)).frame(width: 2, height: thick + 4).offset(x: g.size.width * min(1, m / max(1, duration)) - 1)
@@ -420,6 +425,14 @@ struct PlayerOptionsSheet: View {
                 }
                 Section {
                     Button { importingSubtitle = true } label: { Label("Add subtitle file…", systemImage: "doc.badge.plus") }.atlas("control.ios.player.addSubtitle")
+                    if let loaded = playback.externalSubtitle {
+                        Menu {
+                            Button { playback.setSubtitleEncoding(nil) } label: { Label("Automatic", systemImage: loaded.chosen ? "" : "checkmark") }
+                            ForEach(SubtitleEncoding.allCases) { e in
+                                Button { playback.setSubtitleEncoding(e) } label: { Label(e.label, systemImage: loaded.chosen && e == loaded.encoding ? "checkmark" : "") }
+                            }
+                        } label: { Label(loaded.ambiguous && !loaded.chosen ? "Text encoding (check this one)" : "Text encoding", systemImage: "textformat") }.atlas("control.ios.player.subtitleEncoding")
+                    }
                     if let subtitleNote { Text(subtitleNote).font(.footnote).foregroundStyle(.secondary) }
                 } header: { if playback.subtitleTracks.isEmpty { Text("Subtitles") } } footer: { Text("Choose an .srt, .vtt or .ass file from Files. It works while this video plays.") }
                 if !playback.isLive {
@@ -513,7 +526,7 @@ struct PlayerOptionsSheet: View {
         .presentationDetents([.medium, .large])
     }
 
-    private func addSubtitle(_ result: Result<URL, Error>) { subtitleNote = SubtitleImport.load(result, into: playback) }
+    private func addSubtitle(_ result: Result<URL, Error>) { SubtitleImport.load(result, into: playback) { subtitleNote = $0 } }
 
     private func apply() { playback.setLoop(start: loopA, end: loopA != nil && loopB != nil ? loopB : nil) }
 
@@ -588,6 +601,7 @@ struct ClockBattery: View {
             .font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.8))
         }
         .onAppear { UIDevice.current.isBatteryMonitoringEnabled = true }
+        .onDisappear { UIDevice.current.isBatteryMonitoringEnabled = false }          // the battery is only watched while it is shown
         .accessibilityHidden(true)
     }
 
@@ -838,13 +852,19 @@ struct StreamInfoLine: View {
 
 /// Loading a subtitle file the person picked from Files: copied somewhere the player can read, then added to the stream.
 @MainActor enum SubtitleImport {
-    static func load(_ result: Result<URL, Error>, into playback: PlaybackCoordinator) -> String {
-        guard case .success(let url) = result else { return "Couldn't open that file." }
+    static func load(_ result: Result<URL, Error>, into playback: PlaybackCoordinator, done: @escaping (String) -> Void) {
+        guard case .success(let url) = result else { done("Couldn't open that file."); return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let temp = FileManager.default.temporaryDirectory
+        // Copies left by earlier files are cleared once they are a day old (the one in use stays).
+        for old in (try? FileManager.default.contentsOfDirectory(at: temp, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] where old.lastPathComponent.hasPrefix("sub-") {
+            if let d = try? old.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, Date().timeIntervalSince(d) > 86_400 { try? FileManager.default.removeItem(at: old) }
+        }
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent("sub-\(UUID().uuidString)-\(url.lastPathComponent)")
-        do { try FileManager.default.copyItem(at: url, to: copy) } catch { return "Couldn't read that file." }
-        return playback.loadSubtitleFile(copy) ? "Subtitles added" : "This player can't load subtitle files. Switch to MPV in Settings → Playback."
+        do { try FileManager.default.copyItem(at: url, to: copy) } catch { done("Couldn't read that file."); return }
+        let unsupported = "This player can't load subtitle files. Switch to MPV in Settings → Playback."
+        if !playback.loadSubtitleFile(copy, completion: { done($0 ? "Subtitles added" : (playback.subtitleNotice ?? "Couldn't load that subtitle file.")) }) { done(unsupported) }
     }
 }
 
@@ -881,6 +901,65 @@ struct GestureTour: View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: symbol).font(.system(size: 18)).frame(width: 28)
             Text(text).font(.system(size: 15)).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// A time that keeps the width of the widest value it can take (digits are monospaced), so what sits beside it never shifts.
+struct SteadyTime: View {
+    let text: String
+    let widest: String
+    var alignment: Alignment = .leading
+    var body: some View {
+        Text(verbatim: widest).monospacedDigit().hidden()
+            .overlay(alignment: alignment) { Text(verbatim: text).monospacedDigit().lineLimit(1).fixedSize() }
+            .accessibilityElement(children: .ignore).accessibilityLabel(text)
+    }
+}
+
+
+// MARK: Parts that follow the playback position
+// The position changes twice a second. Each part below reads it in its own body, so only that part is drawn again, not the whole player screen.
+
+/// The thin progress line shown at the bottom while the controls are hidden.
+struct PlayingProgressLine: View {
+    let playback: PlaybackCoordinator
+    let duration: Double
+    let scrubbing: Double?
+    var body: some View { ProgressLine(position: scrubbing ?? playback.position, duration: duration) }
+}
+
+/// The seek bar and the row of times under it.
+struct SeekSection: View {
+    let playback: PlaybackCoordinator
+    let duration: Double
+    @Binding var scrubbing: Double?
+    var began: () -> Void
+    var ended: (Double) -> Void
+    var body: some View {
+        ScrubBar(position: playback.position, duration: duration, scrubbing: $scrubbing, marks: playback.chapters.map(\.time), bufferedAhead: playback.metrics.bufferedAheadSeconds,
+                 began: began, ended: ended)
+        HStack {
+            // each label keeps the width of its widest value, so nothing in the row moves as the digits change
+            SteadyTime(text: DurationFormatter.clock(scrubbing ?? playback.position), widest: DurationFormatter.clock(duration), alignment: .leading)
+            Spacer()
+            let left = max(0, duration - (scrubbing ?? playback.position))
+            SteadyTime(text: "Ends " + Date().addingTimeInterval(left / max(0.25, playback.rate)).formatted(date: .omitted, time: .shortened), widest: "Ends 12:00 PM", alignment: .center)
+            Spacer()
+            SteadyTime(text: "-" + DurationFormatter.clock(left), widest: "-" + DurationFormatter.clock(duration), alignment: .trailing)
+        }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+    }
+}
+
+/// "Next episode" card in the last 30 seconds of an episode.
+struct NextEpisodePrompt: View {
+    let playback: PlaybackCoordinator
+    @Binding var dismissedFor: String?
+    var body: some View {
+        if let next = playback.upNext, !playback.isLive, let d = playback.duration, d > 60, d - playback.position < 30,
+           dismissedFor != playback.current?.itemID {
+            NextEpisodeCard(episode: next, play: { playback.playNextEpisode() }, dismiss: { dismissedFor = playback.current?.itemID })
+                .transition(.move(edge: .trailing).combined(with: .opacity))
         }
     }
 }

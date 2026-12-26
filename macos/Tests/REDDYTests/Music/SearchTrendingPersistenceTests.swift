@@ -129,7 +129,7 @@ import Foundation
 
     @Test func storeSavesLoadsAndClears() throws {
         let suite = "SearchPersistenceTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = MusicSearchPersistenceStore(defaults: defaults)
         let now = Date()

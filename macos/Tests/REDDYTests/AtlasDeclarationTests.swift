@@ -199,7 +199,7 @@ import Foundation
     }
 
     @Test func missesStayOnTheDeviceAndAreCapped() {
-        let d = UserDefaults(suiteName: "atlas.test.\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "atlas.test.\(UUID().uuidString)")!
         let m = AtlasMisses(defaults: d)
         for i in 0..<70 { m.recordMiss(words: "word\(i)") }
         m.recordMiss(words: "https://example.com/x"); m.recordMiss(words: "me@example.com")

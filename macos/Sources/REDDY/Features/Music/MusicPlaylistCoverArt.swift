@@ -24,6 +24,8 @@ struct MusicPlaylistCoverArt: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
+        let plan = self.plan          // worked out once per draw (it looks through up to 60 members; it used to be redone for the switch, the key and the task)
+        let key = plan.key + "@\(side)"
         Group {
             switch plan {
             case .single(let address):

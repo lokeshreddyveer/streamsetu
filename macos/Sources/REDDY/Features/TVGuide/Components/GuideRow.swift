@@ -1,10 +1,10 @@
 import SwiftUI
 
+/// One channel of the guide grid. It reads its own programmes (its box in the model) and whether it is playing, so a batch of answers for other rows,
+/// or another channel starting, does not re-draw it.
 struct GuideRow: View {
     let channel: Channel
-    let programs: [EPGProgram]?
     let vm: GuideViewModel
-    let isPlaying: Bool
     let onPlay: (Channel) -> Void
     @State private var selected: EPGProgram?
     @Environment(\.reddyAccent) private var accent
@@ -12,6 +12,8 @@ struct GuideRow: View {
     @Environment(\.container) private var container
 
     var body: some View {
+        let programs = vm.programsBox(for: channel.id).programs
+        let isPlaying = container?.playback.currentChannel?.id == channel.id
         HStack(spacing: 0) {
             Button { onPlay(channel) } label: {
                 HStack(spacing: Spacing.sm) {

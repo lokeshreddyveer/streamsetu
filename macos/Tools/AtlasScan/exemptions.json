@@ -341,7 +341,7 @@
       "file": "macos/Sources/REDDY/Features/LiveTV/Views/LiveTVScreen.swift",
       "kind": "Button",
       "reason": "item inside the Streams menu, which is marked",
-      "symbol": "LiveTVScreenContent.channelHeader"
+      "symbol": "LivePlayerColumn.channelHeader"
     },
     {
       "file": "macos/Sources/REDDY/Features/LiveTV/Views/LiveTVScreen.swift",
@@ -677,7 +677,7 @@
       "file": "macos/Sources/REDDY/Features/TVGuide/Views/GuideScreen.swift",
       "kind": "Button",
       "reason": "one item per day inside the Day menu, which is marked",
-      "symbol": "GuideScreenContent.toolbar"
+      "symbol": "GuideToolbar.body"
     },
     {
       "file": "macos/Sources/REDDY/Features/Music/Graph/Film/FilmHeader.swift",

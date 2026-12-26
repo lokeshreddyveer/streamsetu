@@ -42,7 +42,7 @@ import Foundation
     }
 
     @Test func catchupOffsetIsPerPlaylistAndBounded() {
-        let s = AppSettings(defaults: UserDefaults(suiteName: "cu-\(UUID().uuidString)")!)
+        let s = AppSettings(defaults: UserDefaults.test(suiteName: "cu-\(UUID().uuidString)")!)
         let a = UUID(), b = UUID()
         #expect(s.catchupOffsetMinutes(for: a) == 0)
         s.setCatchupOffsetMinutes(330, for: a)
@@ -51,7 +51,7 @@ import Foundation
     }
 
     @Test func liveRewindSettingAndMPVBuffers() {
-        let d = UserDefaults(suiteName: "lr-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "lr-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         #expect(s.liveRewind, "on by default")
         s.liveRewind = false
@@ -63,6 +63,6 @@ import Foundation
         c.liveRewind = true
         #expect(opts()["demuxer-max-back-bytes"] == "192MiB" && opts()["cache-secs"] == "900")
         c.isLive = false
-        #expect(opts()["demuxer-max-back-bytes"] == nil, "a movie never gets the live buffer")
+        #expect(opts()["demuxer-max-back-bytes"] == MPVConfiguration.onDemandBehindBytes, "a movie keeps what it just played, never the live buffer's size")
     }
 }

@@ -1,5 +1,8 @@
 import Foundation
 
+/// One session for the service's requests (a new one per request was never invalidated and kept no connection).
+private let debridSession: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 25; return URLSession(configuration: c) }()
+
 /// A debrid service turns a link from a file host (or a magnet link) into a direct address that plays. The person brings their own account: the API token is pasted in Settings and kept
 /// in the Keychain, and is sent only to that service. Nothing goes through a server of ours.
 enum DebridService: String, CaseIterable, Codable, Sendable, Identifiable {
@@ -70,9 +73,7 @@ struct DebridClient: Sendable {
     var pollEvery: TimeInterval = 2
 
     static let live: Transport = { request in
-        let cfg = URLSessionConfiguration.ephemeral
-        cfg.timeoutIntervalForRequest = 25
-        let (data, response) = try await URLSession(configuration: cfg).data(for: request)
+        let (data, response) = try await debridSession.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw DebridError.network("No answer from the service.") }
         return (data, http)
     }

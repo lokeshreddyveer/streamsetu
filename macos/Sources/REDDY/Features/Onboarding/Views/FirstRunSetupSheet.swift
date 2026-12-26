@@ -30,6 +30,9 @@ struct FirstRunSetupHost: View {
 
     private func offerIfDue() async {
         guard !UserDefaults.app.bool(forKey: Self.doneKey), state.loaded, !state.needsOnboarding else { return }
+        // Scripted runs (throwaway data only) start on the app itself, not on this screen.
+        let env = ProcessInfo.processInfo.environment
+        if env["STREAMSETU_TESTING"] != nil, env["SS_SKIP_SETUP"] != nil { return }
         // After the opening has gone (it takes the whole window) and What's New, if it follows an update, has been dismissed: one screen at a time, never a sheet over another.
         let opening = OpeningCoordinator.shared
         for _ in 0..<600 where opening.isVisible || opening.showsWhatsNew { try? await Task.sleep(nanoseconds: 100_000_000) }

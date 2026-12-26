@@ -285,8 +285,10 @@ class PlaybackController(
     private suspend fun startNow(item: Playable, forced: EngineKind?) {
         stopRecording()
         // A provider that allows one connection keeps the last one open for a few seconds; opening another at once is refused or very slow.
-        if (isStrict(item.sourceId)) { _engine.value?.takeIf { _state.value != PlaybackState.Idle }?.stop(); if (_engine.value != null) closedAt[item.sourceId] = System.currentTimeMillis() }
-        val wait = 3500 - (System.currentTimeMillis() - (closedAt[item.sourceId] ?: 0L))
+        val strict = isStrict(item.sourceId)
+        if (strict) { _engine.value?.takeIf { _state.value != PlaybackState.Idle }?.stop(); if (_engine.value != null) closedAt[item.sourceId] = System.currentTimeMillis() }
+        // Only such a provider is waited for: a playlist that allows more connections (or has not said) switches channel or title at once (TD-56).
+        val wait = providerWaitMs(strict, closedAt[item.sourceId], System.currentTimeMillis())
         if (wait in 1..3500) {
             android.util.Log.i("Playback", "pacing: waiting ${wait} ms for the provider")
             try {
@@ -446,11 +448,27 @@ class PlaybackController(
 
     fun retryNow() { attempt = 0; switchedEngine = false; _state.value = PlaybackState.Resolving; restart() }
     fun togglePause() { val e = _engine.value ?: return; if (e.isPlaying) e.pause() else e.play() }
+    /** Where a seek that has not landed yet is going, and when it was asked for (see [SeekSmoothing]); -1 when none. */
+    private var seekTargetMs = -1L
+    private var seekTargetAt = 0L
+    private fun pendingTarget(reportedMs: Long): Long? {
+        if (seekTargetMs < 0) return null
+        if (android.os.SystemClock.uptimeMillis() - seekTargetAt > SeekSmoothing.HOLD_MS || SeekSmoothing.arrived(reportedMs, seekTargetMs)) { seekTargetMs = -1; return null }
+        return seekTargetMs
+    }
+
     fun seekBy(deltaMs: Long) {
         val e = _engine.value ?: return; userSeeked = true
-        if (_current.value?.isLive == false) { val to = (e.positionMs + deltaMs).coerceIn(0, e.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE); maybeLearnIntro(e.positionMs, to); if (EpisodeMarks.isCreditsSkip(e.positionMs, to, e.durationMs)) noteCreditsSkip(); e.seekTo(to) }
+        if (_current.value?.isLive == false) {
+            val from = SeekSmoothing.base(e.positionMs, pendingTarget(e.positionMs))
+            val to = (from + deltaMs).coerceIn(0, e.durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+            maybeLearnIntro(from, to); if (EpisodeMarks.isCreditsSkip(from, to, e.durationMs)) noteCreditsSkip()
+            seekTargetMs = to; seekTargetAt = android.os.SystemClock.uptimeMillis()
+            e.seekTo(to)
+        }
     }
-    val positionMs: Long get() = _engine.value?.positionMs ?: 0
+    /** The position to show: a seek's target while it lands, else the engine's own. */
+    val positionMs: Long get() { val p = _engine.value?.positionMs ?: 0; return pendingTarget(p) ?: p }
     val durationMs: Long get() = _engine.value?.durationMs ?: 0
     // ---- Recording the channel being watched ----
     data class RecordingInfo(val path: String, val sinceMs: Long)
@@ -650,3 +668,7 @@ object LocalFiles {
     @Volatile var finder: ((String) -> String?)? = null
     fun find(itemId: String): String? = finder?.invoke(itemId)
 }
+
+/** How long to wait before opening a stream of a playlist whose last stream closed at [closedAt]: up to 3.5 s for a one-connection playlist ([strict]), never for any other (TD-56). */
+internal fun providerWaitMs(strict: Boolean, closedAt: Long?, now: Long): Long =
+    if (!strict) 0L else (3500L - (now - (closedAt ?: 0L))).coerceIn(0L, 3500L)

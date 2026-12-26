@@ -37,7 +37,7 @@ private struct YTShape: MusicAudioProvider {
 @MainActor
 private func reg(_ p: YTShape) throws -> MusicRegistry {
     let suite = "music.test." + UUID().uuidString
-    let d = try #require(UserDefaults(suiteName: suite))
+    let d = try #require(UserDefaults.test(suiteName: suite))
     d.removePersistentDomain(forName: suite)
     let r = MusicRegistry(defaults: d)
     r.register(p); r.setEnabled(true, id: p.info.id)

@@ -42,7 +42,7 @@ import Foundation
     }
 
     @Test func recentSearchesKeepTheNewestAndForgetDuplicates() {
-        let d = UserDefaults(suiteName: "recent-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "recent-\(UUID().uuidString)")!
         let r = RecentSearches(scope: "movies", defaults: d)
         for t in ["dune", "alpha", "Dune", "x", "rony"] { r.add(t) }
         #expect(r.list() == ["rony", "Dune", "alpha"])          // "x" is too short; "dune" and "Dune" are one search

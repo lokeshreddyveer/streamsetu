@@ -58,8 +58,12 @@ struct LibraryItemCard: View {
     @Environment(AppState.self) private var state
     @Environment(AppRouter.self) private var router
 
+    /// The marks come from the title's own `TitleMarks`, so this tile draws again only when this title's heart, tick or NEW changes (not when any title's does). The
+    /// resume bar is not read here at all: `TitleProgressOverlay` follows the title's own progress cell, so playback never redraws the tile.
     private var cardModel: PosterCardModel {
-        var m = PosterCardModel(item: item, rank: rank, progress: progress ?? state.partialProgress(item.id), isFavorite: state.isFavorite(item.id), isNew: state.hasNewEpisodes(item.id), isWatched: state.isWatched(item.id))
+        let marks = TitleMarksStore.shared.marks(for: item.id, state: state, queue: container?.watchQueue).values
+        var m = PosterCardModel(item: item, rank: rank, progress: progress, isFavorite: marks.isFavorite, isNew: marks.isNew, isWatched: marks.isWatched)
+        m.liveProgressID = item.id
         if let folderLine { m.subtitle = folderLine ?? ""; m.reservesLines = true }
         if uniformHeight { m.reservesLines = true }
         m.displayTitle = displayTitle
@@ -68,6 +72,7 @@ struct LibraryItemCard: View {
 
     var body: some View {
         let _ = Perf.bump("TileBody")
+        let _ = Perf.collecting ? Perf.bump("TileBody#" + item.title) : ()          // which titles drew, while a benchmark or the debug driver counts
         ReddyPosterCard(model: cardModel, width: width,
                         onOpen: { PlayActions.open(item, router: router) },
                         onPlay: { if let c = container { PlayActions(container: c, toasts: state.toasts).play(item) } })
@@ -178,12 +183,15 @@ struct DiscoverPage: View {
     /// The view switch of a ranked shelf rebuilds only that shelf; a newer tap on the same shelf cancels the older build.
     @State private var modeTasks: [String: Task<Void, Never>] = [:]
     @State private var openCollection: CollectionTile?
+    /// Where each row was scrolled to while this page is open (the rows sit in a lazy stack, which lets go of rows far out of view).
+    @State private var railMemory = RailMemory()
 
     private var slideshowKey: String { "\(state.activeSourceID?.uuidString ?? "")-\(FeaturedPolicy.dayKey(Date()))-\(content != nil)-\(state.shuffleTick)" }
 
     /// The header and the toolbar stay put. The slideshow is the first thing in the scrolling region, so it scrolls up and out of the way with the rails.
     /// The region is clipped, so nothing can move the top navigation or the sidebar.
     var body: some View {
+        let _ = Perf.bump("DiscoverBody")
         GeometryReader { g in
             VStack(alignment: .leading, spacing: 10) {
                 PageHead(title: "Discover")
@@ -197,10 +205,12 @@ struct DiscoverPage: View {
                                           menu: { s in AnyView(TileMenuContent(item: s.item, handlers: MacTileHandlers.make(s.item, container: container, toasts: state.toasts, router: router))) })
                             .padding(.bottom, 10)
                     }
-                    VStack(alignment: .leading, spacing: HomeLayout.rowGap) { rails }.padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
+                    // Lazy: only the rows in view (and a little ahead) are built, so opening Home builds two or three rows of tiles, not every row of the mix.
+                    LazyVStack(alignment: .leading, spacing: HomeLayout.rowGap) { rails }.padding(.bottom, 18).frame(maxWidth: .infinity, alignment: .leading)
                         .animation(AnimationTokens.page, value: loaded)
                 }
                 .scrollIndicators(.hidden).frame(maxHeight: .infinity).clipped()
+                .environment(railMemory)
             }
             .padding(.horizontal, LayoutTokens.gutter).padding(.top, 10)
         }
@@ -310,7 +320,7 @@ struct DiscoverPage: View {
             Spacer(minLength: 8)
             Picker("Order", selection: $filter.mode) { ForEach(DiscoverMode.allCases) { Text($0.rawValue).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize().atlas("control.home.discoverOrder")
-            let languages = LanguageTags.available(in: content.shelves).prefix(14)
+            let languages = DiscoverLanguages.available(in: content.shelves).prefix(14)
             if !languages.isEmpty {
                 Menu {
                     Button { filter.language = nil } label: { Label("All languages", systemImage: filter.language == nil ? "checkmark" : "") }
@@ -324,6 +334,21 @@ struct DiscoverPage: View {
     }
 
     private func play(_ item: LibraryItem) { if let c = container { PlayActions(container: c, toasts: state.toasts).play(item) } }
+}
+
+/// The Language menu's entries, remembered per set of shelves: working them out scans every title of every shelf for 24 language names (and reads the
+/// app's defaults), and the toolbar asked for them on every redraw of Discover, each key typed in the filter field included.
+@MainActor enum DiscoverLanguages {
+    private static var key: Int?
+    private static var value: [(language: String, count: Int)] = []
+    static func available(in shelves: [DiscoverShelf]) -> [(language: String, count: Int)] {
+        var h = Hasher()
+        for shelf in shelves { h.combine(shelf.id); for item in shelf.items { h.combine(item.id); h.combine(item.title); h.combine(item.genre) } }
+        let k = h.finalize()
+        if key == k { return value }
+        value = LanguageTags.available(in: shelves); key = k
+        return value
+    }
 }
 
 // MARK: - Continue Watching

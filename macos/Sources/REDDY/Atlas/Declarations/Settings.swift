@@ -143,7 +143,7 @@ enum AtlasSettings {
                 related: ["setting.syncLogins", "setting.lanSync", "diag.sync"], safety: .never, guideOnly: true, value: toggle("iCloudSync"), reviewed: true),
         setting("setting.lanSync", "Sync on this network", "Devices on the same Wi-Fi share favourites, Watch Later, collections and resume points directly with each other.",
                 path: ["Settings", "Library", "Sync on this network"], aliases: ["sync between my devices without icloud", "pair my iphone with my mac", "wifi sync", "local sync", "lan sync", "sync on this network"],
-                detail: "There is no account and no server, and nothing leaves your network. Pair each device once with Add a Device. It works between Mac, iPhone, iPad, Android phones and Fire TV. Setu cannot change it. On iPhone and iPad it is under More, Sync on this network.",
+                detail: "There is no account and no server, and nothing leaves your network. Pair each device once with Add a Device. It works between Mac, iPhone, iPad, Fire TV and Android TV. Setu cannot change it. On iPhone and iPad it is under More, Sync on this network.",
                 related: ["setting.icloudSync", "diag.sync"], safety: .never, guideOnly: true, value: toggle("lanSync"), reviewed: true),
         setting("setting.profiles", "Profiles", "Gives each person their own favourites, collections, watch history and resume points; everyone shares the same playlists.",
                 path: ["Settings", "Library", "Profiles"], aliases: ["add another profile", "switch profile", "separate favourites for my wife", "kids profile", "user accounts", "who is watching"],

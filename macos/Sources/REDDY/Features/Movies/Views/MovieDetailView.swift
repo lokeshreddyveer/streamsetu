@@ -58,7 +58,12 @@ struct MovieDetailView: View {
     @ViewBuilder private var moreMenu: some View {
         if TitlePageLogic.resume(model.progress) != nil { Button("Start Over", systemImage: "gobackward") { container?.playback.play(movie: m, resume: false); router.closeDetail() } }
         Button("Watch Privately", systemImage: "eye.slash") { container?.playback.play(movie: m, privately: true); router.closeDetail() }
-        if model.progress != nil { Button("Mark as Watched", systemImage: "checkmark.circle") { try? container?.historyRepo.markWatched(itemID: m.id, kind: .movie, seriesID: nil, duration: m.durationSeconds ?? 1); model.reloadProgress(container) } }
+        // The write waits for the database writer (a playlist sync can hold it), so it runs off the main thread; the page reads the new state after it.
+        if model.progress != nil { Button("Mark as Watched", systemImage: "checkmark.circle") {
+            guard let c = container else { return }
+            let id = m.id, duration = m.durationSeconds ?? 1
+            Task { await Task.detached { try? c.historyRepo.markWatched(itemID: id, kind: .movie, seriesID: nil, duration: duration) }.value; model.reloadProgress(c) }
+        } }
         CollectionMenu(itemID: m.id, kind: .movie)
     }
 

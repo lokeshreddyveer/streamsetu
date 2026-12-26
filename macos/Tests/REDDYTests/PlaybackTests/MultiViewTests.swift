@@ -90,7 +90,7 @@ import Foundation
         MultiViewModel(resolve: { c in PlaybackRequest(itemID: c.id, kind: .channel, sourceID: c.sourceID, title: c.name, url: URL(fileURLWithPath: "/nonexistent/\(c.providerID).ts"), isLive: true) },
                        lookup: lookup, defaults: defaults)
     }
-    private func freshDefaults() -> UserDefaults { UserDefaults(suiteName: "mv-\(UUID().uuidString)")! }
+    private func freshDefaults() -> UserDefaults { UserDefaults.test(suiteName: "mv-\(UUID().uuidString)")! }
 
     @Test func swappingAChannelKeepsItsPlaceAndItsSound() {
         let m = model()

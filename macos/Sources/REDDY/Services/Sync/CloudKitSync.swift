@@ -1,4 +1,5 @@
 import Foundation
+import os
 import CloudKit
 import Observation
 #if os(macOS)
@@ -117,7 +118,12 @@ final class CloudKitSync: CKSyncEngineDelegate, @unchecked Sendable {
     // MARK: queueing what changed here
 
     /// Looks for local changes (settings included) and hands them to the engine.
-    func queueChanges() {
+    /// Looks for changes to send. It reads and writes the database, so it never runs on the caller's thread (the app went to the background on the main thread and was killed
+    /// while a read waited behind a long catalog query): one pass at a time on a utility queue, and calls that arrive during a pass fold into one more pass.
+    private lazy var changeWork = CoalescedWork(label: "app.reddy.cloud.changes") { [weak self] in self?.runQueueChanges() }
+    func queueChanges() { changeWork.request() }
+
+    private func runQueueChanges() {
         guard let e = currentEngine else { return }
         do {
             try core.detectSettingsChanges()

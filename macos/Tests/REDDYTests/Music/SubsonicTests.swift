@@ -248,7 +248,7 @@ private func session(base: String = "https://music.example.org") -> SubsonicSess
     }
 
     @Test func addRefusesBadInputBeforeTouchingTheKeychain() {
-        let d = UserDefaults(suiteName: "subsonic.tests.add")!
+        let d = UserDefaults.test(suiteName: "subsonic.tests.add")!
         d.removePersistentDomain(forName: "subsonic.tests.add")
         defer { d.removePersistentDomain(forName: "subsonic.tests.add") }
         #expect(SubsonicServers.add(address: "https://music.example.org", username: "  ", password: "pw", ownNetwork: false, defaults: d) == .failure(.noUser))
@@ -258,7 +258,7 @@ private func session(base: String = "https://music.example.org") -> SubsonicSess
     }
 
     @Test func atMostThreeServersAndNoDuplicates() {
-        let d = UserDefaults(suiteName: "subsonic.tests.limit")!
+        let d = UserDefaults.test(suiteName: "subsonic.tests.limit")!
         d.removePersistentDomain(forName: "subsonic.tests.limit")
         defer { d.removePersistentDomain(forName: "subsonic.tests.limit") }
         let list = (1...4).map { SubsonicServer(id: "s\($0)", address: "https://m\($0).example.org", username: "ann", salt: "abcdef", ownNetwork: false) }
@@ -269,7 +269,7 @@ private func session(base: String = "https://music.example.org") -> SubsonicSess
     }
 
     @Test func onlyServersTickedAsOwnAndPrivateJoinTheAllowList() {
-        let d = UserDefaults(suiteName: "subsonic.tests.hosts")!
+        let d = UserDefaults.test(suiteName: "subsonic.tests.hosts")!
         d.removePersistentDomain(forName: "subsonic.tests.hosts")
         defer { d.removePersistentDomain(forName: "subsonic.tests.hosts") }
         SubsonicServers.save([

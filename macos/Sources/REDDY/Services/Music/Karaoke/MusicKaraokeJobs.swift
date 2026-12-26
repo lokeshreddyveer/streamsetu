@@ -100,6 +100,7 @@ final class MusicKaraokeJobs {
         for t in plan.tooLong { states[t.uid] = .tooLong }
         wanted = plan.wanted
         startPosition = startingAt
+        guard enabled else { return }          // karaoke is off: the cache is not scanned and nothing is scheduled per queue change (turning it on reschedules from `wanted`)
         cache.evict(wanted: wantedURLs())
         reschedule()
     }

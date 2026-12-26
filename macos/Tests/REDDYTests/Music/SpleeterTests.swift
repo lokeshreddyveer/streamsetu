@@ -121,7 +121,7 @@ private func instrumental(_ source: [Float], vocal: Float, accompaniment: Float)
     }
 
     @MainActor @Test func karaokeIsSetUpOffByDefaultAndSwitchesOn() throws {
-        let defaults = UserDefaults(suiteName: "spleeter-tests-" + UUID().uuidString) ?? .standard
+        let defaults = UserDefaults.test(suiteName: "spleeter-tests-" + UUID().uuidString) ?? .standard
         let mgr = MusicKaraokeModelManager(directory: tempDir(), catalog: [], bundledResources: try resources(withModel: true))
         let c = MusicKaraokeCenter(models: mgr, cache: MusicKaraokeCache(directory: tempDir()), defaults: defaults)
         #expect(c.isSetUp && !c.isEnabled && c.statusText == "Off")

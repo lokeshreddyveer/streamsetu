@@ -261,23 +261,21 @@ private fun StatTile(icon: ImageVector, title: String, n: Int, modifier: Modifie
 private fun typeOf(e: LibraryEntry) = SourceType.fromLabel(e.typeLabel)
 
 /**
- * Shown when there is no working library yet: the ways to connect as tiles, each opening the connection form for its kind. The television and the phone each get their own layout
- * (see StartScreens.kt); both reach every kind the add menus offer, and Continue Previous Setup when a draft was saved.
+ * Shown when there is no working library yet: the ways to connect as tiles, each opening the connection form for its kind. The layout is in StartScreens.kt; it reaches every kind the add menus offer, and Continue Previous Setup when a draft was saved.
  */
 @Composable
 fun WelcomeScreen(nav: Navigator, vm: LibraryViewModel = hiltViewModel()) {
     val entries by vm.entries.collectAsState()
     val drafts = entries.orEmpty().filter { it.kind == LibraryEntry.Kind.UNFINISHED }
     val context = LocalContext.current
-    val phone = remember { app.streamsetu.tv.ui.phone.isPhoneDevice(context) }
-    val open: (ConnectTile) -> Unit = { t -> nav.base = Base.Setup(t.kinds(phone).first()) }
+    val open: (ConnectTile) -> Unit = { t -> nav.base = Base.Setup(t.kinds().first()) }
     val resume: (() -> Unit)? = if (drafts.isEmpty()) null else ({ val d = drafts.first(); nav.base = Base.Setup(typeOf(d), d.sourceIds.first()) })
-    if (phone) PhoneWelcome(open, resume) else TvWelcome(open, resume)
+    TvWelcome(open, resume)
 }
 
 /**
  * Entering a connection, testing it by hand, and either saving it as a working library or keeping it as a draft. A header says what is being connected; the fields sit in one card.
- * On a television the header is a column on the left and the form scrolls on the right; on a phone it is one scrolling column.
+ * On a television the header is a column on the left and the form scrolls on the right.
  */
 @Composable
 fun SetupScreen(type: SourceType, draftId: String?, nav: Navigator, vm: LibraryViewModel = hiltViewModel()) {
@@ -302,29 +300,17 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
     val test by vm.test.collectAsState()
     val first = remember { FocusRequester() }
     val context = LocalContext.current
-    val phone = remember { app.streamsetu.tv.ui.phone.isPhoneDevice(context) }
     // A tile that stands for several kinds (Media server: Plex, Jellyfin or Emby) opens here with a chooser at the top. Changing the kind keeps what was typed.
     var kind by remember(type) { mutableStateOf(type) }
     LaunchedEffect(draftId) {
         vm.resetTest()
         if (draftId != null) vm.draft(draftId)?.let { (s, pw) -> form = LibraryViewModel.Form(s.name, s.address, s.username.orEmpty(), pw.orEmpty(), s.userAgent.orEmpty(), vm.headersFor(draftId), vm.trustsCertificate(draftId)) }
-        // A television puts the remote on the first field; a phone does not focus anything, which would open the keyboard over the form.
-        if (!phone) app.streamsetu.tv.ui.components.requestFocusSoon(first, 8)
+        app.streamsetu.tv.ui.components.requestFocusSoon(first, 8)          // the remote starts on the first field
     }
     // A failed connection gives the form card a short shake, and the error row slides in under it.
     val shake = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(test) {
         if (test is LibraryViewModel.Test.Failed && !reduced) shake.animateTo(0f, androidx.compose.animation.core.keyframes { durationMillis = 420; -10f at 60; 10f at 120; -7f at 190; 7f at 260; -3f at 330; 0f at 420 })
-    }
-    // On a phone, the result of a connection attempt is also felt: a confirm tick when it worked, a reject buzz when it did not (Android 11 and later; Android's haptics setting decides).
-    val view = androidx.compose.ui.platform.LocalView.current
-    LaunchedEffect(test) {
-        if (!phone || android.os.Build.VERSION.SDK_INT < 30) return@LaunchedEffect
-        when (test) {
-            is LibraryViewModel.Test.Passed -> view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-            is LibraryViewModel.Test.Failed -> view.performHapticFeedback(android.view.HapticFeedbackConstants.REJECT)
-            else -> {}
-        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -348,12 +334,12 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
         LaunchedEffect(Unit) { app.streamsetu.tv.ui.components.requestFocusSoon(open, 8) }
         Box(Modifier.fillMaxSize()) {
         StartBackground(androidx.compose.ui.geometry.Offset(0.5f, 0.2f))
-        Column(Modifier.fillMaxSize().then(if (phone) Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()) else Modifier).screenPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
+        Column(Modifier.fillMaxSize().then(Modifier).screenPadding(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.CenterVertically)) {
             // The check draws itself inside a ring that bursts outwards; the counts below count up.
             AnimatedCheck(64.dp, Tokens.success, look.focus)
             Label("Connection verified", Tokens.display, Tokens.text, FontWeight.Bold, modifier = Modifier.riseIn(2))
             Label(passed.name, Tokens.heading, Tokens.accent, FontWeight.SemiBold, modifier = Modifier.riseIn(3))
-            Row(Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(vertical = 8.dp).riseIn(4), horizontalArrangement = Arrangement.spacedBy(if (phone) 10.dp else 16.dp)) {
+            Row(Modifier.widthIn(max = 780.dp).fillMaxWidth().padding(vertical = 8.dp).riseIn(4), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 StatTile(Icons.Filled.LiveTv, "Live TV", passed.channels, Modifier.weight(1f)); StatTile(Icons.Filled.Movie, "Movies", passed.movies, Modifier.weight(1f)); StatTile(Icons.Filled.VideoLibrary, "Series", passed.series, Modifier.weight(1f))
             }
             Label("Saved on this device. Your login is kept in the Android Keystore and is never shown or logged.", Tokens.small, Tokens.textSecondary, maxLines = 3, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -371,7 +357,7 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
     if (phoneOpen) PhoneSetupDialog(onFilled = { t, f -> form = f; vm.resetTest() }, onClose = { phoneOpen = false })
     val hasPassword = kind in setOf(SourceType.XTREAM, SourceType.TVHEADEND, SourceType.ENIGMA2, SourceType.JELLYFIN, SourceType.EMBY, SourceType.PLEX, SourceType.WEBDAV)
     // The chooser is offered while a new connection is set up; a saved one keeps its kind, and the header names it instead.
-    val group = ConnectTile.of(kind)?.kinds(phone)?.let { if (kind in it) it else it + kind }?.takeIf { it.size > 1 }
+    val group = ConnectTile.of(kind)?.kinds()?.let { if (kind in it) it else it + kind }?.takeIf { it.size > 1 }
     val choices = group.takeIf { draftId == null }
     val describe = when (kind) {
         SourceType.XTREAM -> "The server address, user name and password your provider gave you."
@@ -459,8 +445,8 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
         if (test is LibraryViewModel.Test.Running) {
             // The wait can be a minute on a big list, so it says what is happening, moves, and can be stopped.
             val stop = remember { FocusRequester() }
-            LaunchedEffect(Unit) { if (!phone) app.streamsetu.tv.ui.components.requestFocusSoon(stop, 4) }
-            Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).background(look.surface, RoundedCornerShape(if (phone) 14.dp else 20.dp)).border(1.dp, look.hairline, RoundedCornerShape(if (phone) 14.dp else 20.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LaunchedEffect(Unit) { app.streamsetu.tv.ui.components.requestFocusSoon(stop, 4) }
+            Column(Modifier.fillMaxWidth().widthIn(max = 640.dp).background(look.surface, RoundedCornerShape(20.dp)).border(1.dp, look.hairline, RoundedCornerShape(20.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (reduced) Label("Connecting…", Tokens.row, Tokens.text, FontWeight.SemiBold)
                     else { Label("Connecting", Tokens.row, Tokens.text, FontWeight.SemiBold); DotWave(look.focus, 4.dp, Modifier.padding(bottom = 3.dp)) }
@@ -472,10 +458,10 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
             }
             SetupAction("Cancel test", { vm.cancelTest() }, Modifier.focusRequester(stop), icon = Icons.Filled.Close)
         } else {
-            // Connect is the one large button; typing on the phone is the secondary way in; saving a draft and cancelling are quiet text buttons.
+            // Connect is the one large button; typing on a phone through the QR code is the secondary way in; saving a draft and cancelling are quiet text buttons.
             val connect = { if (canTest) { message = null; vm.test(kind, id, form) } else message = "Fill in the details first." }
             androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                PrimaryAction("Connect", connect, if (phone) Modifier.fillMaxWidth() else Modifier, icon = Icons.Filled.PlayArrow, lit = canTest)          // dimmer until there is enough to test, so it is never mistaken for the focused field
+                PrimaryAction("Connect", connect, Modifier, icon = Icons.Filled.PlayArrow, lit = canTest)          // dimmer until there is enough to test, so it is never mistaken for the focused field
                 if (kind == SourceType.XTREAM || kind == SourceType.M3U) SetupAction("Use my phone", { phoneOpen = true }, Modifier.align(Alignment.CenterVertically), icon = Icons.Filled.PhoneAndroid)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -485,30 +471,15 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
         }
     }
 
-    if (phone) {
-        Box(Modifier.fillMaxSize()) {
-            StartBackground(androidx.compose.ui.geometry.Offset(0.15f, 0.08f))
-            Column(Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState()).windowInsetsPadding(WindowInsets.systemBars).imePadding().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                BackLink(phone = true, onClick = back)
-                Column(Modifier.riseIn(0), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ConnectHeader(kind, phone = true, showKind = group != null && choices == null)
-                    Label(describe, 15.sp, Tokens.textSecondary, maxLines = 3)
-                }
-                choices?.let { KindChooser(it, kind, phone = true) { k -> kind = k } }
-                FormCard(phone = true, Modifier.riseIn(1).graphicsLayer { translationX = shake.value.dp.toPx() }, content = fields)
-                Column(Modifier.riseIn(2), verticalArrangement = Arrangement.spacedBy(12.dp), content = actions)
-                Label(note, Tokens.small, look.quiet, maxLines = 3, modifier = Modifier.padding(bottom = 12.dp))
-            }
-        }
-    } else {
+    run {
         Box(Modifier.fillMaxSize()) {
         StartBackground(androidx.compose.ui.geometry.Offset(0.14f, 0.24f))
         Row(Modifier.fillMaxSize().padding(horizontal = Tokens.safeHorizontal + 16.dp, vertical = Tokens.safeVertical), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
             // Left: what is being connected, the way back to the tiles, and how the details are kept.
             Column(Modifier.weight(0.36f).fillMaxHeight().riseIn(0)) {
-                BackLink(phone = false, onClick = back)
+                BackLink(onClick = back)
                 Spacer(Modifier.height(18.dp))
-                ConnectHeader(kind, phone = false, showKind = group != null && choices == null)
+                ConnectHeader(kind, showKind = group != null && choices == null)
                 Label(describe, 17.sp, Tokens.textSecondary, maxLines = 4, modifier = Modifier.padding(top = 14.dp))
                 Spacer(Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -518,8 +489,8 @@ private fun SetupContent(type: SourceType, draftId: String?, nav: Navigator, vm:
             }
             // Right: the chooser, the fields in their card, and the actions. It scrolls; the padding leaves room for a focused field's lift.
             Column(Modifier.weight(0.64f).fillMaxHeight().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(top = 8.dp, bottom = 16.dp, start = 6.dp, end = 6.dp).riseIn(1), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                choices?.let { KindChooser(it, kind, phone = false) { k -> kind = k } }
-                FormCard(phone = false, Modifier.graphicsLayer { translationX = shake.value.dp.toPx() }, content = fields)
+                choices?.let { KindChooser(it, kind) { k -> kind = k } }
+                FormCard(Modifier.graphicsLayer { translationX = shake.value.dp.toPx() }, content = fields)
                 actions()
             }
         }
@@ -762,11 +733,10 @@ fun AnimatedWordmark(modifier: Modifier, reduced: Boolean, repeatEvery: Long = 0
             })
 }
 
-/** The page margins of a full-screen form: wide on a television, narrow and clear of the status and navigation bars on a phone. */
+/** The page margins of a full-screen form: wide margins. */
 @Composable
 private fun Modifier.screenPadding(): Modifier =
-    if (app.streamsetu.tv.ui.phone.isPhoneDevice(LocalContext.current)) this.windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 20.dp, vertical = 16.dp)
-    else this.padding(horizontal = 120.dp, vertical = Tokens.safeVertical)
+    this.padding(horizontal = 120.dp, vertical = Tokens.safeVertical)
 
 
 /** The three fields of a connection that signs in with a server address, a user name and a password. */

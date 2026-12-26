@@ -8,7 +8,7 @@ import Foundation
     private func makeRig(defaults existing: UserDefaults? = nil) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("integration-\(UUID().uuidString)", isDirectory: true)
         let suite = "integration.\(UUID().uuidString)"
-        let defaults = existing ?? UserDefaults(suiteName: suite)!
+        let defaults = existing ?? UserDefaults.test(suiteName: suite)!
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         hub.registry.setEnabled(true, id: ITunesChartsDiscoveryProvider.id)

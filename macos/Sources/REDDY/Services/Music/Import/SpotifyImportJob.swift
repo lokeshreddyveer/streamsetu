@@ -298,9 +298,17 @@ final class SpotifyImportJob {
 
     func load(file data: Data, name: String) {
         guard !isBusy else { phase = .failed(.busy); return }
-        do { finishReading(try SpotifyExportReader.lists(fromFile: data, name: name)) }
-        catch let e as ImportError { phase = .failed(e); bump() }
-        catch { phase = .failed(.unreadable); bump() }
+        phase = .reading; bump()
+        // Unzipping and parsing a large export (and removing repeats) is off the main thread; the screen shows "reading" meanwhile.
+        task = Task { [weak self] in
+            let result = await Task.detached { () -> Result<[ImportList], Error> in Result { try SpotifyExportReader.lists(fromFile: data, name: name) } }.value
+            guard let self, !Task.isCancelled else { return }
+            switch result {
+            case .success(let lists): self.finishReading(lists)
+            case .failure(let e as ImportError): self.phase = .failed(e); self.bump()
+            case .failure: self.phase = .failed(.unreadable); self.bump()
+            }
+        }
     }
 
     private func finishReading(_ found: [ImportList]) {

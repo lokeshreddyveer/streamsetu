@@ -51,7 +51,18 @@ struct LocalSearchHits: Sendable {
 
 struct LocalLibraryIndex: Codable, Sendable {
     var version = 1
-    var entries: [LocalEntry] = []
+    var entries: [LocalEntry] = [] { didSet { generation = UUID() } }
+    /// Changes whenever `entries` does; the grouped views below are remembered against it (never saved).
+    private var generation = UUID()
+    private let memo = GroupMemo()
+    private enum CodingKeys: String, CodingKey { case version, entries, scanVersion, folderStamps, skippedShort }
+    /// The albums and artists worked out for one generation of the entries: the library page asked for them again on every refresh and every lookup.
+    private final class GroupMemo: @unchecked Sendable {
+        let lock = NSLock()
+        var generation: UUID?
+        var albums: [LocalAlbumGroup]?
+        var artists: [LocalArtistGroup]?
+    }
     /// The rules that produced the entries. A different number means everything is read again on the next scan.
     var scanVersion: Int? = nil
     /// Per chosen folder: the modified time each directory had when it was last listed (directory path -> date). A directory whose time has not moved is not listed again.
@@ -117,6 +128,15 @@ struct LocalLibraryIndex: Codable, Sendable {
     }
 
     func albums() -> [LocalAlbumGroup] {
+        memo.lock.lock(); defer { memo.lock.unlock() }
+        if memo.generation == generation, let kept = memo.albums { return kept }
+        let made = computeAlbums()
+        if memo.generation != generation { memo.generation = generation; memo.albums = nil; memo.artists = nil }
+        memo.albums = made
+        return made
+    }
+
+    private func computeAlbums() -> [LocalAlbumGroup] {
         Dictionary(grouping: entries) { Self.albumKey(of: $0) }
             .map { id, list in
                 let sorted = list.sorted(by: Self.trackOrder)
@@ -129,6 +149,15 @@ struct LocalLibraryIndex: Codable, Sendable {
     static func primaryArtist(of e: LocalEntry) -> String { LocalArtistName.primary(e.artist) ?? e.artist }
 
     func artists() -> [LocalArtistGroup] {
+        memo.lock.lock(); defer { memo.lock.unlock() }
+        if memo.generation == generation, let kept = memo.artists { return kept }
+        let made = computeArtists()
+        if memo.generation != generation { memo.generation = generation; memo.albums = nil; memo.artists = nil }
+        memo.artists = made
+        return made
+    }
+
+    private func computeArtists() -> [LocalArtistGroup] {
         Dictionary(grouping: entries) { Self.artistID(Self.primaryArtist(of: $0)) }
             .map { id, list in LocalArtistGroup(id: id, name: Self.primaryArtist(of: list[0]), entries: list.sorted(by: Self.trackOrder)) }
             .sorted { Self.normalize($0.name) < Self.normalize($1.name) }

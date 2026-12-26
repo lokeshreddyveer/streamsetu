@@ -29,8 +29,13 @@ final class ChannelPlaybackPrefs: @unchecked Sendable {
 
     init(defaults: UserDefaults = .app, limit: Int = 1500) { self.defaults = defaults; self.limit = limit }
 
+    /// Encoding up to 1,500 entries on every step of the volume slider held the main thread: the latest set is written from here, in order.
+    private static let writeQueue = DispatchQueue(label: "reddy.channel-prefs", qos: .utility)
+    private var pending: [String: ChannelPlaybackPref]?
+
     private func load() -> [String: ChannelPlaybackPref] {
         if let cache { return cache }
+        Self.writeQueue.sync {}          // a write by another instance lands before this one reads
         let items = defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([String: ChannelPlaybackPref].self, from: $0) } ?? [:]
         cache = items
         return items
@@ -40,7 +45,14 @@ final class ChannelPlaybackPrefs: @unchecked Sendable {
         var items = items
         if items.count > limit { for id in items.sorted(by: { $0.value.updatedAt < $1.value.updatedAt }).prefix(items.count - limit).map(\.key) { items[id] = nil } }
         cache = items
-        if let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: key) }
+        let scheduled = pending != nil
+        pending = items          // steps arriving while one is queued are folded into it
+        if !scheduled { Self.writeQueue.async { [self] in writePending() } }
+    }
+
+    private func writePending() {
+        lock.lock(); let items = pending; pending = nil; lock.unlock()
+        if let items, let data = try? JSONEncoder().encode(items) { defaults.set(data, forKey: key) }
     }
 
     func pref(for channelID: String) -> ChannelPlaybackPref { lock.lock(); defer { lock.unlock() }; return load()[channelID] ?? ChannelPlaybackPref() }

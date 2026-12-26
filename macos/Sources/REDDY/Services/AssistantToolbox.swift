@@ -168,7 +168,8 @@ import Foundation
             propose(.track(audio: audio, id: t.id, label: t.label)); return "Offered: \(t.label). The person must tap the button."
         case "sync_guide": propose(.syncGuide); return "Offered: refresh the guide. The person must tap the button."
         case "problem_report":
-            let report = c.diagnostics.report(playback: c.playback.current == nil ? nil : c.playback.title, engines: c.playback.availableEngines.map(\.rawValue))
+            let now = c.playback.current == nil ? nil : c.playback.title, engines = c.playback.availableEngines.map(\.rawValue), d = c.diagnostics
+            let report = await Task.detached { d.report(playback: now, engines: engines) }.value          // integrity checks and a directory walk: not on the main thread
             propose(.copyReport(report)); return "A report is ready with logins, addresses and tokens removed (\(report.count) characters). Offered a button to copy it."
         case "find_setting":
             let found = AtlasAssistant.findSettings(str("query"), settings: c.settings)

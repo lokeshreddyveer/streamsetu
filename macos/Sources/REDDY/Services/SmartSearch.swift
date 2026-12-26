@@ -63,6 +63,8 @@ final class SpellingIndex: @unchecked Sendable {
     }
 
     private var index: Index?
+    /// Forgets the words read so far (after a sync): the next correction reads them again.
+    func invalidate() { lock.withLock { words = nil; index = nil } }
     func correct(_ query: String) -> String? {
         let v = vocabulary()
         let ix: Index = lock.withLock { if let index { return index }; let n = Index(v); index = n; return n }

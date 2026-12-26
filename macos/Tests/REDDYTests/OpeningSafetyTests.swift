@@ -6,7 +6,7 @@ import SwiftUI
 /// The opening may never hold the app back: the watchdog, the hard stop, and the art being decoded once and drawn cheaply.
 @Suite("Opening: safety") @MainActor struct OpeningSafetyTests {
     private func coordinator(env: [String: String] = [:]) -> OpeningCoordinator {
-        let d = UserDefaults(suiteName: "opening-safety-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "opening-safety-\(UUID().uuidString)")!
         return OpeningCoordinator(memory: LaunchMemory(defaults: d), version: "2.16.1", env: env, lingers: false)
     }
 

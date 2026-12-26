@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
 
-/** Phase 7 builds on the services that exist. These fail if it grows an engine of its own, if the phone's Search changes, or if Search stops being one list. */
+/** Phase 7 builds on the services that exist. These fail if it grows an engine of its own, if the library Search changes, or if Search stops being one list. */
 class SportsDiscoveryStaticTests {
     private fun kotlinFiles(vararg roots: String) = roots.flatMap { File(it).walkTopDown().filter { f -> f.extension == "kt" }.toList() }
     private val discovery get() = kotlinFiles("src/main/kotlin/app/streamsetu/tv/sports/discovery")
@@ -42,19 +42,13 @@ class SportsDiscoveryStaticTests {
         assertTrue(engines.isNotEmpty())
     }
 
-    @Test fun thePhonesSearchIsUnchanged() {
+    @Test fun theLibrarySearchIsUnchanged() {
         assertEquals(listOf(SearchKind.MOVIE, SearchKind.SERIES, SearchKind.CHANNEL, SearchKind.EPISODE, SearchKind.PROGRAMME, SearchKind.FOLDER, SearchKind.COLLECTION), SearchResultOrder)
-        assertTrue("no Sports group is in the order the phone lists", SearchResultOrder.none { it.name.startsWith("SPORTS_") })
+        assertTrue("no Sports group is in the order the library search lists", SearchResultOrder.none { it.name.startsWith("SPORTS_") })
         for (tab in SearchTab.values()) if (tab != SearchTab.ALL) assertTrue("only All can carry Sports", tab.kinds.none { it.name.startsWith("SPORTS_") })
-        for (f in kotlinFiles("src/main/kotlin/app/streamsetu/tv/ui/phone")) {
-            val t = f.readText()
-            assertFalse("${f.name} must not show Sports results", t.contains("SportsSearchOrder") || t.contains("sportsSearch") || t.contains("SPORTS_EVENT"))
-        }
         val global = File("../data/src/main/kotlin/app/streamsetu/core/data/repo/GlobalSearch.kt").readText()
         val body = global.substring(global.indexOf("class GlobalSearch("))
         assertFalse("the library's search never returns a Sports result", body.contains("SPORTS_"))
-        val phoneMore = File("src/main/kotlin/app/streamsetu/tv/ui/phone/PhoneMore.kt").readText()
-        assertTrue("the only phone change is the exhaustive routing branch", phoneMore.contains("is SearchTarget.OpenSports -> Unit"))
     }
 
     @Test fun discoveryDiagnosticsAreCountsAndFixedWordsOnly() {

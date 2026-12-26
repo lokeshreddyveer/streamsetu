@@ -401,6 +401,17 @@ private final class LockedCounter: @unchecked Sendable {
         #expect(!s.requests.contains { $0.url?.absoluteString.contains("previewUrl") == true })
     }
 
+    @Test func pagesOfOneAlbumShareOneLookup() async throws {
+        let s = stub(["/lookup": itunesSongs])
+        let p = provider(s)
+        let first = try await p.albumTracks(id: "123", page: .offset(offset: 0, limit: 1))
+        _ = try await p.albumTracks(id: "123", page: .offset(offset: 1, limit: 1))
+        #expect(!first.items.isEmpty)
+        #expect(s.requests.count == 1, "the second page is cut from the reply already held")
+        _ = try await p.albumTracks(id: "456", page: nil)
+        #expect(s.requests.count == 2, "another album is looked up")
+    }
+
     @Test func storefrontIsSentOnlyWhenValidAndFallsBackWhenEmpty() async throws {
         let s = stub(["/search": itunesSongs])
         _ = try await provider(s, country: "IN").searchTracks("x", page: nil)

@@ -102,7 +102,7 @@ enum MusicCollectionActions {
 
     private static func sort(_ id: UUID, key: MusicTrackSortKey, hub: MusicHub) {
         guard let p = hub.library.playlist(id: id) else { return }
-        let counts = Dictionary(hub.library.history.map { ($0.track.uid, 1) }, uniquingKeysWith: +)
+        let counts = hub.library.historyIndex.playCounts
         let sorted = MusicLibraryOrdering.sorted(p.tracks, by: key, playCounts: counts)
         MusicPlaylistUndo.perform(hub: hub, playlist: id, message: Localized.string("Sorted. Undo to put it back.")) { hub.library.replaceTracks(sorted, in: id) }
     }

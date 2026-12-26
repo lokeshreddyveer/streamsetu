@@ -22,9 +22,10 @@ actor ImageCache {
     private var inFlight: [String: Flight] = [:]
     private var failures: [String: Date] = [:]
     private var running = 0
-    private var waiters: [(host: String, continuation: CheckedContinuation<Void, Never>)] = []
+    private var waiters: [(id: UUID, host: String, continuation: CheckedContinuation<Bool, Never>)] = []
     private var perHost: [String: Int] = [:]
     private var writesSinceTrim = 0
+    private var trimRunning = false
 
     /// NSCache is documented thread safe; this only lets the compiler know.
     final class MemoryStore: @unchecked Sendable {
@@ -102,7 +103,7 @@ actor ImageCache {
                     try? await Task.sleep(nanoseconds: UInt64(policy.retryDelays[attempt - 1] * 1_000_000_000))
                     if Task.isCancelled { break }
                 }
-                await acquire(host: host)
+                guard await acquire(host: host) else { break attempts }          // cancelled in the line: no slot, no download
                 let outcome = await downloadOnce(url, kind: kind, key: key)
                 release(host: host)
                 switch outcome {
@@ -124,7 +125,20 @@ actor ImageCache {
     }
 
     /// Under memory pressure: drop the pictures held in memory (they reload from disk when needed) and forget remembered failures.
-    func relieveMemory() { memory.removeAllObjects(); failures.removeAll() }
+    func relieveMemory(critical: Bool = true) {
+        failures.removeAll()
+        guard !critical else { memory.removeAllObjects(); return }
+        // A warning only trims: the limit is halved for a minute (the cache drops what it holds least use for as pictures are asked for), then put back.
+        // The full limit always comes from the policy, so repeated warnings cannot halve it again and again.
+        memory.totalCostLimit = policy.memoryLimitBytes / 2
+        limitRestore?.cancel()
+        limitRestore = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            if !Task.isCancelled { await self?.restoreMemoryLimit() }
+        }
+    }
+    private var limitRestore: Task<Void, Never>?
+    private func restoreMemoryLimit() { memory.totalCostLimit = policy.memoryLimitBytes }
 
     /// Removes the pictures for these addresses from memory and from disk (every kind: poster, backdrop, logo, still), and forgets any download under way for them.
     /// The file name is derived from the address, so nothing has to be scanned. Returns how many files were deleted.
@@ -152,11 +166,37 @@ actor ImageCache {
         return FileManager.default.fileExists(atPath: root.appendingPathComponent(kind.rawValue, isDirectory: true).appendingPathComponent(key + ".img").path)
     }
 
-    func trimDisk() { CacheCleaner(root: root, limit: policy.diskLimitBytes).trim() }
+    /// Keeps the disk tier under its limit. The walk lists and stats every cached file (thousands on a big library), so it runs on a background task and the actor stays
+    /// free: run on the actor, as it was, every picture request (memory misses, disk hits) waited behind it, at launch and every 200 downloads.
+    nonisolated func trimDisk() async {
+        let cleaner = CacheCleaner(root: root, limit: policy.diskLimitBytes)
+        await Task.detached(priority: .utility) { _ = cleaner.trim() }.value
+    }
+
+    /// Starts one background trim unless one is already running.
+    private func trimSoon() {
+        guard !trimRunning else { return }
+        trimRunning = true
+        Task(priority: .utility) { [self] in
+            await trimDisk()
+            trimFinished()
+        }
+    }
+    private func trimFinished() { trimRunning = false }
 
     // MARK: internals
 
-    private func fail(_ key: String) { failures[key] = Date() }
+    /// Remembered failures are bounded: past the limit the expired ones go first, then the oldest.
+    private static let failureLimit = 2_000
+    private func fail(_ key: String) {
+        let now = Date()
+        failures[key] = now
+        guard failures.count > Self.failureLimit else { return }
+        failures = failures.filter { now.timeIntervalSince($0.value) < policy.failureBackoff }
+        if failures.count > Self.failureLimit {
+            for (k, _) in failures.sorted(by: { $0.value < $1.value }).prefix(failures.count - Self.failureLimit / 2) { failures[k] = nil }
+        }
+    }
 
     private func store(_ img: CGImage, key: String) {
         memory.setObject(CGImageBox(img), forKey: key as NSString, cost: img.bytesPerRow * img.height)
@@ -164,9 +204,24 @@ actor ImageCache {
 
     private func canRun(_ host: String) -> Bool { running < policy.maxConcurrentDownloads && perHost[host, default: 0] < policy.maxPerHost }
 
-    func acquire(host: String) async {
-        if canRun(host) { running += 1; perHost[host, default: 0] += 1; return }
-        await withCheckedContinuation { waiters.append((host, $0)) }
+    /// Takes a download slot, waiting for one if the limits are reached. False when the caller was cancelled while waiting: it holds no slot then and must not call `release`
+    /// (a picture scrolled past used to keep its place in the line, take a slot when its turn came and download for nobody).
+    @discardableResult
+    func acquire(host: String) async -> Bool {
+        if Task.isCancelled { return false }
+        if canRun(host) { running += 1; perHost[host, default: 0] += 1; return true }
+        let id = UUID()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                if Task.isCancelled { cont.resume(returning: false); return }
+                waiters.append((id, host, cont))
+            }
+        } onCancel: { Task { await self.dropWaiter(id) } }
+    }
+
+    private func dropWaiter(_ id: UUID) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).continuation.resume(returning: false)
     }
 
     func release(host: String) {
@@ -175,7 +230,7 @@ actor ImageCache {
         var i = 0
         while i < waiters.count {
             let w = waiters[i]
-            if canRun(w.host) { waiters.remove(at: i); running += 1; perHost[w.host, default: 0] += 1; w.continuation.resume() } else { i += 1 }
+            if canRun(w.host) { waiters.remove(at: i); running += 1; perHost[w.host, default: 0] += 1; w.continuation.resume(returning: true) } else { i += 1 }
         }
     }
 
@@ -193,7 +248,11 @@ actor ImageCache {
         return k
     }
 
+    /// Where a picture is kept. Reading needs no folder check (a missing folder is a miss); only a write makes sure the folder exists (`clear` removes the folders).
     private func fileURL(_ key: String, _ kind: ArtworkKind) -> URL {
+        root.appendingPathComponent(kind.rawValue, isDirectory: true).appendingPathComponent(key + ".img")
+    }
+    private func writableFileURL(_ key: String, _ kind: ArtworkKind) -> URL {
         StorageService.ensure(root.appendingPathComponent(kind.rawValue, isDirectory: true)).appendingPathComponent(key + ".img")
     }
 
@@ -224,7 +283,7 @@ actor ImageCache {
             request.timeoutInterval = policy.attemptTimeout
             for (name, value) in headers(url) { request.setValue(value, forHTTPHeaderField: name) }
             let data = try await http.data(request, maxBytes: http.config.maxImageBytes, retry: .none)
-            let file = fileURL(key, kind), maxPixel = kind.maxPixel, policy = policy
+            let file = writableFileURL(key, kind), maxPixel = kind.maxPixel, policy = policy
             let img: CGImage? = await withCheckedContinuation { cont in
                 decodeQueue.addOperation {
                     guard let img = Self.decode(data, maxPixel: maxPixel, policy: policy) else { cont.resume(returning: nil); return }
@@ -234,7 +293,7 @@ actor ImageCache {
             }
             guard let img else { return .permanent }          // not an image: no point asking again
             writesSinceTrim += 1
-            if writesSinceTrim >= 200 { writesSinceTrim = 0; trimDisk() }
+            if writesSinceTrim >= 200 { writesSinceTrim = 0; trimSoon() }
             return .image(img)
         } catch {
             return Self.isPermanent(error) ? .permanent : .transient

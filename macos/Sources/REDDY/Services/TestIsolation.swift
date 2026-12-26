@@ -37,7 +37,9 @@ enum TestIsolation {
     /// Whether a location is inside the temporary folders, the only places an isolated process may use.
     static func isContained(_ url: URL) -> Bool {
         let p = url.standardizedFileURL.path
-        return ["/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/"].contains { p.hasPrefix($0) }
+        // The process's own temporary folder counts too: on the iOS Simulator and on a device it is inside the app's container, not under /var/folders.
+        let own = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true).standardizedFileURL.path
+        return ["/private/var/folders/", "/var/folders/", "/private/tmp/", "/tmp/"].contains { p.hasPrefix($0) } || (own.count > 8 && p.hasPrefix(own.hasSuffix("/") ? own : own + "/"))
     }
 
     /// Fail closed: while isolated, a path outside the temporary folders is a bug, never something to open. Returns the same URL when it is fine.
@@ -57,8 +59,11 @@ enum TestIsolation {
             let tag = f.lastPathComponent.filter { $0.isLetter || $0.isNumber || $0 == "-" }
             if let d = UserDefaults(suiteName: "reddy-isolated-data-\(tag)") { return d }
         }
-        #endif
+        // A plain test or automation run keeps its preferences in memory: a suite per process would leave one plist per run in ~/Library/Preferences.
+        return MemoryDefaults(name: "reddy-isolated-\(ProcessInfo.processInfo.processIdentifier)")
+        #else
         return UserDefaults(suiteName: "reddy-isolated-\(ProcessInfo.processInfo.processIdentifier)") ?? .standard
+        #endif
     }()
 }
 

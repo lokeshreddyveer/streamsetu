@@ -16,7 +16,7 @@ import Foundation
         let indexer = CatalogIndexer(db: db)
         try indexer.commitMovies(source: source, categories: [], movies: [a, b])
         try indexer.commitSeries(source: source, categories: [], series: [show])
-        defaults = UserDefaults(suiteName: "queue-test-\(UUID().uuidString)")!
+        defaults = UserDefaults.test(suiteName: "queue-test-\(UUID().uuidString)")!
     }
 
     @Test func titlesPlayInTheOrderTheyWereAdded() {

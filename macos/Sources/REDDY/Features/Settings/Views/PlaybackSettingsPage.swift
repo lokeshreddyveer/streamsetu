@@ -8,6 +8,8 @@ struct PlaybackSettingsPage: View {
     @State private var layout = VideoLayoutSettings()
     @State private var loadedLayout = false
     @State private var confirmReset = false
+    /// Read from CoreAudio once, off the main thread, when the page opens (not on every redraw).
+    @State private var outputDevices: [AudioOutputDevice] = []
 
     /// "No preference", then the device's language, then every other language alphabetically (never a fixed region first).
     private static let languages: [(String, String)] = {
@@ -65,7 +67,7 @@ struct PlaybackSettingsPage: View {
                 SettingsRow(title: "Output device", atlas: "setting.audioOutputUID", divider: false) {
                     Picker("Output device", selection: $s.audioOutputUID) {
                         Text("System default").tag("")
-                        ForEach(AudioDevices.outputs()) { Text($0.name).tag($0.uid) }
+                        ForEach(outputDevices) { Text($0.name).tag($0.uid) }
                     }.pickerStyle(.menu).fixedSize()
                 }
             }
@@ -131,7 +133,7 @@ struct PlaybackSettingsPage: View {
                             note: mpvUsable ? nil : "Needs the MPV engine, which isn't available on this Mac.") {
                     Button("Reset Picture") { s.picture = PictureAdjustments() }.disabled(s.picture.isDefault)
                 }
-                SettingsRow(title: "Deinterlacing", atlas: "setting.deinterlace", detail: "Automatic turns it on for live TV, where interlaced broadcast video is common, and leaves films alone. Choose On for an interlaced recording.",
+                SettingsRow(title: "Deinterlacing", atlas: "setting.deinterlace", detail: "Automatic cleans up only video that is marked as interlaced, so progressive channels and films are left untouched. Choose On for a recording that shows combing but is not marked as interlaced.",
                             note: mpvUsable ? "Applies to streams MPV plays." : "Needs the MPV engine, which isn't available on this Mac.", divider: false) {
                     Picker("Deinterlacing", selection: $s.deinterlace) { ForEach(DeinterlaceMode.allCases) { Text($0.rawValue).tag($0) } }.pickerStyle(.menu).fixedSize().disabled(!mpvUsable)
                 }
@@ -161,6 +163,7 @@ struct PlaybackSettingsPage: View {
             Button("Restore Defaults", role: .destructive) { settings.resetPlayback() }
         } message: { Text("Engine, video, buffering, audio, subtitle and behaviour settings go back to their defaults. Your playlists, favorites, history and library are not touched.") }
         .task { refreshEngines(); if !loadedLayout, let c = container { layout = c.videoPrefs.globalLayout(); loadedLayout = true } }
+        .task { outputDevices = await Task.detached { AudioDevices.outputs() }.value }
         .task { versions = await Task.detached { EngineInfoService.libraryVersions() }.value; refreshEngines() }
     }
 

@@ -22,6 +22,11 @@ enum AtlasMenus {
 
         item("help.getSetUp", "Get Set Up…", "Help", "Opens the first-run sheet again: Music, Podcasts (charts region and categories) and which streaming services are pinned to the top bar.", reach: .window("main"), aliases: ["setup", "first run", "welcome", "choose services", "podcast region"], related: []),
         item("help.sendFeedback", "Send Feedback…", "Help", "Opens the feedback window so you can write to the developer.", reach: .window("feedback"), aliases: ["report a bug", "contact", "support", "bug report", "suggest a feature"], related: ["screen.feedback"]),
+        item("help.support", "StreamSetu Support", "Help", "Opens the support page on the StreamSetu website in your browser: how to get help and how to contact the developer.", aliases: ["help page", "contact support", "get help", "support website"], related: ["menu.help.sendFeedback"]),
+        item("help.userGuide", "User Guide", "Help", "Opens the setup guide on the StreamSetu website in your browser.", aliases: ["guide", "how to set up", "documentation", "manual", "getting started"], related: ["menu.help.getSetUp"]),
+        item("help.releaseNotes", "Release Notes", "Help", "Opens the list of what changed in each version on the StreamSetu website in your browser.", aliases: ["changelog", "what changed", "new in this version", "version history"]),
+        item("help.privacyPolicy", "Privacy Policy", "Help", "Opens the privacy policy on the StreamSetu website in your browser.", aliases: ["privacy", "data policy", "what data is collected"]),
+        item("help.reportSecurity", "Report a Security Issue…", "Help", "Starts an email to the developer about a security problem in StreamSetu.", aliases: ["vulnerability", "security bug", "report vulnerability", "security contact"]),
         item("help.askSetu", "Ask Setu", "Help", "Opens Setu, the assistant, so you can ask how something works or where a setting is.", reach: .searchCommand("askSetu"), aliases: ["open setu", "open assistant", "help me", "ask for help", "talk to setu", "assistant shortcut"], shortcut: "⌥⌘/"),
         item("help.keyboardShortcuts", "Keyboard Shortcuts", "Help", "Opens a window that lists the keyboard shortcuts.", reach: .window("shortcuts"), aliases: ["hotkeys", "keys list", "shortcut list", "cheat sheet"], shortcut: "⌘/"),
 

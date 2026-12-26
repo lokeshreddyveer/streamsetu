@@ -419,7 +419,7 @@ import AppKit
         diag.recordRedirectHop(.jiohotstar, host: "www.jiohotstar.com", index: 0)
         diag.recordRedirectHop(.jiohotstar, host: "WWW.Hotstar.com", index: 1)
         diag.recordRegionalPage(.jiohotstar, host: "www.hotstar.com")
-        let suite = UserDefaults(suiteName: "reddy-region-restriction-\(UUID().uuidString)")!
+        let suite = UserDefaults.test(suiteName: "reddy-region-restriction-\(UUID().uuidString)")!
         let m = StreamingServicesSettingsModel(defaults: suite, diagnostics: diag)
         #expect(m.redirectChainLine(.jiohotstar) == "Redirect chain: www.jiohotstar.com -> www.hotstar.com")
         #expect(m.diagnosticLines(.jiohotstar) == ["www.jiohotstar.com: redirect hop 1", "www.hotstar.com: redirect hop 2", "www.hotstar.com: provider regional page reached"])

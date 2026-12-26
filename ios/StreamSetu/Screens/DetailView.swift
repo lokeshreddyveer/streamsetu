@@ -14,7 +14,8 @@ struct DetailView: View {
     @State private var detail: SeriesDetail?
     @State private var season = 1
     @State private var error: String?
-    @State private var scrollY: CGFloat = 0
+    /// Written on every frame of a scroll; only the hero reads it, so the page (episodes, cast, details) is not built again per frame.
+    @State private var scroll = ScrollOffset()
     @State private var extras: ProviderExtras?
     @State private var showTrailer = false
     @State private var showSearch = false
@@ -48,7 +49,8 @@ struct DetailView: View {
     private var heroHeight: CGFloat { HeroMetrics.height(wide: sizeClass == .regular, share: 0.45) }
 
     /// The first episode's picture, the last resort for a series whose provider and TMDB sent no poster or backdrop.
-    private var firstStill: String? { detail?.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.compactMap { $0.imageURL.nilIfEmpty }.first }
+    /// One pass for the earliest episode with a picture (it is asked for several times per body, through the artwork key, so no full sort each time).
+    private var firstStill: String? { detail?.episodes.filter { $0.imageURL.nilIfEmpty != nil }.min { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }?.imageURL.nilIfEmpty }
     /// Backdrop: the provider's, TMDB's own, then the hub's. With none the hero washes the poster (and, with no poster either, the first episode's picture).
     private var backdropValue: String? { (movie?.backdropURL ?? detail?.series.backdropURL ?? item.backdropURL).nilIfEmpty ?? tmdb?.backdropURL ?? hub.backdropURL.nilIfEmpty }
     /// Poster: the provider's cover, TMDB's poster, the hub's, then the first episode's picture; only then the generated tile.
@@ -60,7 +62,7 @@ struct DetailView: View {
             Group { if sizeClass == .regular { wideLayout } else { narrowLayout } }
                 .frame(maxWidth: .infinity, alignment: .center)
         }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in scrollY = v }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, v in scroll.y = v }
         .ignoresSafeArea(edges: .top).atlasScreen("screen.ios.detail")
         .navigationBarTitleDisplayMode(.inline).clearTopBar()
         .toolbar { TrailingPills { Menu {
@@ -144,7 +146,7 @@ struct DetailView: View {
     private func hero(width: CGFloat) -> some View {
         let compact = sizeClass != .regular
         return ZStack(alignment: .bottomLeading) {
-            ParallaxBanner(height: heroHeight, scrollY: reduceMotion ? 0 : scrollY) { TitleHeroBackground(art: art, title: item.cleanTitle) }
+            ParallaxBanner(height: heroHeight, offset: scroll, still: reduceMotion) { TitleHeroBackground(art: art, title: item.cleanTitle) }
             LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.25)).allowsHitTesting(false)          // keeps the clock and the buttons readable
             HStack(alignment: .bottom, spacing: 16) {
                 ArtworkImage(url: posterValue, kind: .poster, contentMode: .fill, alignment: .top, tile: ArtworkTile.Content(title: item.cleanTitle, detail: yearValue.map(String.init)))
@@ -171,6 +173,7 @@ struct DetailView: View {
                 if let logo = hub.logoURL.nilIfEmpty { ArtworkImage(url: logo, kind: .backdrop, contentMode: .fit, alignment: .leading, showsPlaceholder: false).frame(maxWidth: 300, maxHeight: size * titleScale * 1.9, alignment: .leading).accessibilityHidden(true) }
             }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.3), value: hub.logoURL)
+            .cinematicRise(delay: 0.12, distance: 18)
             .accessibilityLabel(item.cleanTitle).accessibilityAddTraits(.isHeader)
     }
 
@@ -596,8 +599,13 @@ struct DetailView: View {
 
     private func playSeries() {
         guard let container, let detail else { return }
-        let next = (try? container.history.resumeTarget(seriesID: detail.series.id)) ?? detail.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
-        if let next { Play.episode(next, detail.series, container) }
+        let id = detail.series.id, series = detail.series
+        let first = detail.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
+        // Where to resume is read off the main thread (two reads of the catalogue and the history), so the tap answers at once.
+        Task {
+            let found = await Task.detached { try? container.history.resumeTarget(seriesID: id) }.value
+            if let next = found ?? first { Play.episode(next, series, container) }
+        }
     }
 
     /// What the page shows for cast and directors is also kept for search, so a title you have opened is found by the names on it straight away.
@@ -614,15 +622,19 @@ struct DetailView: View {
             switch item {
             case .movie(let m):
                 movie = try await container.details.movie(id: m.id)
-                progress = try? container.historyRepo.progress(for: m.id)
+                let mid = m.id
+                progress = await Task.detached { try? container.historyRepo.progress(for: mid) }.value          // the database is read off the main thread
                 extras = await container.details.extras(movie: m.id)
             case .series(let s):
                 let d = try await container.details.series(id: s.id)
                 detail = d
-                episodeProgress = Dictionary(((try? container.historyRepo.progress(forSeries: s.id)) ?? []).map { ($0.itemID, $0) }, uniquingKeysWith: { a, _ in a })
+                // Progress and the resume point are read once, together, off the main thread (they were three reads on it, the resume point twice).
+                let sid = s.id
+                let (watched, resume) = await Task.detached { ((try? container.historyRepo.progress(forSeries: sid)) ?? [], (try? container.history.resumeTarget(seriesID: sid)) ?? nil) }.value
+                episodeProgress = Dictionary(watched.map { ($0.itemID, $0) }, uniquingKeysWith: { a, _ in a })
                 if let first = d.episodes.map(\.seasonNumber).min() { season = first }
-                if let r = try? container.history.resumeTarget(seriesID: s.id) { season = r.seasonNumber }
-                nextEpisode = ((try? container.history.resumeTarget(seriesID: s.id)) ?? nil) ?? d.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
+                if let r = resume { season = r.seasonNumber }
+                nextEpisode = resume ?? d.episodes.sorted { ($0.seasonNumber, $0.episodeNumber) < ($1.seasonNumber, $1.episodeNumber) }.first
                 if let e = d.extras { extras = e } else { extras = await container.details.extras(series: s.id) }
             }
             let c = MetadataMatchService.Candidate(id: item.id, isSeries: item.isSeries, title: item.title, year: item.year)

@@ -51,7 +51,11 @@ final class MusicDevices {
         if on { host.start() } else { host.stop() }
     }
 
-    private static func defaultName() -> String {
+    /// Asked once per run: the host name can need a network lookup, and the hub made three of these at creation.
+    private static func defaultName() -> String { cachedName }
+    private static let cachedName: String = computeName()
+
+    private static func computeName() -> String {
         var n = ProcessInfo.processInfo.hostName
         if n.hasSuffix(".local") { n = String(n.dropLast(6)) }
         n = MusicRemoteSanitizer.text(n)

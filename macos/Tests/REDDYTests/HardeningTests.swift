@@ -99,7 +99,7 @@ import Foundation
 
 @Suite struct PINThrottleTests {
     private func throttle(_ clock: @escaping () -> Date) -> PINThrottle {
-        PINThrottle(name: "t-\(UUID().uuidString)", defaults: UserDefaults(suiteName: "pin-\(UUID().uuidString)")!, now: clock)
+        PINThrottle(name: "t-\(UUID().uuidString)", defaults: UserDefaults.test(suiteName: "pin-\(UUID().uuidString)")!, now: clock)
     }
 
     @Test func fiveWrongTriesLockItAndEvenTheRightPinIsRefusedUntilItPasses() {
@@ -122,7 +122,7 @@ import Foundation
     }
 
     @MainActor @Test func changingOrRemovingTheFolderPinIsThrottledLikeUnlocking() throws {
-        let defaults = UserDefaults(suiteName: "pc-\(UUID().uuidString)")!
+        let defaults = UserDefaults.test(suiteName: "pc-\(UUID().uuidString)")!
         let p = ParentalControls(catalog: SQLiteCatalogRepository(db: try DatabaseManager(path: FileManager.default.temporaryDirectory.appendingPathComponent("reddy-pin2-\(UUID().uuidString).sqlite").path)), defaults: defaults)
         #expect(p.setPIN("1234"))
         for _ in 0..<5 { #expect(!p.removePIN(current: "0000")) }
@@ -133,7 +133,7 @@ import Foundation
 
 @MainActor @Suite struct SettingsRestoreTests {
     @Test func highContrastComesBackFromABackup() {
-        let d = UserDefaults(suiteName: "hc-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "hc-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         s.highContrast = false
         #expect(s.apply(snapshot: ["settings.highcontrast": "true"]) == 1)

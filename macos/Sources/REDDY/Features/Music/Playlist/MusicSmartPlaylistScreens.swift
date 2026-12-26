@@ -63,11 +63,20 @@ struct MusicSmartRuleEditor: View {
 
     init(hub: MusicHub, draft: MusicSmartPlaylist, dismiss: @escaping () -> Void) { self.hub = hub; self.dismiss = dismiss; _draft = State(initialValue: draft) }
 
-    private var matches: [MusicTrack] { hub.library.smartTracks(for: draft) }
+    /// How many songs match, worked out off the main thread when the rules change (not on every keystroke of the name, and not in the body).
+    @State private var matchCount: Int?
+    private var rules: MusicSmartPlaylist { var r = draft; r.name = ""; return r }
+
+    private func countMatches() async {
+        try? await Task.sleep(nanoseconds: 200_000_000)          // a stepper held down or a word being typed counts once
+        if Task.isCancelled { return }
+        let list = rules, liked = hub.library.liked, history = hub.library.history, playlists = hub.library.playlists
+        let n = await Task.detached(priority: .userInitiated) { MusicLibrary.smartTracks(for: list, liked: liked, history: history, playlists: playlists).count }.value
+        if !Task.isCancelled { matchCount = n }
+    }
     private var canSave: Bool { draft.conditions.contains(where: MusicSmartEvaluator.isComplete) }
 
     var body: some View {
-        let found = matches
         VStack(alignment: .leading, spacing: MusicSpace.md) {
             HStack {
                 Text(Localized.string("Smart playlist")).font(MusicTokens.sheetTitle).accessibilityAddTraits(.isHeader)
@@ -97,7 +106,7 @@ struct MusicSmartRuleEditor: View {
             .musicText(.secondary)
             Divider()
             HStack {
-                Text(Localized.plural(found.count, one: "%@ song matches now", other: "%@ songs match now")).musicText(.caption).foregroundStyle(ColorTokens.textSecondary)
+                Text(matchCount.map { Localized.plural($0, one: "%@ song matches now", other: "%@ songs match now") } ?? " ").musicText(.caption).foregroundStyle(ColorTokens.textSecondary)
                 Spacer()
                 Button(Localized.string("Cancel"), action: dismiss).musicButton(.secondary).atlas("control.music.playlistToolsCancel")
                 Button(Localized.string("Save")) { hub.library.smartRules.save(draft); dismiss() }
@@ -105,6 +114,7 @@ struct MusicSmartRuleEditor: View {
             }
         }
         .padding(MusicSpace.lg).frame(width: 560)
+        .task(id: rules) { await countMatches() }
     }
 
     private func ruleRow(_ c: Binding<MusicSmartCondition>) -> some View {

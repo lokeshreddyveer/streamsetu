@@ -17,7 +17,7 @@ import Foundation
 
     @Test func layoutRoundTripsInAThrowawayStore() throws {
         let name = "songs-table-layout-\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
+        let d = try #require(UserDefaults.test(suiteName: name)); defer { d.removePersistentDomain(forName: name) }
         #expect(MusicSongsTableLayout.load(d).isEmpty)
         let e = [MusicSongsTableLayout.Entry(id: "title", width: 300, hidden: false), MusicSongsTableLayout.Entry(id: "year", width: 56, hidden: false), MusicSongsTableLayout.Entry(id: "artist", width: 120, hidden: true)]
         MusicSongsTableLayout.save(e, d)

@@ -30,7 +30,7 @@ struct SearchView: View {
 
     var body: some View {
         @Bindable var router = router
-        OptionalStack(embedded: embedded) {
+        OptionalStack(embedded: embedded, tab: .search) {
             list
             .navigationTitle("Search").navigationBarTitleDisplayMode(vertical == .compact ? .inline : .automatic).themed("Search").atlasScreen("screen.ios.tab.search")
             .searchable(text: $router.query, isPresented: $presented, placement: .navigationBarDrawer(displayMode: .always), prompt: prompt)
@@ -183,13 +183,19 @@ struct SearchView: View {
         guard let c = container else { return }
         switch r.destination.phoneAction {
         case .playChannel(let id):
-            if let ch = try? c.catalog.channel(id: id) { Play.channel(ch, queue: [ch], c) }
+            Task { if let ch = await Task.detached(operation: { (try? c.catalog.channel(id: id)) ?? nil }).value { Play.channel(ch, queue: [ch], c) } }          // read off the main thread
         case .openMovie, .openSeries, .showCollection:
             break                                                        // these rows are navigation links
         case .playEpisode(let id, let seriesID):
-            if let e = try? c.catalog.episode(id: id), let s = try? c.catalog.seriesItem(id: seriesID) { Play.episode(e, s, c) }
+            Task {
+                let found = await Task.detached { () -> (Episode, Series)? in
+                    guard let e = (try? c.catalog.episode(id: id)) ?? nil, let s = (try? c.catalog.seriesItem(id: seriesID)) ?? nil else { return nil }
+                    return (e, s)
+                }.value
+                if let (e, s) = found { Play.episode(e, s, c) }
+            }
         case .playProgramme(let channelID):
-            if let ch = try? c.catalog.channel(id: channelID) { Play.channel(ch, queue: [ch], c) }
+            Task { if let ch = await Task.detached(operation: { (try? c.catalog.channel(id: channelID)) ?? nil }).value { Play.channel(ch, queue: [ch], c) } }
         case .showFolder(let tab, let kind, let categoryID):
             // The folder opens in the screen that shows its kind, with that folder chosen; this search is closed so the person lands there.
             router.pendingFolder = (kind, categoryID)

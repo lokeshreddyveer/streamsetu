@@ -81,9 +81,9 @@ struct MusicFilmAboutSection: View {
     }
 
     /// "2023-08-10" in the reader's own date style; a value that is not a full date is shown as it came.
+    private nonisolated static let isoDay: DateFormatter = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(secondsFromGMT: 0); return f }()
     nonisolated static func displayDate(_ iso: String) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; f.timeZone = TimeZone(secondsFromGMT: 0)
-        guard let d = f.date(from: iso) else { return iso }
+        guard let d = isoDay.date(from: iso) else { return iso }
         // The date was read at midnight UTC, so it is written in UTC too: in the local zone west of Greenwich it would show the day before.
         let style = Date.FormatStyle(locale: Locale(identifier: Localized.activeCode), timeZone: TimeZone(secondsFromGMT: 0) ?? .gmt).day().month(.wide).year()
         return d.formatted(style)

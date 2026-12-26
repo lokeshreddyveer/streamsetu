@@ -193,11 +193,15 @@ final class MusicPairedDevices {
 
     /// A random id for this device, made once and kept. It identifies the device to its own paired peers and nothing else.
     var ownDeviceID: String {
-        if let d = store.read(Self.identityAccount), let s = String(data: d, encoding: .utf8), !s.isEmpty { return s }
+        if let known = idLock.withLock({ cachedID }) { return known }          // read from the keychain once, not on every call
+        if let d = store.read(Self.identityAccount), let s = String(data: d, encoding: .utf8), !s.isEmpty { idLock.withLock { cachedID = s }; return s }
         let id = UUID().uuidString
         store.write(Self.identityAccount, Data(id.utf8))
+        idLock.withLock { cachedID = id }
         return id
     }
+    @ObservationIgnored private let idLock = NSLock()
+    @ObservationIgnored private var cachedID: String?
 
     var controllers: [MusicPairedDevice] { devices.filter { $0.role == .controller } }
     var hosts: [MusicPairedDevice] { devices.filter { $0.role == .host } }

@@ -4,7 +4,7 @@
 
 **Every app, screen by screen, in the order you meet them.**
 
-[🖥️ Mac](#mac) &nbsp;·&nbsp; [📺 Fire TV and Android TV](#fire-tv-and-android-tv) &nbsp;·&nbsp; [📱 iPhone](#iphone) &nbsp;·&nbsp; [🤖 Android phone](#android-phone) &nbsp;·&nbsp; [📱 iPad](#ipad)
+[🖥️ Mac](#mac) &nbsp;·&nbsp; [📺 Fire TV and Android TV](#fire-tv-and-android-tv) &nbsp;·&nbsp; [📱 iPhone](#iphone) &nbsp;·&nbsp; [📱 iPad](#ipad)
 
 [← Back to the README](../README.md)
 
@@ -142,25 +142,6 @@ From the launch screen to Settings, then the menus and more pages.
 <p align="right"><sub><a href="#streamsetu-screenshots">↑ Back to the top</a></sub></p>
 
 ---
-
-## Android phone
-
-Touch layout for phones and tablets.
-
-<p align="center"><img src="screenshots/android-row.png" alt="StreamSetu on an Android phone: Home, Live TV, Movies and Series" width="100%"></p>
-
-### All screens, in order
-
-<table>
-  <tr>
-    <td width="25%" valign="top" align="center"><img src="screenshots/android-home.png" alt="StreamSetu on an Android phone: Home" width="100%"><br><sub><b>1</b> &nbsp;Home</sub></td>
-    <td width="25%" valign="top" align="center"><img src="screenshots/android-live.png" alt="StreamSetu on an Android phone: Live TV: channel grid" width="100%"><br><sub><b>2</b> &nbsp;Live TV: channel grid</sub></td>
-    <td width="25%" valign="top" align="center"><img src="screenshots/android-movies.png" alt="StreamSetu on an Android phone: Movies" width="100%"><br><sub><b>3</b> &nbsp;Movies</sub></td>
-    <td width="25%" valign="top" align="center"><img src="screenshots/android-series.png" alt="StreamSetu on an Android phone: Series" width="100%"><br><sub><b>4</b> &nbsp;Series</sub></td>
-  </tr>
-</table>
-
-<p align="right"><sub><a href="#streamsetu-screenshots">↑ Back to the top</a></sub></p>
 
 ## iPad
 

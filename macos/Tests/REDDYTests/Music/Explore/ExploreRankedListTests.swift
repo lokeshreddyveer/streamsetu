@@ -64,7 +64,7 @@ struct ExploreRankedListTests {
     }
 
     @Test func theSwitchesAreKeptInTheSettings() {
-        let d = UserDefaults(suiteName: "explore.prefs.\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "explore.prefs.\(UUID().uuidString)")!
         #expect(ExplorePreferences(defaults: d) == ExplorePreferences(), "nothing saved: the defaults")
         ExplorePreferences(hideExplicit: true, playableOnly: true).save(to: d)
         #expect(ExplorePreferences(defaults: d) == ExplorePreferences(hideExplicit: true, playableOnly: true))

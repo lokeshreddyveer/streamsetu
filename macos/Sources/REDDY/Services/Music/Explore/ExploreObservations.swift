@@ -52,14 +52,24 @@ enum ExploreObservationPolicy {
 }
 
 actor ExploreObservations {
-    private var items: [String: ExploreObservation]
+    private var itemsStore: [String: ExploreObservation] = [:]
+    private var loaded = false
+    /// Read from the file the first time it is needed, on the actor's own thread (creating this never touches the disk).
+    private var items: [String: ExploreObservation] {
+        get { loadIfNeeded(); return itemsStore }
+        set { loaded = true; itemsStore = newValue }
+    }
+    private func loadIfNeeded() {
+        guard !loaded else { return }
+        loaded = true
+        if let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: ExploreObservation].self, from: data) { itemsStore = stored }
+    }
     private let file: URL?
     private let now: @Sendable () -> Date
     private var dirty = false
 
     init(file: URL? = ExploreObservations.defaultFile, now: @escaping @Sendable () -> Date = { Date() }) {
         self.file = file; self.now = now
-        if let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: ExploreObservation].self, from: data) { items = stored } else { items = [:] }
     }
 
     static var defaultFile: URL? {

@@ -4,7 +4,7 @@ enum LegalText {
     static let privacy = #"""
 # Privacy Policy
 
-Last updated: 22 November 2026
+Last updated: 25 December 2026
 
 StreamSetu is a player. It does not collect, sell or share your personal information, and the people who make it receive nothing from your use of it except a playback report when a stream fails, and only if you choose to share it: nothing is sent automatically unless you turn that on, and you can also send one by hand (described below). There are no analytics, no advertising identifiers, no automatic crash reporting and no account. Like any app that uses the internet, it contacts the services listed below, which see your internet address.
 
@@ -21,7 +21,7 @@ StreamSetu is a player. It does not collect, sell or share your personal informa
 StreamSetu connects only to the places below, and only for the reason given.
 
 - **Your playlist provider and your own servers.** The servers you add: an Xtream, M3U, XMLTV or Stalker / MAG portal provider, a Plex, Jellyfin or Emby media server, a TV tuner such as HDHomeRun or Tvheadend, a podcast feed, or a file share. StreamSetu contacts them to read your playlist, your guide and your library and to play streams or files, using the login you typed, from the moment you add them until you remove them. What such a server sees (your address, what you watch) is governed by whoever runs it. StreamSetu has no control over it. The only way to stop it is to remove the source.
-- **StreamSetu's log service (Mac app only, off until you turn it on).** The iPhone and iPad app does not send logs. In the Mac app, only if you turn it on in Settings → Send Feedback (the app never asks on its own), then when a stream fails for good the recent playback log is sent; it is also sent when you press Send My Log Now, even with the setting off. The playback log is sent to a server run by the developer, hosted by Supabase in London (United Kingdom). It contains which player was used, timings and error codes, your app version, system version and device model, and a random report number made on your device that groups one device's reports (it is not linked to any account). Server names in the log are replaced with server-1, server-2 and so on. It never contains your logins, passwords, playlist names, titles or stream addresses. It is used only to fix playback problems, is not shared with anyone else, and is deleted after 30 days. You can see exactly what would be sent, including the report number, under See exactly what is sent in Send Feedback. To have a report deleted sooner, email contact@lokeshreddy.dev with that number.
+- **StreamSetu's log service (Mac app only, off until you turn it on).** The iPhone and iPad app does not send logs. In the Mac app, only if you turn it on in Settings → Send Feedback (the app never asks on its own), then when a stream fails for good the recent playback log is sent; it is also sent when you press Send My Log Now, even with the setting off. The playback log is sent to a server run by the developer, hosted by Supabase in London (United Kingdom). It contains which player was used, timings and error codes, your app version, system version and device model, and a random report number made on your device that groups one device's reports (it is not linked to any account). Server names in the log are replaced with server-1, server-2 and so on. It never contains your logins, passwords, playlist names, titles or stream addresses. It is used only to fix playback problems, is not shared with anyone else, and is deleted after 30 days. You can see exactly what would be sent, including the report number, under See exactly what is sent in Send Feedback. To have a report deleted sooner, email contact@reddyapps.app with that number.
 - **GitHub (update checks and the official add-on list).** The Mac download checks for new versions about once a day through Sparkle, by reading a public file (appcast.xml) kept on GitHub (raw.githubusercontent.com). The Android app, when its update check is switched on, asks api.github.com for the public list of releases and, if you accept an update, downloads it from GitHub; it also reads and verifies a signed list of official add-ons from raw.githubusercontent.com. The Windows app reads the release list from api.github.com and downloads updates from github.com. These requests carry no account and no identifier, only the app's version, as any web client does; GitHub sees your internet address. The iPhone and iPad app and store builds have no update check. On Android you can turn it off in Settings, About, Check for updates when the app opens. On the Mac download the check is automatic and always asks before installing; it has no off switch in StreamSetu's Settings.
 - **Apple iCloud (optional, off by default).** If you turn on iCloud sync, your library data and settings, and a record of when you watched what (the figures behind Statistics), are stored in your own private iCloud account, and logins can travel through iCloud Keychain. We cannot see them. You can turn sync off at any time and delete the data from Settings > Apple Account > iCloud.
 - **The Movie Database, TMDB (on by default, can be turned off).** Unless you turn it off in Settings, StreamSetu sends the name and year of a title to TMDB to fetch artwork, summaries, cast and trailers, a person's name for the cast screen, and asks for the public weekly trending list. It uses a key built into the app, or your own free TMDB key if you add one. TMDB and its image servers (image.tmdb.org) see your internet address, as any web service does. Nothing else about you, your device, your viewing history, your library lists, your folder names or your profile is sent, and nothing from a locked, hidden or kids-restricted folder is sent; details saved for such a title are removed when you lock it. Saved details are removed after 180 days. You can turn artwork matching and weekly trending off in Settings (Artwork and Details), and no title is sent then.
@@ -74,13 +74,13 @@ If this policy changes, the new version appears in the app and on the website wi
 
 ## Contact
 
-Questions: contact@lokeshreddy.dev
+Questions: contact@reddyapps.app
 
 """#
     static let terms = #"""
 # Terms of Use
 
-Last updated: 22 November 2026
+Last updated: 25 December 2026
 
 By using StreamSetu you agree to these terms.
 
@@ -116,7 +116,7 @@ These terms may change. The current version is always in the app and on the webs
 
 ## Contact
 
-Questions: contact@lokeshreddy.dev
+Questions: contact@reddyapps.app
 
 """#
     static let licenses = #"""
@@ -126,12 +126,14 @@ StreamSetu is built with software from other people. Thank you to everyone who m
 
 ## Video playback engines
 
-- **mpv** and **libmpv** play formats the system player cannot (MKV, AVI, RTSP and others). mpv is licensed under the GNU GPL v2 or later, or under the LGPL v2.1 or later when built without GPL components. https://mpv.io
-- **FFmpeg** (libavcodec, libavformat, libavutil, libswscale, libswresample and related libraries) is licensed under the LGPL v2.1 or later, and under the GPL v2 or later where GPL components are enabled. https://ffmpeg.org
-- **libplacebo** (LGPL v2.1), **libass** (ISC), **dav1d** (BSD 2-clause), **HarfBuzz**, **FreeType**, **FriBidi**, **zlib** and **GnuTLS / nettle / hogweed** (LGPL v2.1 or later) are used by the playback stack.
-- **MPVKit** packages these libraries for Apple platforms. https://github.com/mpvkit/MPVKit
+StreamSetu's own code is proprietary. The playback libraries below are separate programs by other people, under their own licences, and those licences apply to them. Nothing in the StreamSetu licence takes away rights you have under them.
 
-The source code of the LGPL and GPL components is available from the project sites above. The versions used by this app are available on request at the contact address on the Privacy Policy.
+- **Mac app.** The optional playback engine is **mpv** and **libmpv** with FFmpeg 9.0.1, taken unmodified from the IINA 1.5.1 release and kept in the app's Frameworks folder. As built, **FFmpeg and mpv are licensed under the GNU General Public License, version 2 or later** (FFmpeg is configured with `--enable-gpl`, and mpv is built with Rubber Band, also GPL-2.0-or-later). Also in that folder: **libplacebo, libsoxr, libbluray, libudfread and FriBidi** (LGPL 2.1 or later), **libass** (ISC), **dav1d** (BSD 2-clause), **SVT-AV1** (BSD 3-clause Clear and the AOMedia patent licence), **LuaJIT, Little CMS, HarfBuzz, Fontconfig, Brotli, libbs2b** (MIT), **MuJS** (ISC), **FreeType** (FreeType Licence), **libwebp, libjxl, libvorbis, libogg, Speex** (BSD 3-clause), **libarchive, LZ4, Zstandard** (BSD), **zimg** (WTFPL), **uchardet** (MPL, GPL or LGPL; the LGPL option is used), **libjpeg-turbo** (IJG, BSD, Zlib) and **libunibreak** (Zlib). The full list, the licence texts and the source offer are in the file ThirdPartyNotices-libmpv.txt inside the app.
+- **iPhone and iPad app.** Playback uses **MPVKit** 1.1.0 (https://github.com/mpvkit/MPVKit), the LGPL build, which statically contains mpv (built without GPL parts) and FFmpeg 9.0.2, licensed under the **GNU Lesser General Public License, version 3 or later**, with libplacebo, libass, dav1d, GnuTLS, Nettle, GMP, OpenSSL, FreeType, HarfBuzz, FriBidi, Little CMS and others under their own licences.
+- **Fire TV and Android TV app.** Playback uses **libmpv-android** 0.4.1, which contains mpv and FFmpeg licensed under the **GNU General Public License, version 3 or later** as built, with mbed TLS and dav1d.
+- **Audio fingerprinting (Mac app).** **Chromaprint** 1.6.2 (Copyright (c) 2010-2016 Lukas Lalinsky) is included unmodified. Its own code is MIT; it contains parts of FFmpeg, so as a whole it is **LGPL 2.1**. https://acoustid.org/chromaprint
+
+The source code of the GPL and LGPL components, for the versions this app uses, is available from the project sites (https://mpv.io, https://ffmpeg.org, https://github.com/iina/iina, https://github.com/mpvkit/MPVKit, https://github.com/jarnedemeulemeester/libmpv-android, https://github.com/acoustid/chromaprint) and on request at the contact address on the Privacy Policy. The complete licence texts and a full component list are in the file THIRD_PARTY_NOTICES.md and the legal/third-party-licenses folder of the source package.
 
 ## Updates and build tools
 
@@ -160,8 +162,8 @@ The source code of the LGPL and GPL components is available from the project sit
 
 ## Website
 
-The StreamSetu web player uses **hls.js** (Apache 2.0) and **mpegts.js** (Apache 2.0), and **Next.js** and **React** (MIT).
+The StreamSetu website is built with **Next.js** (MIT, Vercel, Inc.) and **React** (MIT, Meta Platforms, Inc. and affiliates), and uses the **Sora** typeface, licensed under the SIL Open Font License 1.1 (Copyright The Sora Project Authors).
 
 """#
-    static let contactEmail = "contact@lokeshreddy.dev"
+    static let contactEmail = "contact@reddyapps.app"
 }

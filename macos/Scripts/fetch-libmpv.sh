@@ -20,9 +20,6 @@ hdiutil attach -nobrowse -readonly -mountpoint "$WORK/vol" "$WORK/iina.dmg" >/de
 mkdir -p "$OUT"
 cp "$WORK/vol/IINA.app/Contents/Frameworks/"*.dylib "$OUT/"
 hdiutil detach "$WORK/vol" -quiet
-cat > "$OUT/NOTICE.txt" <<'TXT'
-These libraries (mpv, FFmpeg, libplacebo, libass, dav1d and their dependencies) are third-party software distributed
-under their own licenses, including the GPL. Source: https://github.com/iina/iina (release dylibs).
-TXT
+cp "$(dirname "$0")/../Resources/Notices/libmpv-NOTICE.txt" "$OUT/NOTICE.txt"
 for f in "$OUT"/*.dylib; do install_name_tool -add_rpath @loader_path "$f" 2>/dev/null || true; done
 echo "✔ libmpv stack in $OUT ($(du -sh "$OUT" | cut -f1))"

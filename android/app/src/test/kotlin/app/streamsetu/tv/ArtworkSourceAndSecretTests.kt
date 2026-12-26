@@ -52,12 +52,11 @@ class ArtworkSourceAndSecretTests {
     }
 
     @Test fun everyFolderHeaderGoesThroughTheSharedComponentIncludingLiveTv() {
-        // Movies, Series and Live TV, on a television and on a phone, draw their folder rows with the two shared row composables whose headers carry the quiet count: nothing else formats a count.
+        // Movies, Series and Live TV, on a television, draw their folder rows with the two shared row composables whose headers carry the quiet count: nothing else formats a count.
         assertTrue("TvFolderRows(" in main("ui/screens/section/SectionScreen.kt")); assertTrue("TvFolderRows(" in main("ui/screens/live/LiveScreen.kt"))
-        val browse = main("ui/phone/PhoneBrowse.kt"); assertEquals("movies/series and live both use PhoneFolderRows", 2, Regex("PhoneFolderRows\\(").findAll(browse).count())
-        assertTrue("TvFolderHeader(row" in main("ui/screens/folders/FolderRowsScreens.kt")); assertTrue("PhoneFolderHeader(row" in main("ui/phone/PhoneFolderRows.kt"))
+        assertTrue("TvFolderHeader(row" in main("ui/screens/folders/FolderRowsScreens.kt"))
         val formatters = allMain().filter { "\"(%,d)\".format" in it.readText() }.map { it.name }.sorted()
-        assertEquals(listOf("FolderRowsScreens.kt", "PhoneFolderRows.kt"), formatters)
+        assertEquals(listOf("FolderRowsScreens.kt"), formatters)
         // Live TV tiles: no folder name under them (only the channel name and what is on), and a designed placeholder when a channel has no logo.
         val tile = main("ui/screens/folders/FolderRowsScreens.kt").substringAfter("fun ChannelTile").substringBefore("\n}\n")
         assertFalse("folder" in tile.lowercase()); assertTrue("ChannelLogo(" in tile)

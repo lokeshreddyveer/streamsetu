@@ -150,7 +150,7 @@ struct ExploreReleaseDiscoveryTests {
     }
     private func modelWith(_ list: [ExploreCollection]) -> (ExploreModel, () -> Void) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("r14-\(UUID().uuidString)", isDirectory: true)
-        let suite = "r14.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "r14.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         let m = ExploreModel(hub: hub, defaults: defaults, choice: MusicRegionChoice(defaults: defaults), fetcher: StubFetcher(songs: 1), collectionLoader: OneLoader(list: list), retryPause: 0)

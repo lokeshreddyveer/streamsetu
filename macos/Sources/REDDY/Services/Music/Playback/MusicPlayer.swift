@@ -3038,12 +3038,12 @@ final class MusicPlayer: RemoteCommandHandling {
 
     /// The queue comes back paused, at the saved track and position.
     private func restore() {
-        guard let data = try? Data(contentsOf: queueURL), let snap = try? JSONDecoder().decode(MusicQueue.Snapshot.self, from: data),
+        guard let snap = MusicJSONPreload.take(queueURL, as: MusicQueue.Snapshot.self) ?? (try? Data(contentsOf: queueURL)).flatMap({ try? JSONDecoder().decode(MusicQueue.Snapshot.self, from: $0) }),
               !((snap.rows ?? []).isEmpty && snap.tracks.isEmpty) else { return }
         q = MusicQueue(snapshot: snap)
         // The small index record wins only when it was written for exactly these rows; otherwise the large file's own pointer is used.
         var pos = snap.position
-        if let d = try? Data(contentsOf: indexURL), let rec = try? JSONDecoder().decode(MusicQueue.IndexRecord.self, from: d), q.apply(rec) { pos = rec.position }
+        if let rec = MusicJSONPreload.take(indexURL, as: MusicQueue.IndexRecord.self) ?? (try? Data(contentsOf: indexURL)).flatMap({ try? JSONDecoder().decode(MusicQueue.IndexRecord.self, from: $0) }), q.apply(rec) { pos = rec.position }
         // A queue saved by an older build may hold hand-placed rows behind the autoplay rows; they go back in front (after the small record, which names the old rows).
         let repaired = q.repairAutoplayTail()
         syncingShuffle = true; shuffle = q.shuffle; syncingShuffle = false

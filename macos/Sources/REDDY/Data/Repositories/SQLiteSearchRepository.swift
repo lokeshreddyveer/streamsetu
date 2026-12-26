@@ -75,5 +75,7 @@ final class SQLiteSearchRepository: SearchRepository {
         try db.read { try $0.query("SELECT term FROM search_history ORDER BY used_at DESC LIMIT ?", [limit]) { $0.string(0) } }
     }
 
+    func forgetSearch(_ term: String) throws { try db.write { try $0.execute("DELETE FROM search_history WHERE term = ?", [term]) } }
+
     func clearSearchHistory() throws { try db.write { try $0.execute("DELETE FROM search_history") } }
 }

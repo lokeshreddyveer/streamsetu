@@ -205,7 +205,8 @@ struct MusicRelatedTrackList: View {
     }
 
     var body: some View {
-        LazyVStack(spacing: MusicSpace.xxs) {
+        let options = self.options          // once per body: asked for by every row, it redid the whole list each time (rows × rows)
+        return LazyVStack(spacing: MusicSpace.xxs) {
             ForEach(Array(tracks.enumerated()), id: \.element.uid) { i, t in
                 MusicTrackRow(track: t, index: nil, queue: tracks, hub: hub, options: options)
             }

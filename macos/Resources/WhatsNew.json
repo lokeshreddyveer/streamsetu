@@ -1,0 +1,159 @@
+{
+  "about": "What's New, one entry per released version, newest first. The release build stops when the version it builds has no entry here (macos/Scripts/build-release.sh for the Mac, ios/Scripts/generate-project.py for iPhone and iPad, android/release.sh for Android). Someone who skipped versions sees every entry newer than the one they last opened. symbol is an SF Symbols name.",
+  "mac": [
+    {
+      "version": "2.20.2",
+      "rows": [
+        {
+          "symbol": "magnifyingglass",
+          "title": "Recent searches",
+          "text": "Click the empty search box to run an earlier search again, or forget it."
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": "Subtitle files",
+          "text": "Files in other text encodings open correctly, and a file too large to load now tells you so."
+        },
+        {
+          "symbol": "film",
+          "title": "A cinematic look",
+          "text": "Title pages drift slowly into their picture, titles rise into place, and pages carry a light film grain and a soft vignette."
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": "Films open like films",
+          "text": "The picture fades up from black with the title on screen for a moment, once per title."
+        },
+        {
+          "symbol": "sparkles",
+          "title": "What's New, always current",
+          "text": "This page now lists everything new since the version you last opened."
+        }
+      ]
+    },
+    {
+      "version": "2.20.1",
+      "rows": [
+        {
+          "symbol": "goforward.10",
+          "title": "Smoother skipping",
+          "text": "Skip ten seconds either way and the picture jumps at once: films now load ahead and keep what you just watched, and the time moves the moment you press."
+        },
+        {
+          "symbol": "macwindow",
+          "title": "A cleaner player window",
+          "text": "The picture fills the window under a clear title bar, and the window buttons fade away with the controls."
+        },
+        {
+          "symbol": "square.grid.2x2",
+          "title": "Explore, tidied",
+          "text": "Sections with nothing in them stay out of the way, cards carry artwork, and short lists number cleanly."
+        }
+      ]
+    },
+    {
+      "version": "2.20.0",
+      "rows": [
+        {
+          "symbol": "macwindow.on.rectangle",
+          "title": "Movies in their own window",
+          "text": "Move, resize or minimise a movie or an episode; a paused picture stays exactly where it was."
+        },
+        {
+          "symbol": "globe",
+          "title": "A new Explore",
+          "text": "Charts by country and language in Music, with a full page behind every Show all."
+        },
+        {
+          "symbol": "music.note.house",
+          "title": "Listen Now",
+          "text": "Built only from what you play, and it grows as you listen."
+        },
+        {
+          "symbol": "tablecells",
+          "title": "Your songs as a table",
+          "text": "Choose, sort and rearrange columns, and act on many songs at once."
+        }
+      ]
+    },
+    {
+      "version": "2.19.0",
+      "rows": [
+        {
+          "symbol": "sparkles",
+          "title": "A new opening",
+          "text": "Each destination takes the stage in turn, then they come together as the StreamSetu symbol."
+        },
+        {
+          "symbol": "bolt",
+          "title": "Start in seconds",
+          "text": "Paste a link or choose how you connect, on a redesigned welcome."
+        },
+        {
+          "symbol": "slider.horizontal.3",
+          "title": "Get set up",
+          "text": "Choose your Music, Podcasts and streaming services any time from the Help menu."
+        },
+        {
+          "symbol": "music.note",
+          "title": "Music, refined",
+          "text": "Explore by language, a redesigned Settings, and smoother crossfades."
+        }
+      ]
+    }
+  ],
+  "ios": [
+    {
+      "version": "1.4",
+      "rows": [
+        {
+          "symbol": "sparkles",
+          "title": "A new opening",
+          "text": "Each destination takes the stage in turn, then they come together as the StreamSetu symbol."
+        },
+        {
+          "symbol": "bolt",
+          "title": "Start in seconds",
+          "text": "Paste a link or choose how you connect, on a redesigned welcome."
+        }
+      ]
+    }
+  ],
+  "android": [
+    {
+      "version": "0.29.0",
+      "rows": [
+        {
+          "symbol": "goforward.10",
+          "title": "Smoother skipping",
+          "text": "Skips land at once and add up when you press again, and films load ahead and keep what you just watched."
+        },
+        {
+          "symbol": "play.rectangle",
+          "title": "Films open like films",
+          "text": "The picture fades up from black with the title on screen for a moment."
+        },
+        {
+          "symbol": "sparkles",
+          "title": "A cinematic look",
+          "text": "Title pages drift slowly into their picture, and pages carry a light film grain and a soft vignette."
+        }
+      ]
+    },
+    {
+      "version": "0.28.0",
+      "rows": [
+        {
+          "symbol": "sparkles",
+          "title": "A new look",
+          "text": "The silver television with its teal ribbon, on your home screen and inside the app."
+        },
+        {
+          "symbol": "bolt",
+          "title": "Start in seconds",
+          "text": "Choose how you connect, on a redesigned welcome."
+        }
+      ]
+    }
+  ]
+}

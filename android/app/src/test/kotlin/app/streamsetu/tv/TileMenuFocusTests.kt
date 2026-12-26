@@ -16,9 +16,6 @@ import app.streamsetu.tv.ui.components.ContextMenu
 import app.streamsetu.tv.ui.components.Focusable
 import app.streamsetu.tv.ui.components.Label
 import app.streamsetu.tv.ui.components.MenuAction
-import app.streamsetu.tv.ui.phone.PhonePoster
-import app.streamsetu.tv.ui.phone.Sheet
-import app.streamsetu.tv.ui.phone.SheetItem
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -69,31 +66,5 @@ class TvTileMenuFocusTests {
         rule.waitForIdle()
         assertEquals(1, chosen); assertFalse(open)
         rule.onNodeWithTag("card").assertIsFocused()
-    }
-}
-
-/** The phone's menu: touch and hold opens the shared sheet, Back (or a tap outside) dismisses it. */
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
-class PhoneTileMenuTests {
-    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
-    @get:Rule val patient = app.streamsetu.tv.ui.PatientIdle()
-    private var open by mutableStateOf(false)
-    private var longPresses = 0
-    private fun show() = rule.setContent {
-        Column {
-            PhonePoster("Open Film", null, {}, onLong = { longPresses++; open = true })
-            if (open) Sheet("Open Film", listOf(SheetItem("Details", Icons.Filled.Check) {}), onClose = { open = false })
-        }
-    }
-
-    @Test fun touchAndHoldOpensTheSheetAndBackDismissesIt() {
-        show()
-        rule.onAllNodesWithText("Open Film")[0].performTouchInput { longClick() }
-        rule.waitForIdle()
-        assertEquals(1, longPresses); rule.onNodeWithText("Details").assertExists()
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitForIdle(); rule.mainClock.advanceTimeBy(600)
-        assertFalse(open); rule.onNodeWithText("Details").assertDoesNotExist()
     }
 }

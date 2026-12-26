@@ -285,7 +285,7 @@ fun SectionScreen(vm: SectionViewModel, c: AppContainer, nav: Navigator, onOpen:
             // The page's own header (the folder or library name, the count, the buttons) is a row above the hero, so the two never draw over each other.
             // With a hero, the page's header (the name, the count, the buttons) is drawn on the top of it, exactly where Home puts its own; the title of the slide starts below that row, so the two never touch.
             if (!heroReady) Box(Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) { pageHeader() }
-            if (heroReady) SectionHero(bannerS, vm, c, heroHeight, entry, cardById, onOpen, foldersOpen, dlg, bannerPausedWhen) { pageHeader() }
+            if (heroReady) SectionHero(bannerS, vm, c, nav, heroHeight, entry, cardById, onOpen, foldersOpen, dlg, bannerPausedWhen) { pageHeader() }
             Box(Modifier.weight(1f).fillMaxWidth()) {
             if (foldersMode) app.streamsetu.tv.ui.screens.folders.TvFolderRows(
                 vm.folderRows, kind, posterSize.tv, densePosters, Modifier.onPreviewKeyEvent { interacted = true; false },
@@ -364,7 +364,7 @@ fun SectionScreen(vm: SectionViewModel, c: AppContainer, nav: Navigator, onOpen:
 
 /** The featured banner of the landing page. It collects its own lists (the slides, favourites, Watch Later, the slide time) and the open-sheet flags, so none of them redraws the page around it. */
 @Composable
-private fun SectionHero(banner: State<List<BannerItem>>, vm: SectionViewModel, c: AppContainer, height: androidx.compose.ui.unit.Dp, entry: FocusRequester, cardById: Map<String, Card>, onOpen: (Card) -> Unit,
+private fun SectionHero(banner: State<List<BannerItem>>, vm: SectionViewModel, c: AppContainer, nav: Navigator, height: androidx.compose.ui.unit.Dp, entry: FocusRequester, cardById: Map<String, Card>, onOpen: (Card) -> Unit,
                         foldersOpen: Boolean, dlg: SectionDialogs, pausedWhen: () -> Boolean, header: @Composable () -> Unit) {
     val items by banner; val later by vm.watchLater.collectAsState(); val favs by vm.favourites.collectAsState()
     FeaturedBanner(
@@ -373,7 +373,8 @@ private fun SectionHero(banner: State<List<BannerItem>>, vm: SectionViewModel, c
         onPrimary = { b -> cardById[b.id]?.let { onOpen(it) } },
         onDetails = { b -> cardById[b.id]?.let { onOpen(it) } },
         isListed = { b -> b.id in later }, onToggleListed = { b -> vm.toggle(b.id, UserRepository.WATCH_LATER) },
-        intervalSeconds = c.ui.bannerSeconds.collectAsState().value, paused = dlg.anyOpen || foldersOpen, pausedWhen = pausedWhen,
+        // Also held while a title page or the player covers the page (as on Home): a slide change there decoded a new full-width picture behind the video or the page above, unseen.
+        intervalSeconds = c.ui.bannerSeconds.collectAsState().value, paused = dlg.anyOpen || foldersOpen || nav.top != null, pausedWhen = pausedWhen,
         modifier = Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },          // drawn once into a texture; while the grid scrolls underneath it is only copied, not redrawn
     )
 }
@@ -428,7 +429,7 @@ internal fun SectionDialogHost(dlg: SectionDialogs, title: String, vm: SectionVi
         }
         HomeMenuHost(target, rowKind, homeVm, c, nav, extra) { dlg.menuFor = null; dlg.menuRail = null }
     }
-    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { app.streamsetu.tv.ui.screens.home.ContinueUndoBar(homeVm, tv = true) }          // Undo for "Don't recommend this" and removals made from this page's menu
+    Box(Modifier.fillMaxSize(), Alignment.BottomCenter) { app.streamsetu.tv.ui.screens.home.ContinueUndoBar(homeVm) }          // Undo for "Don't recommend this" and removals made from this page's menu
     addTo?.let { card ->
         var inCols by remember(card.id) { mutableStateOf<Set<String>?>(null) }
         LaunchedEffect(card.id) { inCols = vm.containing(card.id) }

@@ -1,19 +1,17 @@
 export const site = {
   name: "StreamSetu",
   tagline: "Your streams. One home.",
-  description: "StreamSetu plays the IPTV playlists and media servers you already have, on Mac, iPhone, iPad, Android, Fire TV and Android TV. No account, no ads, no tracking.",
+  description: "StreamSetu plays the IPTV playlists and media servers you already have, on Mac, iPhone, iPad, Fire TV and Android TV. No account, no ads, no tracking.",
   repo: "https://github.com/lokeshreddyveer/streamsetu",
   appStore: "https://apps.apple.com/us/app/stream-setu/id6821526110",
   testflight: "https://testflight.apple.com/join/wYZ3vysQ",
-  email: "contact@lokeshreddy.dev",
+  email: "contact@reddyapps.app",
 };
 
 export const platforms = [
   { id: "mac", name: "Mac", detail: "Apple silicon and Intel, macOS 14 or later" },
   { id: "ios", name: "iPhone and iPad", detail: "iOS 18 or later, on the App Store and through TestFlight" },
-  { id: "android", name: "Android phone and tablet", detail: "Android 5.1 or later" },
   { id: "tv", name: "Fire TV and Android TV", detail: "Made for the remote, Android 5.1 or later" },
-  { id: "windows", name: "Windows", detail: "Windows 10 or later, 64-bit" },
 ];
 
 export const highlights = [
@@ -75,10 +73,6 @@ export const faq = [
   },
   {
     q: "Does the Mac app update itself?",
-    a: "Yes (Sparkle). The Android and Fire TV apps check for updates too and ask before installing.",
-  },
-  {
-    q: "Is there a Windows version?",
-    a: "Yes. Download the zip from the Releases page (there is one for Windows on ARM), unzip it and run StreamSetu.exe. It needs Windows 10 (version 1809) or later, 64-bit. The app is not signed, so Windows SmartScreen may warn you the first time. It tells you when a new zip is available and offers a checked download; it does not install it.",
+    a: "Yes (Sparkle). The Fire TV and Android TV apps check for updates too and ask before installing.",
   },
 ];

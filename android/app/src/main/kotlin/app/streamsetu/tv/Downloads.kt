@@ -50,7 +50,7 @@ class Downloads(private val context: Context, private val resolver: app.streamse
     private val running = AtomicBoolean(false)
     private var lastSaved = HashMap<String, Long>()
 
-    /** Downloads over Wi-Fi or a cable only (the default); off lets a phone use mobile data too. */
+    /** Downloads over Wi-Fi or a cable only (the default); off lets it use mobile data too. */
     /** Removes a saved title once it has been watched to the end. Off by default. */
     var deleteWhenWatched: Boolean
         get() = prefs.getBoolean("deleteWatched", false)
@@ -214,5 +214,5 @@ class DownloadService : Service() {
 
     override fun onDestroy() { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel(); super.onDestroy() }
 
-    companion object { private const val CHANNEL = "downloads"; private const val ID = 7 }
+    companion object { private const val CHANNEL = "downloads"; private const val ID = 8 }          // not 7: the playback service holds that one, and a download notification replaced the playback notification
 }

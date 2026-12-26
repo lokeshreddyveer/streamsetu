@@ -110,7 +110,7 @@ private final class FakeKeychain: KeychainStore, @unchecked Sendable {
         let login = Credentials(username: "bob", password: "hunter2", url: nil)
         try LocalCredentialStore(directory: d, machineID: { "m" }).save(login, ref: "src-1")           // left by an unsigned build
         let signed = StandardCredentialStore(keychain: FakeKeychain(), local: LocalCredentialStore(directory: d, machineID: { "m" }), stableIdentity: true,
-                                             defaults: UserDefaults(suiteName: "vaultdel-\(UUID().uuidString)")!)
+                                             defaults: UserDefaults.test(suiteName: "vaultdel-\(UUID().uuidString)")!)
         try signed.delete(ref: "src-1")                                                                  // deleted before it was ever moved to the Keychain
         #expect(try signed.load(ref: "src-1") == nil, "a login that was deleted must not be found again in the old file")
     }

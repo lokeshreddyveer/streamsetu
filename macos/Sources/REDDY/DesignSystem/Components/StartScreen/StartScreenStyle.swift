@@ -142,7 +142,8 @@ struct StartBackdrop: View {
             RadialGradient(colors: [StartStyle.glowTeal.opacity(0.18), StartStyle.glowTeal.opacity(0.06), .clear],
                            center: teal, startRadius: 0, endRadius: short * 0.69 * breathe)
             RadialGradient(colors: [StartStyle.glowSilver.opacity(0.07), .clear], center: silver, startRadius: 0, endRadius: short * 0.7)
-            ribbon(size: size, t: t)
+            // The ribbon (a large rotated, blurred band) is in the tree only while it is crossing: 2.6 s of every 8, not an invisible blurred layer the rest of the time.
+            if t > 0, t.truncatingRemainder(dividingBy: 8) < 2.6 { ribbon(size: size, t: t) }
             RadialGradient(colors: [.clear, .black.opacity(0.45)], center: .center, startRadius: short * 0.45, endRadius: long * 0.78)
         }
     }

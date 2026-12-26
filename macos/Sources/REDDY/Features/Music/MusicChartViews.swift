@@ -90,7 +90,7 @@ struct MusicChartList: View {
     var showsHeader = false
     /// By `ExploreItemKey`; empty when the chart has no comparable earlier reading.
     var movements: [String: ExploreChartMovement] = [:]
-    /// By `ExploreItemKey`: the source's place of each song, kept when the list is filtered or reordered.
+    /// By `ExploreItemKey`: the source's place of each song, kept when the list is filtered or reordered. Not used by a preview, which numbers its rows in order.
     var sourceRanks: [String: Int] = [:]
     /// A preview of this many rows, filled from verified songs only (see `MusicChartSession.published`); nil lists every row the chart has.
     var capacity: Int?
@@ -107,7 +107,9 @@ struct MusicChartList: View {
 
     var body: some View {
         let shown = tracks
-        let positions: [String: Int] = continuousNumbers ? Dictionary(shown.enumerated().map { ($1.uid, $0 + 1) }, uniquingKeysWith: { a, _ in a }) : [:]
+        // A preview (capacity) fills its rows from playable songs only, so a song the source ranks between two shown ones can be left out: it numbers its rows
+        // 1, 2, 3 ... in the order shown, never 1, 2, 3, 5. A full list keeps each song's own place (its unplayable rows stay, marked).
+        let positions: [String: Int] = continuousNumbers || capacity != nil ? Dictionary(shown.enumerated().map { ($1.uid, $0 + 1) }, uniquingKeysWith: { a, _ in a }) : [:]
         VStack(alignment: .leading, spacing: MusicSpace.xs) {
             MusicTrackList(hub: hub, tracks: shown, showsTools: false, numbered: numbered, canSort: false, showsAlbumByDefault: showsAlbum,
                            hasMore: hasMore, loadingMore: loadingMore, loadFailed: loadFailed, loadMore: loadMore, retry: retry,
@@ -132,7 +134,7 @@ struct MusicChartList: View {
                 Task { await session.play(from: pick.uid, player: MusicChartBinding.playerHooks(hub, chartID: session.chartID)) }
             }
         }
-        return MusicChartRowHooks(status: e.status, play: play, versions: choices, choose: chooser, movement: movements[ExploreItemKey.key(.track(t))], sourceRank: sourceRanks[ExploreItemKey.key(.track(t))] ?? positions[t.uid] ?? positions[e.original.uid])
+        return MusicChartRowHooks(status: e.status, play: play, versions: choices, choose: chooser, movement: movements[ExploreItemKey.key(.track(t))], sourceRank: capacity != nil ? (positions[t.uid] ?? positions[e.original.uid]) : (sourceRanks[ExploreItemKey.key(.track(t))] ?? positions[t.uid] ?? positions[e.original.uid]))
     }
 }
 

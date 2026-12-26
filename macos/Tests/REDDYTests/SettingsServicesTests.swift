@@ -5,7 +5,7 @@ import Foundation
 /// Settings > Privacy > Streaming Services: the list, the badges, pinning and order through the shared preferences, and the confirmed
 /// one-service clear. Every test uses its own defaults suite and a recording closure: no real store, session or browser is touched.
 @Suite("Settings: streaming services") @MainActor struct SettingsServicesTests {
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "reddy-svc-settings-\(UUID().uuidString)")! }
+    private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "reddy-svc-settings-\(UUID().uuidString)")! }
 
     private func copy(_ d: ProviderDefinition, availability: ServiceAvailability) -> ProviderDefinition {
         ProviderDefinition(id: d.id, displayName: d.displayName, homeURL: d.homeURL, availability: availability, distributionAuthorization: d.distributionAuthorization,

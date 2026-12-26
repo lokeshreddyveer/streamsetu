@@ -31,7 +31,11 @@ struct AtlasRefinement: Sendable {
 
 enum AtlasRefine {
     /// Entry id to its correction. App-wide corrections first, then Music.
+    #if os(macOS)
     static let table: [String: AtlasRefinement] = AppRefinements.table.merging(MusicRefinements.table) { a, _ in a }
+    #else
+    static let table: [String: AtlasRefinement] = AppRefinements.table          // Music is a Mac feature
+    #endif
 
     /// Short builder so the tables read as data.
     static func r(title: String? = nil, _ summary: String? = nil, detail: String? = nil, path: [String]? = nil, aliases: [String] = [], reach: AtlasReach? = nil, platforms: AtlasPlatforms? = nil,

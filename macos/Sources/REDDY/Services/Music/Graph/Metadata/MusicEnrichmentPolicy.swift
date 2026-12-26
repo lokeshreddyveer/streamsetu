@@ -52,8 +52,13 @@ final class MusicMetadataSwitches: @unchecked Sendable {
 
     init(defaults: UserDefaults = .app) { self.defaults = defaults }
 
+    /// The switches are decoded again only when the stored bytes changed (called under `lock`): every fetch decision used to decode the whole JSON.
+    private var decoded: (data: Data, map: [String: Bool])?
     private func map() -> [String: Bool] {
-        guard let d = defaults.data(forKey: Self.key), let m = try? JSONDecoder().decode([String: Bool].self, from: d) else { return [:] }
+        guard let d = defaults.data(forKey: Self.key) else { return [:] }
+        if let c = decoded, c.data == d { return c.map }
+        guard let m = try? JSONDecoder().decode([String: Bool].self, from: d) else { return [:] }
+        decoded = (d, m)
         return m
     }
 

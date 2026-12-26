@@ -77,7 +77,7 @@ import Foundation
 
     @Test func theHubNeverAsksFanartTvdbOrTvmazeAboutARestrictedTitle() async throws {
         let (m, svc, _) = try make()
-        let d = UserDefaults(suiteName: "q.priv.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "q.priv.\(UUID())")!
         let t0 = Date(timeIntervalSince1970: 1_800_000_000)
         func acc(_ s: HubSource) -> HubAccess { HubAccess(source: s, secrets: MemorySecretStore(), builtIn: { "FAKE" }, defaults: d, now: { t0 }) }
         let fan = StubArt(.fanart), tvdb = StubArt(.tvdb), maze = StubEpisodes()

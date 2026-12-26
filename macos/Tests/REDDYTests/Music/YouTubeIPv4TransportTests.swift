@@ -120,3 +120,46 @@ struct YouTubeIPv4TransportTests {
         #expect(status == "OK")
     }
 }
+
+@Suite("YouTube IPv4 transport: kept connections")
+struct FamilyHTTPSFramingTests {
+    private func d(_ s: String) -> Data { Data(s.utf8) }
+
+    @Test func anAnswerWithALengthIsWholeOnlyWhenAllItsBytesArrived() {
+        let full = d("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+        #expect(FamilyHTTPS.framing(full)?.length == full.count && FamilyHTTPS.framing(full)?.keepAlive == true)
+        #expect(FamilyHTTPS.framing(d("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhel")) == nil)
+        #expect(FamilyHTTPS.framing(d("HTTP/1.1 200 OK\r\nContent-Len")) == nil)
+    }
+
+    @Test func bytesAfterTheAnswerAreNotPartOfIt() {
+        let one = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"
+        #expect(FamilyHTTPS.framing(d(one + "HTTP/1.1 200"))?.length == one.utf8.count)
+    }
+
+    @Test func aChunkedAnswerIsWholeAtItsLastChunk() {
+        let head = "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let whole = head + "5\r\nhello\r\n3\r\nabc\r\n0\r\n\r\n"
+        #expect(FamilyHTTPS.framing(d(whole))?.length == whole.utf8.count)
+        #expect(FamilyHTTPS.framing(d(head + "5\r\nhello\r\n3\r\nab")) == nil)
+        #expect(FamilyHTTPS.framing(d(head + "5\r\nhello\r\n0\r\n")) == nil)
+        // a chunk whose text looks like the end is not the end
+        let tricky = head + "7\r\n0\r\n\r\nab\r\n0\r\n\r\n"
+        #expect(FamilyHTTPS.framing(d(tricky))?.length == tricky.utf8.count)
+        let (body, _) = (try? FamilyHTTPS.parse(d(tricky), url: URL(string: "https://music.youtube.com/")!)) ?? (Data(), HTTPURLResponse())
+        #expect(String(decoding: body, as: UTF8.self) == "0\r\n\r\nab")
+    }
+
+    @Test func closeOrNoLengthMeansTheConnectionIsNotKept() {
+        let closing = d("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: 1\r\n\r\nx")
+        #expect(FamilyHTTPS.framing(closing)?.keepAlive == false)
+        #expect(FamilyHTTPS.framing(d("HTTP/1.1 200 OK\r\n\r\nbody until close")) == nil)
+        #expect(FamilyHTTPS.framing(d("HTTP/1.0 200 OK\r\nContent-Length: 1\r\n\r\nx"))?.keepAlive == false)
+    }
+
+    @Test func aRequestAsksToKeepTheConnectionOnlyWhenTold() throws {
+        let url = URL(string: "https://music.youtube.com/youtubei/v1/player")!
+        let kept = String(decoding: try FamilyHTTPS.requestBytes(URLRequest(url: url), url: url, host: "music.youtube.com", keepAlive: true), as: UTF8.self)
+        #expect(kept.contains("Connection: keep-alive\r\n") && !kept.contains("Connection: close"))
+    }
+}

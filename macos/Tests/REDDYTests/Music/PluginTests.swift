@@ -288,7 +288,7 @@ private func zip(_ files: [(String, Data)]) -> Data {
 }
 
 @MainActor @Suite("Plugin manager") struct PluginManagerTests {
-    private func registry() -> MusicRegistry { MusicRegistry(defaults: UserDefaults(suiteName: "plugintests-\(UUID().uuidString)") ?? .standard) }
+    private func registry() -> MusicRegistry { MusicRegistry(defaults: UserDefaults.test(suiteName: "plugintests-\(UUID().uuidString)") ?? .standard) }
     private func package() -> Data {
         zip([("plugin.json", manifestJSON()), ("main.js", Data("var plugin = { async genres() { return [{ id: 'g', name: 'Rock' }]; } };".utf8))])
     }

@@ -28,6 +28,9 @@ object StartupCoordinator {
     private const val PREFS = "ui"
     private const val INTRO_DONE = "intro_done"
     private const val SEEN = "whatsnew_seen_version"
+    /** The version name opened before this update ("0.28.0"), for What's New, which lists every release after it. */
+    var whatsNewSince: String? = null
+        private set
     /** No frame seen yet (any real frame time, even 0, is a time). */
     private const val UNSET = Long.MIN_VALUE
     private const val MODE = "opening_mode"
@@ -81,6 +84,7 @@ object StartupCoordinator {
         machine.start()
         val introDone = p.getBoolean(INTRO_DONE, false)
         val seen = p.getString(SEEN, null)
+        whatsNewSince = seen?.substringBefore(" (")
         val current = AppRelease.current
         val mode = OpeningMode.of(p.getString(MODE, null))
         val replay = p.getBoolean(REPLAY, false)

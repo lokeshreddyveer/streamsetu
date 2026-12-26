@@ -77,7 +77,7 @@ import Testing
 
     @Test func whatAVisitShowsIsWrittenForTheNextVisitAndNeverRegroupsThisOne() throws {
         let suite = "first-seen-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let track = MusicTrack(id: "1", providerID: "p", title: "Song", durationMs: 1000, artists: [])
         let item = MusicBrowseItem.track(track)

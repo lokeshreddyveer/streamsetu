@@ -6,7 +6,7 @@ import AppKit
 /// Tidy pages (cosmetic install-app banners) and Hide This Element. Synthetic fixtures only: isolated preference suites, a throwaway rule store and
 /// pages loaded from strings, never a real service or its session.
 @MainActor private enum TidyRig {
-    static func store() -> TidyStore { TidyStore(defaults: UserDefaults(suiteName: "tidy-test-" + UUID().uuidString)!) }
+    static func store() -> TidyStore { TidyStore(defaults: UserDefaults.test(suiteName: "tidy-test-" + UUID().uuidString)!) }
     static func ruleStore() -> (WKContentRuleListStore, URL) {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("tidy-rules-\(UUID().uuidString)")
         return (WKContentRuleListStore(url: dir)!, dir)
@@ -39,7 +39,7 @@ import AppKit
     }
 
     @Test func aStoredChoiceIsNeverOverwrittenByTheNewDefault() {
-        let d = UserDefaults(suiteName: "tidy-keep-" + UUID().uuidString)!
+        let d = UserDefaults.test(suiteName: "tidy-keep-" + UUID().uuidString)!
         d.set(false, forKey: TidyStore.enabledKey(.crunchyroll)); d.set(true, forKey: TidyStore.enabledKey(.hulu))
         let s = TidyStore(defaults: d)
         #expect(!s.isEnabled(.crunchyroll) && s.isEnabled(.hulu), "existing stored values are untouched; only a never-set default changed")
@@ -215,7 +215,7 @@ import AppKit
     }
 
     @Test func storedValuesAreCheckedAgainWhenRead() throws {
-        let suite = UserDefaults(suiteName: "tidy-read-" + UUID().uuidString)!
+        let suite = UserDefaults.test(suiteName: "tidy-read-" + UUID().uuidString)!
         suite.set(try JSONEncoder().encode(["div.ok", "}{", "div.ok", "url(x)", "@import x", "body", "div.second"]), forKey: TidyStore.hiddenKey(.hulu))
         #expect(TidyStore(defaults: suite).hidden(.hulu) == ["div.ok", "div.second"])
         suite.set(Data("not json".utf8), forKey: TidyStore.hiddenKey(.hulu))
@@ -223,7 +223,7 @@ import AppKit
     }
 
     @Test func persistenceLimitDuplicatesAndPerServiceReset() {
-        let suite = UserDefaults(suiteName: "tidy-persist-" + UUID().uuidString)!
+        let suite = UserDefaults.test(suiteName: "tidy-persist-" + UUID().uuidString)!
         let s = TidyStore(defaults: suite)
         #expect(s.addHidden("div.one", for: .hulu) == .added && s.addHidden("div.one", for: .hulu) == .alreadyThere)
         #expect(s.addHidden("}{", for: .hulu) == .invalid && s.addHidden("div.x", for: .jiohotstar) == .unsupported)

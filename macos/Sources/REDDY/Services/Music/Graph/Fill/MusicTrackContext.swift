@@ -31,13 +31,18 @@ actor MusicTrackContextReader {
     private let capacity: Int
     init(store: any MusicGraphStoring, capacity: Int = 2_000) { self.store = store; self.capacity = max(50, capacity) }
 
+    private static let linked: Set<MusicPredicate> = [.composedBy, .musicDirectedBy, .writtenBy, .performedBy, .featuredIn, .trackOn]
+
     func context(for song: MusicEntityID) async -> MusicTrackContext {
         if let c = cache[song] { return c }
         let live = (try? await store.resolve(song)) ?? song
         var ctx = MusicTrackContext(song: live)
         let edges = (try? await store.edges(of: live, predicate: nil, direction: .outgoing, limit: 60)) ?? []
+        // The people, film and albums a song points at are read in one batch; the film's cast and the like further down fall back to single reads.
+        let known = Locked<[MusicEntityID: MusicEntitySnapshot]>((try? await store.entities(edges.filter { !$0.tombstone && Self.linked.contains($0.predicate) }.map(\.object))) ?? [:])
         func link(_ k: MusicConnectionKind, _ id: MusicEntityID, role: MusicRole?) async -> MusicConnection? {
-            guard let s = try? await store.entity(id), s.state == .live, !MusicLinkMatrix.isVariousArtists(s.name) else { return nil }
+            if known.value[id] == nil, let one = try? await store.entity(id) { known.withLock { $0[id] = one } }
+            guard let s = known.value[id], s.state == .live, !MusicLinkMatrix.isVariousArtists(s.name) else { return nil }
             return MusicConnection(kind: k, target: s.id, name: s.name, role: role, imageRef: s.imageRef, year: s.year, count: 1, derived: false)
         }
         for e in edges where !e.tombstone {
@@ -80,7 +85,22 @@ actor MusicTrackContextReader {
     /// Several songs at once, in order (each is one cached read).
     func contexts(for songs: [MusicEntityID]) async -> [MusicEntityID: MusicTrackContext] {
         var out: [MusicEntityID: MusicTrackContext] = [:]
-        for s in songs { out[s] = await context(for: s) }
+        for s in songs { if let c = cache[s] { out[s] = c } }
+        // Songs not held yet are read a few at a time (the store reads on several connections); the actor keeps the cache consistent.
+        let missing = songs.filter { out[$0] == nil }
+        var next = 0
+        while next < missing.count {
+            let batch = Array(missing[next..<min(next + 6, missing.count)])
+            next += batch.count
+            let got = await withTaskGroup(of: (MusicEntityID, MusicTrackContext).self) { g -> [(MusicEntityID, MusicTrackContext)] in
+                for s in batch { g.addTask { (s, await self.context(for: s)) } }
+                var r: [(MusicEntityID, MusicTrackContext)] = []
+                for await x in g { r.append(x) }
+                return r
+            }
+            for (s, c) in got { out[s] = c }
+            if Task.isCancelled { break }
+        }
         return out
     }
 

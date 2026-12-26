@@ -343,7 +343,9 @@ struct MusicLyricsRow: View {
             .padding(.horizontal, 6).padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: hAlign)
             .background(pickTint, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .opacity(e.alpha).blur(radius: e.blur).scaleEffect(e.scale, anchor: anchor)
+            // The blur radius changes in one step: animating it re-filtered every visible row on each frame of every line change.
+            .blur(radius: e.blur).animation(nil, value: e.blur)
+            .opacity(e.alpha).scaleEffect(e.scale, anchor: anchor)
             .animation(look.animation, value: e)
             .offset(y: glideOffset)
             .animation(glideAnimation, value: glideOffset == 0)

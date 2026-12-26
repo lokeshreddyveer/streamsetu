@@ -665,7 +665,7 @@ extension YTMIdentityRow {
         let s = YouTubeMusicSessionImpl(visitorData: "v")
         s.activate(cookieHeader: cookieA, visitorData: "v", dataSyncID: nil, pageID: nil)
         let client = YouTubeMusicClient(http: MusicHTTP(transport: t), session: s, sleep: { _ in })
-        let suite = try #require(UserDefaults(suiteName: "ytm.history.test." + UUID().uuidString))
+        let suite = try #require(UserDefaults.test(suiteName: "ytm.history.test." + UUID().uuidString))
         let r = await MainActor.run { YTMHistoryReporter(client: client, defaults: suite) }
         await r.progress(videoID: "v", position: 100, durationSeconds: 200)
         #expect(t.requests.isEmpty)
@@ -1063,7 +1063,7 @@ extension YTMIdentityRow {
     }
 
     @Test func choicesPersistAndSignedOutKeepsEverythingLocal() throws {
-        let suite = try #require(UserDefaults(suiteName: "ytm.source.test." + UUID().uuidString))
+        let suite = try #require(UserDefaults.test(suiteName: "ytm.source.test." + UUID().uuidString))
         let store = MusicLibrarySourceStore(defaults: suite)
         #expect(store.source == nil && store.policy == MusicPlacementPolicy())
         store.source = .youTubeMusic(accountID: "ga-9")

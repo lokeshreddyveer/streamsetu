@@ -24,7 +24,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** The person page as drawn on a television and on a phone, in two themes (Robolectric's native renderer; synthetic data, no network). Set SCREENSHOT_DIR to keep the PNG files. */
+/** The person page as drawn on a television, in two themes (Robolectric's native renderer; synthetic data, no network). Set SCREENSHOT_DIR to keep the PNG files. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = android.app.Application::class, qualifiers = "w1280dp-h720dp-mdpi")
@@ -47,8 +47,4 @@ class PersonScreenScreenshots {
 
     @Test fun tvAmoledBlue() = scene(true, Theme.AMOLED, Accent.BLUE, "tv-person-amoled-blue")
     @Test fun tvCinematicEmber() = scene(true, Theme.CINEMATIC, Accent.EMBER, "tv-person-cinematic-ember")
-    @Test fun phoneAmoledBlue() = scene(false, Theme.AMOLED, Accent.BLUE, "phone-person-amoled-blue")
-    @Test fun phoneCinematicEmber() = scene(false, Theme.CINEMATIC, Accent.EMBER, "phone-person-cinematic-ember")
-    @Test fun phoneLoadingSkeleton() = scene(false, Theme.AMOLED, Accent.BLUE, "phone-person-loading", PersonPageState())
-    @Test fun phoneOfflineFallback() = scene(false, Theme.AMOLED, Accent.BLUE, "phone-person-fallback", PersonSamples.full.copy(info = null, fullList = false, note = app.streamsetu.tv.ui.screens.PersonNotes.NO_KEY))
 }

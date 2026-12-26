@@ -231,11 +231,18 @@ enum MusicTrackCells {
         "^[\\d.,]+\\s?[kmb]$"
     ]
 
+    private static let compiled: [NSRegularExpression] = patterns.compactMap { try? NSRegularExpression(pattern: $0, options: .caseInsensitive) }
+    /// Answers already worked out: the same names come round on every render of every list.
+    private static let seen = MusicBoundedMemo<String, Bool>(capacity: 4096)
+
     /// True for a date, a "3 years ago", a view or play count: text a source puts where an artist belongs on video results.
     static func looksLikeDateOrCount(_ s: String) -> Bool {
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty else { return false }
-        return patterns.contains { t.range(of: $0, options: [.regularExpression, .caseInsensitive]) != nil }
+        return seen.value(for: t) {
+            let whole = NSRange(t.startIndex..., in: t)
+            return compiled.contains { $0.firstMatch(in: t, range: whole) != nil }
+        }
     }
 
     /// The credits worth showing: never a date or a count.

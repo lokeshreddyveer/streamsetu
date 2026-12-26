@@ -110,6 +110,18 @@ enum StartTile: CaseIterable, Identifiable {
 }
 
 /// True while the view is on screen and the app is in front; the slow loops below stop otherwise, so they cost nothing in the background.
+/// The button's light sweep lasts 1.1 s of every 4: it is drawn at 30 times a second during the sweep and not at all in between (a plain 30 Hz timeline kept ticking through the other 2.9 s).
+private struct SweepSchedule: TimelineSchedule {
+    var paused: Bool
+    func entries(from start: Date, mode: Mode) -> AnySequence<Date> {
+        if paused { return AnySequence([start]) }          // off screen, or the app is not in front: one frame, then nothing
+        return AnySequence(sequence(first: start) { d in
+            let p = d.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4)
+            return p + 1.0 / 30 < 1.1 ? d.addingTimeInterval(1.0 / 30) : d.addingTimeInterval(4 - p)
+        })
+    }
+}
+
 private struct LiveLoop: ViewModifier {
     @Binding var running: Bool
     @Environment(\.scenePhase) private var phase
@@ -131,7 +143,7 @@ struct StartBackdrop: View {
     @State private var running = false
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !running)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 15, paused: reduceMotion || !running)) { context in
             let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
             GeometryReader { g in
                 let short = min(g.size.width, g.size.height)
@@ -152,16 +164,17 @@ struct StartBackdrop: View {
     }
 
     /// A soft, slightly curved band of light that crosses the screen for two seconds out of every eight.
-    private func ribbon(t: TimeInterval, size: CGSize) -> some View {
+    @ViewBuilder private func ribbon(t: TimeInterval, size: CGSize) -> some View {
         let cycle = t.truncatingRemainder(dividingBy: 8) / 2.4          // 0...1 while it crosses, then rests off screen
         let x = -0.4 + 1.8 * min(cycle, 1.2)
-        return Capsule()
+        // Not built at all while it rests off screen (a blurred layer at zero opacity was still drawn).
+        if cycle < 1.15 { Capsule()
             .fill(LinearGradient(colors: [.clear, palette.glow.opacity(0.07), .white.opacity(0.035), palette.glow.opacity(0.07), .clear], startPoint: .leading, endPoint: .trailing))
             .frame(width: size.width * 0.35, height: max(size.width, size.height) * 1.6)
             .rotationEffect(.degrees(24))
             .blur(radius: 30)
             .position(x: size.width * x, y: size.height * 0.45)
-            .opacity(cycle < 1.15 ? 1 : 0)
+            .opacity(1) }
     }
 }
 
@@ -508,7 +521,7 @@ struct StartPrimaryStyle: ButtonStyle {
                     shape.fill(ColorTokens.accentDefault)
                         .overlay {
                             if enabled && !busy && !reduceMotion {
-                                TimelineView(.animation(minimumInterval: 1 / 30, paused: !running)) { context in
+                                TimelineView(SweepSchedule(paused: !running)) { context in
                                     let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 4) / 1.1
                                     GeometryReader { g in
                                         LinearGradient(colors: [.clear, .white.opacity(0.28), .clear], startPoint: .leading, endPoint: .trailing)
@@ -534,8 +547,9 @@ struct StartPrimaryStyle: ButtonStyle {
 struct DotWave: View {
     var color: Color = .white
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var running = false
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || !running)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             HStack(spacing: 4) {
                 ForEach(0..<3) { i in
@@ -545,6 +559,7 @@ struct DotWave: View {
                 }
             }
         }
+        .modifier(LiveLoop(running: $running))          // stops while the view is off screen or the app is not in front
         .accessibilityHidden(true)
     }
 }

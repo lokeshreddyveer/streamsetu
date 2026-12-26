@@ -6,7 +6,7 @@ import Photos
 @Suite struct ViewingLimitTests {
     private var cal: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
     private func at(_ day: Int, _ h: Int, _ m: Int = 0) -> Date { cal.date(from: DateComponents(year: 2026, month: 10, day: day, hour: h, minute: m))! }
-    private func fresh() -> ViewingLimits { ViewingLimits(defaults: UserDefaults(suiteName: "limits-\(UUID().uuidString)")!, calendar: cal) }
+    private func fresh() -> ViewingLimits { ViewingLimits(defaults: UserDefaults.test(suiteName: "limits-\(UUID().uuidString)")!, calendar: cal) }
 
     @Test func noLimitMeansNothingBlocks() {
         let l = fresh()

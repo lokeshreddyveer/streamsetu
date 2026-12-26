@@ -79,7 +79,7 @@ import Foundation
     }
 
     @Test func theViewChoiceIsRememberedPerProfile() {
-        let d = UserDefaults(suiteName: "fr-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "fr-\(UUID().uuidString)")!
         #expect(FolderViewMode.load(.movie, profile: "a", defaults: d) == .folders)
         FolderViewMode.save(.grid, .movie, profile: "a", defaults: d)
         #expect(FolderViewMode.load(.movie, profile: "a", defaults: d) == .grid)

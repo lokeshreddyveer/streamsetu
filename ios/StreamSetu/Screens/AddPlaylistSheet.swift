@@ -262,6 +262,7 @@ struct AddPlaylistSheet: View {
             // The check draws itself, then the sheet closes.
             withAnimation(.easeOut(duration: 0.2)) { connected = true }
             try? await Task.sleep(for: .milliseconds(reduceMotion ? 500 : 900))
+            if let file = vm.fileURL { try? FileManager.default.removeItem(at: file) }          // the playlist has been read; the temporary copy goes
             state.reload(); router.pendingAdd = nil; dismiss()
         }
     }
@@ -269,13 +270,19 @@ struct AddPlaylistSheet: View {
     /// Files from the picker are only readable inside a security scope, so copy the file into the app's own folder first.
     private func pick(_ url: URL) {
         let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let dest = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
-        do {
-            try FileManager.default.copyItem(at: url, to: dest)
-            vm.fileURL = dest
-            if vm.name.isEmpty { vm.name = url.deletingPathExtension().lastPathComponent }
-        } catch { vm.error = "That file could not be read." }
+        if let old = vm.fileURL { try? FileManager.default.removeItem(at: old) }          // an earlier pick is not kept
+        // The copy (a playlist file can be large) is made off the main thread; the access to the picked file is held until it is done.
+        Task {
+            let copied = await Task.detached { () -> Bool in
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                do { try FileManager.default.copyItem(at: url, to: dest); return true } catch { return false }
+            }.value
+            if copied {
+                vm.fileURL = dest
+                if vm.name.isEmpty { vm.name = url.deletingPathExtension().lastPathComponent }
+            } else { vm.error = "That file could not be read." }
+        }
     }
 
     /// A tile or paste on the welcome screen comes first (it was just chosen); otherwise a link or file opened from outside fills the

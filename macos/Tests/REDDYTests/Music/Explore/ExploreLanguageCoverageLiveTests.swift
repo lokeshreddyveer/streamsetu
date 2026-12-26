@@ -28,7 +28,7 @@ struct ExploreLanguageCoverageLiveTests {
 
     @Test func coverageByLanguage() async {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("covlive-\(UUID().uuidString)", isDirectory: true)
-        let suite = "covlive.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "covlive.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in [ITunesChartsDiscoveryProvider.id, JioSaavnDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id, ExploreCapabilityRegistry.spotifyRegistryID] { hub.registry.setEnabled(true, id: id) }

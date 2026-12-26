@@ -72,28 +72,19 @@ private struct MetadataLandedModifier: ViewModifier {
     }
 }
 
-/// Decides when a "the catalog changed" publish may go out: not more often than `minInterval`, only when something on screen changed, and not while the list is being scrolled
-/// (the change is held and offered again by `retry`). Pure, with the time passed in.
-struct LandedPublishGate {
-    var minInterval: TimeInterval
-    private(set) var last: TimeInterval = -.infinity
-    private(set) var pending = false
-    init(minInterval: TimeInterval) { self.minInterval = minInterval }
-
-    /// A batch of landed titles arrived. `changedVisible`: at least one is on screen. Returns true when the screen should refresh now.
-    mutating func offer(now: TimeInterval, changedVisible: Bool, busy: Bool) -> Bool {
-        if changedVisible { pending = true }
-        return release(now: now, busy: busy)
+/// Posters and ratings the background matcher found after a list was built. Lists are not reloaded when artwork lands (that reloaded every screen, Home's whole mix
+/// included, up to every 30 seconds while matching ran): a tile on screen patches itself (`onMetadataLanded`), and a tile that appears later reads its new poster and
+/// rating here. Bounded (NSCache evicts under memory pressure); thread-safe.
+enum LandedArtwork {
+    private nonisolated(unsafe) static let posters: NSCache<NSString, NSString> = { let c = NSCache<NSString, NSString>(); c.countLimit = 20_000; return c }()
+    private nonisolated(unsafe) static let ratings: NSCache<NSString, NSNumber> = { let c = NSCache<NSString, NSNumber>(); c.countLimit = 20_000; return c }()
+    nonisolated static func poster(for id: String?) -> String? { id.flatMap { posters.object(forKey: $0 as NSString) as String? } }
+    nonisolated static func rating(for id: String?) -> Double? { id.flatMap { ratings.object(forKey: $0 as NSString)?.doubleValue } }
+    nonisolated static func set(poster: String?, rating: Double?, for id: String) {
+        if let poster, !poster.isEmpty { posters.setObject(poster as NSString, forKey: id as NSString) }
+        if let rating { ratings.setObject(NSNumber(value: rating), forKey: id as NSString) }
     }
-
-    /// Asks again for a change that was held back.
-    mutating func retry(now: TimeInterval, busy: Bool) -> Bool { release(now: now, busy: busy) }
-
-    private mutating func release(now: TimeInterval, busy: Bool) -> Bool {
-        guard pending, !busy, now - last >= minInterval else { return false }
-        pending = false; last = now
-        return true
-    }
+    nonisolated static func removeAll() { posters.removeAllObjects(); ratings.removeAllObjects() }
 }
 
 private struct PrioritizeArtwork: ViewModifier {

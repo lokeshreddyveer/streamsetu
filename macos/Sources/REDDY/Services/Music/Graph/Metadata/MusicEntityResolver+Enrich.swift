@@ -37,7 +37,7 @@ extension MusicEntityResolver {
     func enrichAlbum(_ album: MusicAlbum, tracks: [MusicTrack] = [], hints: MusicAlbumHints = MusicAlbumHints()) async -> MusicMetadataOutcome {
         guard let rel = try? await index.mint(MusicGraphAdapters.plan(for: album)) else { return MusicMetadataOutcome() }
         // Local, instant: the saved tracks exist as recordings so the MusicBrainz tracklist can bind to them.
-        for t in tracks.prefix(200) { _ = try? await index.mint(MusicGraphAdapters.plan(for: t)) }
+        _ = try? await index.mintAll(tracks.prefix(200).map { MusicGraphAdapters.plan(for: $0) })          // two transactions for all of them, not two each
         return await enrichRelease(rel, MusicAlbumFacts(album, tracks: tracks), hints: hints)
     }
 
@@ -82,10 +82,10 @@ extension MusicEntityResolver {
         composers += album.artists
         let hint = MusicResolutionScoring.FilmHint(title: title, year: gYear ?? MusicGraphAdapters.year(album.releaseDate), yearTrusted: gYear != nil, language: hints.language,
                                                    composers: Array(NSOrderedSet(array: composers)) as? [String] ?? composers, starring: hints.starring)
-        if let (film, scored) = await resolveFilm(hint: hint, result: &result) {
+        if let (film, scored, tied) = await resolveFilm(hint: hint, result: &result) {
             let subject = group ?? rel
             result.linkedFilm = film
-            await writeSoundtrackEdge(subject: subject, film: film, scored: scored, dub: hints.language, result: &result)
+            await writeSoundtrackEdge(subject: subject, film: film, scored: scored, ambiguous: tied, dub: hints.language, result: &result)
             try? await store.setCacheState(entity: rel, facet: "filmLink", source: .matcher, outcome: .ok, ttl: 30 * 86_400, etag: nil, matcherVersion: MusicResolutionScoring.matcherVersion)
         } else if !Task.isCancelled && result.failed.isEmpty {
             try? await store.setCacheState(entity: rel, facet: "filmLink", source: .matcher, outcome: .empty, ttl: 7 * 86_400, etag: nil, matcherVersion: MusicResolutionScoring.matcherVersion)
@@ -207,7 +207,7 @@ extension MusicEntityResolver {
 
     /// The film a soundtrack belongs to, through the chain Wikidata, Wikipedia (including the soundtrack article), IMDb and TMDB (optional, last).
     /// Returns nil when no candidate reaches the probable band. Two candidates in the merge band are an ambiguity and are both returned as conflicted.
-    private func resolveFilm(hint: MusicResolutionScoring.FilmHint, result: inout MusicMetadataOutcome) async -> (MusicEntityID, MusicResolutionScoring.Scored)? {
+    private func resolveFilm(hint: MusicResolutionScoring.FilmHint, result: inout MusicMetadataOutcome) async -> (MusicEntityID, MusicResolutionScoring.Scored, [(MusicEntityID, MusicResolutionScoring.Scored)]?)? {
         var cands: [FilmCandidate] = []
         func add(_ b: MusicClaimBatch, _ src: MusicSourceID) {
             for d in b.drafts where d.entity.kind == .film {
@@ -263,12 +263,13 @@ extension MusicEntityResolver {
         result.linkedFilm = best.0
         // Two different films both in the merge band: an ambiguity (remake, dub, same title), kept as conflicted, never merged.
         let strong = scored.filter { $0.1.decision == .merge && $0.0 != best.0 }
-        if best.1.decision == .merge, !strong.isEmpty { result.stale = result.stale || false; ambiguous = [best] + strong }
-        return best
+        // The tie travels with the answer (not in actor state), so two resolutions running at once cannot write each other's ambiguity.
+        let tied: [(MusicEntityID, MusicResolutionScoring.Scored)]? = best.1.decision == .merge && !strong.isEmpty ? [best] + strong : nil
+        return (best.0, best.1, tied)
     }
 
     /// Writes the soundtrack edge: always `inferred` here (a matcher claim, never `stated`), with the signals as the evidence list.
-    private func writeSoundtrackEdge(subject: MusicEntityID, film: MusicEntityID, scored: MusicResolutionScoring.Scored, dub: String?, result: inout MusicMetadataOutcome) async {
+    private func writeSoundtrackEdge(subject: MusicEntityID, film: MusicEntityID, scored: MusicResolutionScoring.Scored, ambiguous: [(MusicEntityID, MusicResolutionScoring.Scored)]?, dub: String?, result: inout MusicMetadataOutcome) async {
         let decision = scored.decision
         let conf: Float = decision == .merge ? min(0.99, scored.score) : 0.6
         var attrs = EdgeAttributes()
@@ -284,7 +285,6 @@ extension MusicEntityResolver {
                 try? await store.setFact(MusicProvenance(source: .matcher, sourceRef: "ambiguous", retrievedAt: now(), license: .derived, score: 0.9, matcherVersion: MusicResolutionScoring.matcherVersion,
                                                          evidence: ["ambiguous-with-other-film"], stance: .contradicts), for: e.key)
             }
-            ambiguous = nil
             result.edgesWritten += amb.count
             return
         }

@@ -77,7 +77,7 @@ extension Tag { @Tag static var perfBench: Self }
         }
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("perf-bench-art-\(UUID().uuidString)")
         let art = ArtworkService(cache: ImageCache(root: root, http: HTTPClient()))
-        let state = AppState(container: c, defaults: UserDefaults(suiteName: "perf-\(UUID().uuidString)")!)
+        let state = AppState(container: c, defaults: UserDefaults.test(suiteName: "perf-\(UUID().uuidString)")!)
         state.reload(); state.loaded = true
         let w = World(c: c, state: state, artwork: art, src: src, dbPath: path, artRoot: root); world = w
         let sizeMB = ((try? FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) ?? 0) / 1_048_576
@@ -188,7 +188,7 @@ extension Tag { @Tag static var perfBench: Self }
         for _ in 0..<5 { open.append(try Self.ms { _ = try AppContainer(databasePath: w.dbPath, credentials: InMemoryCredentialStore()) }) }
         Self.record("startup", "AppContainer init on populated DB (main actor, includes migrations check, token cleanup, privacy purge)", Self.stats(open))
         var boot: [Double] = []
-        for _ in 0..<5 { let st = AppState(container: w.c, defaults: UserDefaults(suiteName: "perf-\(UUID().uuidString)")!); boot.append(await Self.msA { await st.start() }) }
+        for _ in 0..<5 { let st = AppState(container: w.c, defaults: UserDefaults.test(suiteName: "perf-\(UUID().uuidString)")!); boot.append(await Self.msA { await st.start() }) }
         Self.record("startup", "AppState.start() to loaded (reload on main + observers)", Self.stats(boot))
         // guide hub refresh pass with nothing due (signpost GuideHubRefresh)
         var hub: [Double] = []
@@ -295,6 +295,36 @@ extension Tag { @Tag static var perfBench: Self }
         }
         Self.record("home_tail", "longest gap after switching to Home", Self.stats(gaps))
         win.orderOut(nil)
+    }
+
+    // MARK: 8. a resume point saved while posters are on screen (Batch 1): how many tiles draw again per save
+    @Test func progressSaveRedraws() async throws {
+        let w = try Self.makeWorld(); _ = NSApplication.shared
+        UserDefaults.app.set(true, forKey: "settings.reducemotion"); defer { UserDefaults.app.removeObject(forKey: "settings.reducemotion") }
+        func pump(_ s: Double) async { let end = CFAbsoluteTimeGetCurrent() + s; while CFAbsoluteTimeGetCurrent() < end { try? await Task.sleep(nanoseconds: 5_000_000); Self.pump(0.001) } }
+        for tab in [AppTab.home, .movies] {
+            let router = AppRouter(); router.navigate(tab, nil)
+            let view = ContentRouter().environment(w.state).environment(router).environment(\.container, w.c).environment(\.artwork, w.artwork).environment(w.c.settings).reddyTheme(w.c.settings).background(ColorTokens.background)
+            let size = CGSize(width: 1100, height: 760)
+            let host = NSHostingView(rootView: AnyView(view.frame(width: size.width, height: size.height))); host.frame = NSRect(origin: .zero, size: size)
+            let win = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: .borderless, backing: .buffered, defer: false)
+            win.contentView = host; win.setFrameOrigin(NSPoint(x: 12 - size.width, y: 40)); win.orderFrontRegardless()
+            host.layoutSubtreeIfNeeded(); await pump(2.0)
+            Perf.resetCounters(); Perf.collecting = true
+            let onScreen = Perf.counts()["TileBody"] ?? 0
+            var perSave: [Double] = []
+            for i in 0..<10 {
+                let before = Perf.counts()["TileBody"] ?? 0
+                try w.c.historyRepo.saveProgress(WatchProgress(itemID: "m19999", kind: .movie, seriesID: nil, positionSeconds: 600 + Double(i) * 60, durationSeconds: 6000, updatedAt: Date(), completed: false))
+                w.state.reloadWatched(); await w.state.settleWatched()
+                host.layoutSubtreeIfNeeded(); host.displayIfNeeded(); await pump(0.3)
+                perSave.append(Double((Perf.counts()["TileBody"] ?? 0) - before))
+            }
+            Perf.collecting = false
+            Self.record("progress_save", "\(tab): tile bodies per resume save", Self.stats(perSave))
+            Self.record("progress_save", "\(tab): tiles counted before saving", ["n": Double(onScreen)])
+            win.orderOut(nil)
+        }
     }
 
     // MARK: 4b. DB on the main thread, through the app-level paths that were moved off main (reloadAsync, reloadWatched, folder open)

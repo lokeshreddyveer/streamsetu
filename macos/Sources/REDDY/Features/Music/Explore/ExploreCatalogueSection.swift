@@ -25,6 +25,8 @@ struct ExploreCatalogueSection: View {
     @State private var tags: [(name: String, count: Int)] = []
     @State private var total = 0
     @State private var loading = false
+    /// Counts the loads started: a load that is no longer the latest leaves `loading` and the lists alone (its filter was changed while it ran).
+    @State private var loadGen = 0
     @State private var failed = false
     @State private var finished = false
     @State private var loadedKey = ""
@@ -86,20 +88,28 @@ struct ExploreCatalogueSection: View {
     private var token: String { [(category?.id ?? "") + (language?.rawValue ?? ""), kind.rawValue, type ?? "", genre ?? "", era.map(String.init) ?? "", String(window), scopeTags.joined(separator: ","), baseType ?? "", instrumental.map { $0 ? "i" : "v" } ?? ""].joined(separator: "|") }
 
     private func load(more: Bool) {
-        guard !loading else { return }
+        // "Show more" waits for the load in flight; a new filter (not `more`) starts afresh and the load it replaces is ignored when it ends.
+        guard !loading || !more else { return }
+        loadGen += 1
+        let gen = loadGen
         loading = true; failed = false
         let q = base(offset: more ? (kind == .albums ? albums.count : kind == .songs ? songs.count : newReleases.count) : 0), k = kind, t = token
         Task {
             do {
                 let page = try await model.catalogueLoader(q, k)
-                guard t == token else { loading = false; return }
+                guard t == token, gen == loadGen else { return }
                 if k == .newReleases { newReleases = more ? newReleases + page.albums.filter { a in !newReleases.contains { $0.id == a.id } } : page.albums }
                 else if k == .albums {
                     albums = more ? albums + page.albums.filter { a in !albums.contains { $0.id == a.id } } : page.albums
                     if !more { artists = page.artists; tags = page.tags } else { for a in page.artists where !artists.contains(where: { $0.name == a.name }) { artists.append(a) } }
                 } else { songs = more ? songs + page.songs.filter { s in !songs.contains { $0.id == s.id } } : page.songs }
                 total = page.total; finished = page.albums.count + page.songs.count < ExploreCatalogue.pageSize || (k == .newReleases && newReleases.count >= page.total)
-            } catch { if t == token { if k == .newReleases && !more { noNew = true; kind = .albums; loading = false; return }; if !more { albums = []; songs = []; artists = []; newReleases = []; if isTagOnly { nothing = true } }; failed = !more; finished = true } }
+            } catch {
+                guard t == token, gen == loadGen else { return }
+                if k == .newReleases && !more { noNew = true; kind = .albums; loading = false; return }
+                if !more { albums = []; songs = []; artists = []; newReleases = []; if isTagOnly { nothing = true } }
+                failed = !more; finished = true
+            }
             loading = false; loadedKey = t
         }
     }

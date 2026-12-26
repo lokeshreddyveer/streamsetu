@@ -35,7 +35,7 @@ import AppKit
         guard let dir = ProcessInfo.processInfo.environment["PODCAST_SHOTS"] else { return }
         _ = NSApplication.shared
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-        let d = UserDefaults(suiteName: "podcast.shots.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "podcast.shots.\(UUID())")!
         let xml = Self.feedXML()
         let search = #"{"results":[\#((1...10).map { #"{"collectionName":"Garden Show \#($0)","artistName":"Author \#($0)","feedUrl":"https://f.example/\#($0)"}"# }.joined(separator: ","))]}"#
         let service = PodcastService(defaults: d, fetch: { url in Data((url.host == "itunes.apple.com" ? search : xml).utf8) })

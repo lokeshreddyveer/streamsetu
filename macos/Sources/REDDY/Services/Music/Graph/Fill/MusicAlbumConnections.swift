@@ -42,9 +42,10 @@ enum MusicAlbumConnections {
                 if let o = try? await store.entity(other), let l = o.lang, !l.isEmpty, l != snap.lang { editions.append(other) }
             }
         }
+        let hidden = Set(MusicAlbumPrefs.load().hidden)   // an edition the person hid is not offered here either; read once per build, not once per shelf
         func tiles(_ ids: [MusicEntityID], exclude: Set<MusicEntityID>, caption: ((MusicEntitySnapshot) -> String)? = nil) async -> [MusicFillTile] {
             var seen = exclude, out: [MusicFillTile] = []
-            let hidden = Set(MusicAlbumPrefs.load().hidden)   // an edition the person hid is not offered here either
+            await r.warm(ids)
             for e in ids where !hidden.contains(e.rawValue) && seen.insert(e).inserted {
                 guard let (t, n) = await r.tile(e, kind: .album) else { continue }
                 var tile = t

@@ -10,17 +10,25 @@ struct RootView: View {
     @State private var barHeight: CGFloat = 0
     /// What the scrolling page tells the bars (the bottom one shrinks to a pill, the top buttons fold into the title). iPhone only.
     @State private var chrome = ScrollChrome()
+    /// The Movies and Series lists (folder, filters, loaded pages, place, open pages). Kept here, above both layouts: the iPad's sidebar builds its screen
+    /// again on every switch, and a Split View that narrows the window swaps the sidebar for the iPhone navigation.
+    /// What the other iPad destinations keep between builds (open pages, places, choices); see `ScreenMemory`.
+    @State private var memory = ScreenMemory()
+    @State private var movies = LibraryModel(kind: .movie)
+    @State private var series = LibraryModel(kind: .series)
 
     /// iPhone: five screens, so Movies and Series stay on the bar instead of falling into "More". The system tab bar is not used at
     /// all (it keeps a grey strip behind a custom bar); this switches between the screens itself and draws the floating bar.
     /// A screen is created the first time it is opened and then kept, so its scroll position and open pages are remembered.
     @ViewBuilder private var compactTabs: some View {
+        let _ = Perf.collecting ? Perf.bump("RootCompactTabs") : ()
         @Bindable var router = router
         ZStack {
             ForEach(compactOrder, id: \.self) { tab in
                 if visited.contains(tab) || router.tab == tab {
                     compactScreen(tab)
                         .id(router.rootResets[tab, default: 0])          // a second tap on its own tab rebuilds it, which closes whatever was opened inside
+                        .environment(\.atlasHidden, router.tab != tab)
                         .environment(\.tabActive, router.tab == tab)          // a hidden tab keeps its state but stops its timers, slideshows and polling
                         .opacity(router.tab == tab ? 1 : 0)
                         .allowsHitTesting(router.tab == tab)
@@ -39,7 +47,7 @@ struct RootView: View {
         .contentMargins(.bottom, barHeight, for: .scrollContent)
         .overlay(alignment: .bottom) {
             VStack(spacing: 6) { MiniPlayerBar(); CompactTabBar(selection: $router.tab) }
-                .onGeometryChange(for: CGFloat.self) { $0.size.height + 6 } action: { if !chrome.barCollapsed { barHeight = $0 } }          // the room pages leave is for the full bar; it must not change while the bar is a pill
+                .onGeometryChange(for: CGFloat.self) { $0.size.height + 6 } action: { if !chrome.barCollapsed, barHeight != $0 { Perf.event("barHeight", "\(barHeight) -> \($0)"); barHeight = $0 } }          // the room pages leave is for the full bar; it must not change while the bar is a pill
         }
         .environment(chrome)          // after the overlay, so the bar reaches it too
     }
@@ -58,8 +66,8 @@ struct RootView: View {
         switch tab {
         case .home: HomeView()
         case .live: LiveTVView()
-        case .movies: LibraryView(kind: .movie)
-        case .series: LibraryView(kind: .series)
+        case .movies: LibraryView(kind: .movie, model: movies).id(ObjectIdentifier(movies))          // a new list (a second tap on the tab) is a new screen
+        case .series: LibraryView(kind: .series, model: series).id(ObjectIdentifier(series))
         default: MoreTab()
         }
     }
@@ -71,13 +79,22 @@ struct RootView: View {
     @State private var picked = ProfilePicked.done
 
     var body: some View {
+        let _ = Perf.collecting ? Perf.bump("RootBody") : ()
+        let _ = Perf.event("RootBody")
         @Bindable var router = router
         Group {
             if state.needsOnboarding {
                 OnboardingView()
             } else {
-                if usesSidebar { IPadShell(barHeight: $barHeight) } else { compactTabs }
+                if usesSidebar { IPadShell(barHeight: $barHeight, movies: movies, series: series) } else { compactTabs }
             }
+        }
+        .environment(\.screenMemory, memory)
+        .onAppear { router.onReset = { [memory] in memory.reset($0) } }
+        .onChange(of: router.rootResets) { old, new in
+            // A second tap on Movies or Series goes back to its start (no page open, all titles, at the top), as the rebuilt screen did when it owned its list.
+            if old[.movies, default: 0] != new[.movies, default: 0] { movies = LibraryModel(kind: .movie) }
+            if old[.series, default: 0] != new[.series, default: 0] { series = LibraryModel(kind: .series) }
         }
         .onChange(of: usesSidebar, initial: true) { _, v in
             router.sidebar = v
@@ -87,11 +104,13 @@ struct RootView: View {
         .loggingNotice()
         // Short messages ("Refreshing your library…") rise in at the bottom, above the tab bar.
         .overlay(alignment: .bottom) { ToastHost(center: state.toasts).padding(.bottom, barHeight + 8) }
-        .background(ColorTokens.background)
+        .background(CinematicBackground(color: ColorTokens.background))          // a vignette behind the pages
         // Setu, the assistant: a round sparkles button above the bars (hidden in kids mode, on the welcome screens, and while a keyboard is up).
         .overlay {
             if let container, !state.needsOnboarding {
-                AssistantBubble(container: container, bottomInset: barHeight + 8, receded: chrome.barCollapsed,
+                // The bar's collapsed state is read inside ChromeReader, so a scroll that folds the bar redraws the bubble and not this whole root view.
+                ChromeReader(chrome: chrome) { receded in
+                AssistantBubble(container: container, bottomInset: barHeight + 8, receded: receded,
                                 open: { item in DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { router.pendingAssistantItem = item } },          // the chat sheet closes first (one sheet at a time)
                                 look: { (screen: iosScreenName, item: nil, search: nil) },
                                 perform: { p in
@@ -100,6 +119,7 @@ struct RootView: View {
                                     default: return await container.perform(p, state: state)
                                     }
                                 })
+                }
             }
         }
         .overlay { if let container { ViewingBlockOverlay(container: container) } }
@@ -112,6 +132,13 @@ struct RootView: View {
         .modifier(PlayerCover(active: true))
         .atlasShowMeHost()
     }
+}
+
+/// Reads whether the bottom bar is folded and hands it to `content`. Kept as its own view so only it depends on the scroll-driven state.
+private struct ChromeReader<Content: View>: View {
+    let chrome: ScrollChrome
+    @ViewBuilder let content: (_ barCollapsed: Bool) -> Content
+    var body: some View { content(chrome.barCollapsed) }
 }
 
 /// Keeps the theme's state in step with the system: Increase Contrast. Kept apart from RootView.body, which the compiler cannot type-check in reasonable time with more on it.
@@ -214,6 +241,7 @@ struct CompactTabBar: View {
     /// running is not started again; the person is told so.
     private func registerTap(_ tab: IOSRouter.Tab) {
         let now = Date()
+        Perf.event("tabTap", "\(tab) selected=\(selection == tab)")
         recentTaps = Array((recentTaps + [(tab: tab, at: now)]).filter { now.timeIntervalSince($0.at) <= 1.0 }.suffix(3))
         guard recentTaps.count == 3, recentTaps.allSatisfy({ $0.tab == tab }) else { return }
         recentTaps = []
@@ -221,6 +249,7 @@ struct CompactTabBar: View {
             state.toasts.show("Your library is already refreshing.", symbol: "arrow.triangle.2.circlepath")
             return
         }
+        Perf.event("tripleTapRefresh", "\(tab)")
         if let id = state.activeSourceID { state.sync(id) } else { state.syncAll() }
         refreshCount += 1
         state.toasts.show("Refreshing your library…", symbol: "arrow.triangle.2.circlepath")

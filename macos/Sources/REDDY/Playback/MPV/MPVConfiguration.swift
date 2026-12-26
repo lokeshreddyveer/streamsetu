@@ -2,7 +2,10 @@ import Foundation
 
 struct MPVConfiguration: Sendable {
     var hardwareDecoding = HardwareDecoding.automatic
+    /// Every frame is treated as interlaced (`deinterlace=yes`).
     var deinterlace = false
+    /// Only pictures marked as interlaced are deinterlaced (`deinterlace=auto`); ignored while `deinterlace` is on.
+    var deinterlaceAutomatic = false
     /// `hls-bitrate`: "no" lets mpv choose, "max"/"min" pin the highest/lowest variant of an adaptive stream.
     var hlsBitrate = "no"
     var cacheSeconds = 10
@@ -30,6 +33,11 @@ struct MPVConfiguration: Sendable {
         ("load-positioning", "no"), ("load-select", "no"), ("load-commands", "no"), ("load-console", "no"), ("load-context-menu", "no"),
     ]
 
+    /// What a film or an episode preloads: about two minutes ahead, within these byte caps, and up to the second cap of what was just played.
+    static let onDemandAheadSeconds = 120
+    static let onDemandAheadBytes = "256MiB"
+    static let onDemandBehindBytes = "128MiB"
+
     /// Option name/value pairs applied before `mpv_initialize`.
     var options: [(String, String)] {
         var o: [(String, String)] = Self.isolationOptions + [
@@ -43,7 +51,7 @@ struct MPVConfiguration: Sendable {
             ("cache", "yes"),
             ("demuxer-max-bytes", "64MiB"),
             ("cache-secs", String(cacheSeconds)),
-            ("deinterlace", deinterlace ? "yes" : "no"),
+            ("deinterlace", deinterlace ? "yes" : (deinterlaceAutomatic ? "auto" : "no")),
             ("network-timeout", "20"),
             ("user-agent", requestHeaders["User-Agent"] ?? "VLC/3.0.20 LibVLC/3.0.20"),
         ]
@@ -56,6 +64,12 @@ struct MPVConfiguration: Sendable {
         // Reconnect by itself when the provider drops the connection, which IPTV servers do often, instead of stalling.
         o.append(("stream-lavf-o", "reconnect=1,reconnect_streamed=1,reconnect_on_network_error=1,reconnect_delay_max=4"))
         o.append(("cache-pause-wait", String(resumeThreshold)))
+        if !isLive {
+            // A film or an episode: read well ahead and keep what was just played, so a skip forward or back lands from memory instead of a new request.
+            // mpv keeps the played part only with the seekable cache on. Sizes are byte caps, so a 4K title holds less time than a 1080p one.
+            o += [("demuxer-seekable-cache", "yes"), ("demuxer-max-bytes", Self.onDemandAheadBytes), ("demuxer-max-back-bytes", Self.onDemandBehindBytes),
+                  ("cache-secs", String(max(cacheSeconds, Self.onDemandAheadSeconds))), ("demuxer-readahead-secs", String(max(cacheSeconds, Self.onDemandAheadSeconds)))]
+        }
         if isLive && liveRewind {
             o += [("demuxer-max-bytes", "192MiB"), ("demuxer-max-back-bytes", "192MiB"), ("cache-secs", "900"), ("demuxer-readahead-secs", "900")]
         }

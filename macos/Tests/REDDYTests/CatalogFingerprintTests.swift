@@ -67,4 +67,39 @@ import Foundation
         let name = try c.db.read { try $0.queryOne("SELECT name FROM channels WHERE provider_id='2'", []) { $0.string(0) } }
         #expect(name == "Channel 2", "a saved fingerprint from another importer version does not count")
     }
+
+    @Test func aSavedLegacyFingerprintIsRecognisedOnceAndUpgraded() throws {
+        let c = try container()
+        let src = try TestSupport.makeSource(c.db)
+        let movies = (0..<30).map { TestSupport.movie(src, "\($0)", "Movie \($0)") }
+        try c.indexer.commitMovies(source: src, categories: [], movies: movies)
+        let legacy = CatalogIndexer.legacyFingerprint(categories: [], items: movies)
+        try c.db.write { try $0.execute("UPDATE catalog_fingerprints SET fingerprint=?, version=? WHERE kind='movie'", [legacy, CatalogIndexer.legacyFingerprintVersion]); try $0.execute("UPDATE movies SET title='Marked' WHERE provider_id='5'") }
+        try c.indexer.commitMovies(source: src, categories: [], movies: movies)
+        let title = try c.db.read { try $0.queryOne("SELECT title FROM movies WHERE provider_id='5'", []) { $0.string(0) } }
+        #expect(title == "Marked", "an update must not rewrite a catalog whose old fingerprint still matches")
+        let v = try c.db.read { try $0.scalarInt("SELECT version FROM catalog_fingerprints WHERE kind='movie'") }
+        #expect(v == CatalogIndexer.fingerprintVersion, "the old fingerprint was replaced by a current one")
+    }
+
+    @Test func aChangeToAnyOneFieldIsSeen() throws {
+        let c = try container()
+        let src = try TestSupport.makeSource(c.db)
+        let base = (0..<10).map { TestSupport.movie(src, "\($0)", "Movie \($0)") }
+        try c.indexer.commitMovies(source: src, categories: [], movies: base)
+        let edits: [(String, (inout Movie) -> Void)] = [
+            ("poster", { $0.posterURL = "http://img/new.jpg" }), ("backdrop", { $0.backdropURL = "http://img/b.jpg" }), ("genre", { $0.genre = "Drama" }), ("rating", { $0.rating = "9.9" }),
+            ("year", { $0.releaseYear = 1999 }), ("category", { $0.categoryName = "Other" }), ("stream", { $0.streamRef = "other-ref" }), ("overview", { $0.overview = "Changed" }),
+            ("duration", { $0.durationSeconds = 4321 }), ("added", { $0.addedAt = Date(timeIntervalSince1970: 1_000_000) }),
+        ]
+        for (name, edit) in edits {
+            try c.db.write { try $0.execute("UPDATE movies SET title='Marked' WHERE provider_id='3'") }
+            var list = base
+            edit(&list[3])
+            try c.indexer.commitMovies(source: src, categories: [], movies: list)
+            let title = try c.db.read { try $0.queryOne("SELECT title FROM movies WHERE provider_id='3'", []) { $0.string(0) } }
+            #expect(title == "Movie 3", "a change to \(name) was not noticed")
+            try c.indexer.commitMovies(source: src, categories: [], movies: base)          // back to the base list, which is also a change
+        }
+    }
 }

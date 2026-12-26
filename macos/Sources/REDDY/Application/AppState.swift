@@ -8,9 +8,9 @@ final class AppState {
     var syncProgress: [UUID: SyncProgress] = [:]
     var counts = CatalogCounts()
     /// Bumped whenever the catalog changes so open screens reload.
-    var catalogVersion = 0
+    var catalogVersion = 0 { didSet { Perf.event("catalogVersion", "\(catalogVersion)") } }
     /// Bumped by "Shuffle recommendations": Home draws a new mix. It never starts a sync and never touches playback history.
-    var shuffleTick = 0
+    var shuffleTick = 0 { didSet { Perf.event("shuffleTick", "\(shuffleTick)") } }
     func shuffleRecommendations() {
         container.smartMix.reshuffle(profile: container.profiles.activeID)
         shuffleTick += 1
@@ -22,19 +22,50 @@ final class AppState {
     /// Series that gained an episode the person has not played yet (the NEW badge).
     private(set) var newEpisodeSeriesIDs: Set<String> = []
     func hasNewEpisodes(_ seriesID: String) -> Bool { newEpisodeSeriesIDs.contains(seriesID) }
+    /// The badges read `newEpisodeSeriesIDs` themselves, so the set changing redraws them. The catalog version goes up only when the set changes after the first read:
+    /// the read made at launch finds what was already in the library (nothing changed), and bumping then made every open screen, Home's mix included, load a second time.
     func reloadNewEpisodes() {
         let service = container.newEpisodes
         Task { @MainActor in
             let ids = await Task.detached { service.seriesIDs() }.value
-            if ids != newEpisodeSeriesIDs { newEpisodeSeriesIDs = ids; catalogVersion += 1 }
+            let first = !newEpisodesRead
+            newEpisodesRead = true
+            if ids != newEpisodeSeriesIDs { newEpisodeSeriesIDs = ids; if !first { catalogVersion += 1 } }
         }
     }
+    @ObservationIgnored private var newEpisodesRead = false
     /// Movies and series watched to the end (the tick on a poster).
     private(set) var watchedIDs: Set<String> = []
     func isWatched(_ id: String) -> Bool { watchedIDs.contains(id) }
-    /// Started but not finished: the bar along the bottom of a poster.
-    private(set) var partialIDs: [String: Double] = [:]
-    func partialProgress(_ id: String) -> Double? { partialIDs[id] }
+    /// Started but not finished: the bar along the bottom of a poster. Each title read by a view gets its own small observable cell, so a resume point saved while
+    /// something plays (every few seconds) redraws only the views showing that title; one dictionary property redrew every poster on screen each time.
+    @ObservationIgnored private(set) var partialIDs: [String: Double] = [:]
+    @ObservationIgnored private var partialCells: [String: PartialProgressCell] = [:]
+    /// Goes up when the cells are dropped (see `partialCellLimit`), so a view holding a dropped cell reads a fresh one. Rare: only after thousands of titles were shown.
+    private var partialEpoch = 0
+    static let partialCellLimit = 4000
+    func partialProgress(_ id: String) -> Double? {
+        _ = partialEpoch
+        if let c = partialCells[id] { return c.value }
+        if partialCells.count >= Self.partialCellLimit { dropPartialCells() }          // bounded while browsing too, not only when a resume point changes
+        let c = PartialProgressCell(partialIDs[id])
+        partialCells[id] = c
+        return c.value
+    }
+    /// Lets every cell go. Views still holding one are told on the next turn of the main loop (the epoch is observed), so they read a current cell;
+    /// the bump is not made here because this runs inside a view body, which must not change observed state while it is being evaluated.
+    private func dropPartialCells() {
+        Perf.event("PartialCells.drop", "\(partialCells.count)")
+        partialCells = [:]
+        Task { @MainActor [weak self] in self?.partialEpoch += 1 }
+    }
+    /// How many resume cells are held (tests: the limit holds).
+    var partialCellCount: Int { partialCells.count }
+    private func applyPartial(_ partial: [String: Double]) {
+        partialIDs = partial
+        if partialCells.count > Self.partialCellLimit { partialCells = [:]; partialEpoch += 1; return }
+        for (id, c) in partialCells where c.value != partial[id] { c.value = partial[id] }
+    }
     private var watchedReloadPending = false
     /// Resume points are saved every few seconds while something plays; the posters catch up at most once every two seconds.
     func scheduleWatchedReload() {
@@ -53,14 +84,15 @@ final class AppState {
         let repo = container.historyRepo
         watchedLoad.coalesced({ ((try? repo.watchedTitleIDs()) ?? [], (try? repo.partialProgress()) ?? [:]) }) { [weak self] (ids, partial) in
             guard let self else { return }
+            Perf.event("Watched.applied", "partial=\(partial.count) changed=\(partial != partialIDs)")
             if ids != watchedIDs { watchedIDs = ids }
-            if partial != partialIDs { partialIDs = partial }
+            if partial != partialIDs { applyPartial(partial) }
         }
     }
     /// Waits for the watched-state scan started so far (tests).
     func settleWatched() async { await watchedLoad.settle() }
     /// Movies and series saved to watch later. A built-in list, kept with the person's other lists.
-    private(set) var watchLaterIDs: Set<String> = []
+    private(set) var watchLaterIDs: Set<String> = [] { didSet { if watchLaterIDs.count != oldValue.count { Perf.event("watchLater", "\(watchLaterIDs.count)") } } }
     nonisolated static let watchLaterListID = "watch-later"
     let toasts = ToastCenter()
     /// The playlist all content is scoped to. Persisted across launches; the start *page* never is.
@@ -98,11 +130,9 @@ final class AppState {
 
     @ObservationIgnored nonisolated(unsafe) private var landedObserver: NSObjectProtocol?
     deinit { if let o = landedObserver { NotificationCenter.default.removeObserver(o) } }
-    @ObservationIgnored private var landedGate = LandedPublishGate(minInterval: 30)
-    @ObservationIgnored private var landedRetry: Task<Void, Never>?
-
-    /// Artwork the background matcher wrote down: tiles on screen patch themselves in place (see `MetadataLandedHub`). The lists reload only when a title on screen changed,
-    /// at most once in half a minute, and never while the list is being scrolled (the change waits and is offered again).
+    /// Artwork the background matcher wrote down. Tiles on screen patch themselves in place (see `MetadataLandedHub`); the new posters and ratings are also kept in
+    /// `LandedArtwork` (read off the main thread) so a tile that scrolls into view later shows them. No list reloads for it: the catalog version is for catalog
+    /// changes, and bumping it here rebuilt every screen, Home's mix included, every 30 seconds while matching ran.
     private func watchLandedArtwork() {
         guard landedObserver == nil else { return }
         landedObserver = NotificationCenter.default.addObserver(forName: .titleMetadataLanded, object: nil, queue: .main) { [weak self] n in
@@ -113,29 +143,22 @@ final class AppState {
     }
 
     private func landedBatch(_ ids: [String]) {
-        let hub = MetadataLandedHub.shared
-        let up = ProcessInfo.processInfo.systemUptime
-        if landedGate.offer(now: up, changedVisible: hub.hasVisible(anyOf: ids), busy: hub.isScrolling) { catalogVersion += 1 }
-        else if landedGate.pending { scheduleLandedRetry() }
-    }
-
-    private func scheduleLandedRetry() {
-        guard landedRetry == nil else { return }
-        landedRetry = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 2_000_000_000)
-            guard let self else { return }
-            self.landedRetry = nil
-            if Task.isCancelled { return }
-            let hub = MetadataLandedHub.shared
-            if self.landedGate.retry(now: ProcessInfo.processInfo.systemUptime, busy: hub.isScrolling) { self.catalogVersion += 1 }
-            else if self.landedGate.pending { self.scheduleLandedRetry() }
+        guard !ids.isEmpty else { return }
+        let c = container
+        Task.detached(priority: .utility) {
+            for id in ids { LandedArtwork.set(poster: c.metadata.posterURL(for: id), rating: c.metadata.ratingValue(for: id), for: id) }
         }
     }
 
     func start() async {
+        Perf.event("Launch", "start")
         watchLandedArtwork()
         repairFolderOrderOnce()
+        // The resume points and watched ticks are read first, off the main thread and alongside the core load: they need only the history tables, and started
+        // after it they reached the posters a moment after the first screen had drawn them (each poster then drew a second time, now with its bar).
+        reloadWatched()
         await reloadAsync()
+        Perf.event("Launch", "core loaded")
         loaded = true
         observerID = await container.sync.addObserver { [weak self] p in
             Task { @MainActor in self?.apply(p) }
@@ -143,10 +166,13 @@ final class AppState {
         container.onNewEpisodesChanged = { [weak self] in self?.reloadNewEpisodes() }
         container.historyRepo.onProgressChanged = { [weak self] in Task { @MainActor in self?.scheduleWatchedReload() } }
         reloadNewEpisodes()
-        reloadWatched()
         container.scheduler.start()
         // Guide hub: guides added by the person and the public channel database, when due (on launch, then every half hour while the app runs).
+        // Scripted runs (throwaway data only) can hold the guide pass off to measure the screens without it.
+        let env = ProcessInfo.processInfo.environment
+        if !(env["STREAMSETU_TESTING"] != nil && env["SS_NO_GUIDE"] != nil) {
         Task.detached(priority: .utility) { [container] in while !Task.isCancelled { await container.runGuideHub(); try? await Task.sleep(nanoseconds: 30 * 60 * 1_000_000_000) } }
+        }
         let queue = container.watchQueue
         container.playback.queueAdvance = { [weak self] in
             guard let self, let next = queue.popNext() else { return false }
@@ -172,6 +198,20 @@ final class AppState {
         try? container.favoritesRepo.setFavorite(id, kind: kind, on: on)
         if on { favoriteIDs.insert(id) } else { favoriteIDs.remove(id) }
         return on
+    }
+
+    /// Takes many titles or channels out of Favourites at once (a "Remove All"): the writes run off the main thread, one after another, and the screen is not held up for them.
+    func removeFavorites(_ items: [(id: String, kind: ContentKind)]) async {
+        let repo = container.favoritesRepo
+        await Task.detached { for i in items { try? repo.setFavorite(i.id, kind: i.kind, on: false) } }.value
+        for i in items { favoriteIDs.remove(i.id) }
+    }
+
+    /// The same for Watch Later.
+    func removeWatchLater(_ items: [(id: String, kind: ContentKind)]) async {
+        let repo = container.favoritesRepo, list = Self.watchLaterListID
+        await Task.detached { for i in items { try? repo.remove(itemID: i.id, fromCollection: list) } }.value
+        for i in items { watchLaterIDs.remove(i.id) }
     }
 
     /// Puts a favourite first or last in its list; the lists reload.
@@ -396,13 +436,14 @@ final class AppState {
         reloadFolders()
     }
 
-    private func apply(_ p: SyncProgress) {
+    func apply(_ p: SyncProgress) {
         let wasBusy = syncProgress[p.sourceID]?.state.isBusy ?? false
         syncProgress[p.sourceID] = p
         switch p.state {
         case .completed:
+            container.spelling.invalidate()          // new titles bring new words: the "did you mean" list is read again at the next search
             Task { @MainActor in
-                await reloadAsync(); catalogVersion += 1
+                await coalescedReload()
                 if wasBusy {
                     let name = sources.first { $0.id == p.sourceID }?.name ?? "Source"
                     toasts.show("\(name) updated", symbol: "checkmark.circle.fill", kind: .success)
@@ -419,6 +460,22 @@ final class AppState {
         }
     }
 
+    /// "Sync all" over N playlists finishes N times within moments: the lists are reloaded once for all that finish together, not once each.
+    @ObservationIgnored private var sharedReload: Task<Void, Never>?
+    /// How long completions are gathered before the reload (a test can set it to zero).
+    @ObservationIgnored var reloadWindow: Duration = .milliseconds(400)
+    private func coalescedReload() async {
+        if let t = sharedReload { await t.value; return }
+        let t = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if self.reloadWindow > .zero { try? await Task.sleep(for: self.reloadWindow) }
+            self.sharedReload = nil          // a completion from here on starts the next reload
+            await self.reloadAsync(); self.catalogVersion += 1
+        }
+        sharedReload = t
+        await t.value
+    }
+
     /// A seam for tests: told of every refresh asked for, with whether the guide was forced.
     var syncHook: ((UUID, Bool) -> Void)?
     func sync(_ id: UUID, forceGuide: Bool = false) { syncHook?(id, forceGuide); Task { await container.sync.start(sourceID: id, forceGuide: forceGuide) } }
@@ -428,4 +485,11 @@ final class AppState {
     func cancelSync(_ id: UUID) { Task { await container.sync.cancel(sourceID: id) } }
 
     func sourceName(_ id: UUID) -> String { sources.first { $0.id == id }?.name ?? "" }
+}
+
+/// The resume fraction of one title, observed on its own (see `AppState.partialProgress`).
+@MainActor @Observable
+private final class PartialProgressCell {
+    var value: Double?
+    init(_ value: Double?) { self.value = value }
 }

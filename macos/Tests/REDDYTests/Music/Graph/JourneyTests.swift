@@ -28,7 +28,7 @@ final class JourneyRig {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("journey-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         suite = "journey.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         hub = MusicHub(directory: root, defaults: defaults)
         for p in hub.registry.all { hub.registry.setEnabled(false, id: p.id, reason: .setup) }
         hub.registry.register(JourneyAudio())
@@ -39,7 +39,7 @@ final class JourneyRig {
     }
 
     func cleanup() {
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
         MusicPageMemoryCenter.shared.clear()
     }

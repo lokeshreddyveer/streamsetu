@@ -77,7 +77,7 @@ import Foundation
         // real refresh through the runner and the same adapter
         let res = try await mgr.refresh(force: true, now: GuideFixtures.iso("2026-11-22T17:00:00Z"))
         #expect(res[id]?.outcome == "ok" && res[id]?.stats.programmesKept == 3)
-        let model = try GuideSettingsModel.load(db: db, defaults: UserDefaults(suiteName: "guide-test-\(UUID().uuidString)")!, now: GuideFixtures.iso("2026-11-22T17:00:00Z"))
+        let model = try GuideSettingsModel.load(db: db, defaults: UserDefaults.test(suiteName: "guide-test-\(UUID().uuidString)")!, now: GuideFixtures.iso("2026-11-22T17:00:00Z"))
         #expect(model.rows.count == 1 && model.rows[0].freshness.level != .error && model.enrichmentEnabled, "enrichment defaults on")
         try mgr.remove(id)
         #expect(try creds.load(ref: "guide." + id) == nil)

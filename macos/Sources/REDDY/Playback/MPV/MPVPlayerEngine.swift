@@ -127,7 +127,11 @@ final class MPVPlayerEngine: PlaybackEngine {
         cfg.isLive = request.isLive
         cfg.requestHeaders = request.headers
         cfg.resumeThreshold = bufferingMode.mpvResumeThreshold(live: request.isLive)
-        for (k, v) in cfg.options where k != "vo" { _ = lib.setOption?(ctx, k, v == "videotoolbox" ? "videotoolbox-copy" : v) }
+        for (k, v) in cfg.options where k != "vo" {
+            let result = lib.setOption?(ctx, k, v == "videotoolbox" ? "videotoolbox-copy" : v) ?? 0
+            // A player build that does not know `deinterlace=auto` (a different MPV version) gets what Automatic did before: every frame on live TV, none on films.
+            if k == "deinterlace", v == "auto", result < 0 { _ = lib.setOption?(ctx, k, cfg.isLive ? "yes" : "no") }
+        }
         _ = lib.setOption?(ctx, "vo", "libmpv")
         // The software renderer cannot draw a picture MPV rotates by itself (it aborts), so MPV's own rotation is off and a phone video that is stored
         // sideways is turned by a filter instead.
@@ -181,6 +185,14 @@ final class MPVPlayerEngine: PlaybackEngine {
         if rc < 0 { throw fail(PlaybackError(.unknown, detail: lib.errorMessage(rc))) }
     }
 
+    /// A command whose failure is the caller's to handle: a rejected subtitle file must not be reported as a playback failure (that would restart the stream).
+    private func runQuiet(_ args: [String], core: Core) -> Bool {
+        guard !core.stopped else { return false }
+        var cStrings: [UnsafePointer<CChar>?] = args.map { UnsafePointer(strdup($0)) } + [nil]
+        defer { for p in cStrings { free(UnsafeMutableRawPointer(mutating: p)) } }
+        return (cStrings.withUnsafeMutableBufferPointer { lib.command?(core.ctx, $0.baseAddress) } ?? -1) >= 0
+    }
+
     func play() async throws {
         guard let core else { return }
         userPaused = false
@@ -199,9 +211,12 @@ final class MPVPlayerEngine: PlaybackEngine {
 
     func seek(to position: TimeInterval) async throws {
         guard let core else { return }
-        send(.seekBegan)
+        // A jump inside what is already loaded (ahead, or kept behind) lands in a moment from memory: it is not a wait, so the player does not pass through
+        // seeking and buffering (which flashed the loader and the controls on every 10-second skip). Anywhere else is a real wait and says so.
+        let fromMemory = MPVCacheRanges.contains(position, rangesJSON: string("demuxer-cache-state"))
+        if !fromMemory { send(.seekBegan) }
         try run(["seek", String(max(0, position)), "absolute"], core: core)
-        send(.seekEnded)
+        if !fromMemory { send(.seekEnded) }
         if userPaused { send(.pause) }
     }
 
@@ -530,8 +545,9 @@ final class MPVPlayerEngine: PlaybackEngine {
     private func stepUpBuffering() {
         guard let c = core else { return }
         steppedUp = true
-        for (k, v) in [("cache-secs", "60"), ("demuxer-readahead-secs", "60"), ("demuxer-max-bytes", "192MiB"), ("cache-pause-wait", "8")] { _ = lib.setProperty?(c.ctx, k, v) }
-        Trace.log("buffering stepped up after \(buffering.stalls) stalls (60 s buffer, resume after 8 s)")
+        // never below what a film already preloads (see MPVConfiguration.onDemandAheadSeconds): stepping up only ever adds
+        for (k, v) in [("cache-secs", "180"), ("demuxer-readahead-secs", "180"), ("demuxer-max-bytes", "384MiB"), ("cache-pause-wait", "8")] { _ = lib.setProperty?(c.ctx, k, v) }
+        Trace.log("buffering stepped up after \(buffering.stalls) stalls (180 s buffer, resume after 8 s)")
     }
 
     var position: TimeInterval { double("time-pos") ?? 0 }
@@ -594,8 +610,6 @@ final class MPVPlayerEngine: PlaybackEngine {
         send(.pause)
     }
 
-    /// Loads a subtitle file and switches to it. mpv detects the text encoding itself (`sub-codepage`), so older files in
-    /// Windows-1252, ISO-8859 and similar still show their accents.
     /// How far the live buffer reaches: mpv's cached range ends here.
     var liveBufferEnd: TimeInterval? {
         guard let c = core, let p = lib.getPropertyString?(c.ctx, "demuxer-cache-time") else { return nil }
@@ -603,9 +617,21 @@ final class MPVPlayerEngine: PlaybackEngine {
         return Double(String(cString: p))
     }
 
+    /// Loads a subtitle file and switches to it. Text files arrive here already converted to UTF-8 by `SubtitleText`.
     func addSubtitleFile(_ url: URL) -> Bool {
         guard let c = core else { return false }
-        do { try run(["sub-add", url.path, "select"], core: c); return true } catch { return false }
+        return runQuiet(["sub-add", url.path, "select"], core: c)
+    }
+
+    @discardableResult
+    func reloadExternalSubtitle(_ url: URL) -> Bool {
+        guard let c = core else { return false }
+        let n = int("track-list/count") ?? 0
+        for i in 0..<n where string("track-list/\(i)/type") == "sub" && string("track-list/\(i)/external-filename") == url.path {
+            guard let id = int("track-list/\(i)/id") else { return false }
+            return runQuiet(["sub-reload", String(id)], core: c)
+        }
+        return false
     }
 
     func setPicture(_ p: PictureAdjustments) {
@@ -631,3 +657,20 @@ final class MPVPlayerEngine: PlaybackEngine {
         _ = lib.setProperty?(c.ctx, "af", filter)
     }
 }
+
+/// The parts of the title mpv holds in memory (`demuxer-cache-state` → `seekable-ranges`, read as JSON). A seek inside one is served from memory.
+enum MPVCacheRanges {
+    static func ranges(json: String?) -> [ClosedRange<Double>] {
+        guard let data = json?.data(using: .utf8), let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let list = root["seekable-ranges"] as? [[String: Any]] else { return [] }
+        return list.compactMap { r in
+            guard let a = (r["start"] as? NSNumber)?.doubleValue, let b = (r["end"] as? NSNumber)?.doubleValue, b >= a else { return nil }
+            return a...b
+        }
+    }
+    /// True when `t` is inside a held range, with a small margin at the far end (the next frame must be there too).
+    static func contains(_ t: TimeInterval, rangesJSON: String?) -> Bool {
+        ranges(json: rangesJSON).contains { t >= $0.lowerBound && t <= $0.upperBound - 0.5 }
+    }
+}
+

@@ -60,7 +60,6 @@ class UpdateManager(private val context: Context, private val settings: AppSetti
     val failureNotice: StateFlow<String?> = _failureNotice
     fun dismissFailureNotice() { _failureNotice.value = null }
 
-    private val television: Boolean = context.packageManager.let { it.hasSystemFeature(PackageManager.FEATURE_LEANBACK) || it.hasSystemFeature("amazon.hardware.fire_tv") || it.hasSystemFeature(PackageManager.FEATURE_TELEVISION) }
     private val dir get() = File(context.cacheDir, "updates")
 
     /** Only a debuggable "selftest" build can pretend to be an older version, so the update path can be tried on a device. A release build ignores it. */
@@ -95,7 +94,7 @@ class UpdateManager(private val context: Context, private val settings: AppSetti
             result.onSuccess { releases ->
                 settings.lastUpdateCheckAt = System.currentTimeMillis()          // only a check that worked counts, so a failed one (the box started before Wi-Fi) is tried again at the next start
                 val newest = UpdateLogic.latest(releases)
-                val asset = newest?.takeIf { UpdateLogic.isNewer(it.version, installedVersion()) }?.let { UpdateLogic.pickAsset(it, television) }
+                val asset = newest?.takeIf { UpdateLogic.isNewer(it.version, installedVersion()) }?.let { UpdateLogic.pickAsset(it) }
                 if (newest != null && asset != null) {
                     _state.value = UpdateState.Available(newest, asset)
                     if (!manual && newest.version != settings.skippedUpdate && newest.version != settings.failedUpdate) _prompt.value = true          // a version that already failed is not offered again until a newer one appears

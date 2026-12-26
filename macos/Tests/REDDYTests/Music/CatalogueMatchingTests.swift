@@ -380,7 +380,7 @@ struct CanonicalStoreTests {
     @Test func wipeClearsTheSharedRuntimeStore() {
         let s = MusicCanonicalStore(file: tempFile())
         _ = s.put(entry(1))
-        let d = UserDefaults(suiteName: "catalogue-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "catalogue-test-\(UUID().uuidString)")!
         MusicCatalogRuntime.shared.installForTesting(matcher: nil, store: s, defaults: d)
         MusicCatalogRuntime.shared.wipe()
         #expect(s.count == 0)
@@ -391,7 +391,7 @@ struct CanonicalStoreTests {
 
 @Suite(.serialized) struct CatalogueHookTests {
     private func install(_ store: MusicCanonicalStore, on: Bool = true) -> UserDefaults {
-        let d = UserDefaults(suiteName: "catalogue-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "catalogue-test-\(UUID().uuidString)")!
         d.set(on, forKey: MusicCatalogRuntime.settingKey)
         MusicCatalogRuntime.shared.installForTesting(matcher: matcher([], store: store), store: store, defaults: d)
         return d

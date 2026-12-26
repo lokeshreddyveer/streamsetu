@@ -53,7 +53,9 @@ enum MusicConnectedHome {
         if !a.isEmpty {
             // Music directors you play
             var tiles: [MusicFillTile] = [], n: [MusicEntityID] = []
-            for t in varied(a.top(.composer, count: shelfLimit * 3), seed: input.seed, name: "directors", count: shelfLimit) {
+            let pickedDirectors = varied(a.top(.composer, count: shelfLimit * 3), seed: input.seed, name: "directors", count: shelfLimit)
+            await r.warm(pickedDirectors.map(\.id))
+            for t in pickedDirectors {
                 if let (tile, miss) = await r.tile(t.id, kind: .musicDirector, role: .musicDirector) { tiles.append(tile); if miss { n.append(tile.entity) } }
             }
             add(MusicFillShelf(id: "fill.personal.musicDirectors", title: wording.s("Music directors you play"),
@@ -61,7 +63,9 @@ enum MusicConnectedHome {
 
             // Singers you play
             tiles = []; n = []
-            for t in varied(a.top(.singer, count: shelfLimit * 3), seed: input.seed, name: "singers", count: shelfLimit) {
+            let pickedSingers = varied(a.top(.singer, count: shelfLimit * 3), seed: input.seed, name: "singers", count: shelfLimit)
+            await r.warm(pickedSingers.map(\.id))
+            for t in pickedSingers {
                 if let (tile, miss) = await r.tile(t.id, kind: .singer, role: .singer) { tiles.append(tile); if miss { n.append(tile.entity) } }
             }
             add(MusicFillShelf(id: "fill.personal.singers", title: wording.s("Singers you play"),
@@ -81,7 +85,9 @@ enum MusicConnectedHome {
             tiles = []; n = []
             let ranked = order.sorted(by: { (actors[$0] ?? 0) != (actors[$1] ?? 0) ? (actors[$0] ?? 0) > (actors[$1] ?? 0) : $0 < $1 }).prefix(shelfLimit * 3)
             let weighted: [(id: MusicEntityID, weight: Double)] = ranked.map { (id: $0, weight: Double(actors[$0] ?? 1)) }
-            for t in varied(weighted, seed: input.seed, name: "actors", count: shelfLimit) {
+            let pickedActors = varied(weighted, seed: input.seed, name: "actors", count: shelfLimit)
+            await r.warm(pickedActors.map(\.id))
+            for t in pickedActors {
                 if let (tile, miss) = await r.tile(t.id, kind: .actor, role: .actor) { tiles.append(tile); if miss { n.append(tile.entity) } }
             }
             add(MusicFillShelf(id: "fill.personal.actors", title: wording.s("Actors in songs you like"),
@@ -89,7 +95,9 @@ enum MusicConnectedHome {
 
             // Films with soundtracks you saved
             tiles = []; n = []
-            for t in varied(a.top(.savedFilm, count: shelfLimit * 3), seed: input.seed, name: "films", count: shelfLimit) {
+            let pickedFilms = varied(a.top(.savedFilm, count: shelfLimit * 3), seed: input.seed, name: "films", count: shelfLimit)
+            await r.warm(pickedFilms.map(\.id))
+            for t in pickedFilms {
                 if let (tile, miss) = await r.tile(t.id, kind: .film) { tiles.append(tile); if miss { n.append(tile.entity) } }
             }
             add(MusicFillShelf(id: "fill.personal.films", title: wording.s("Films with soundtracks you saved"),
@@ -99,7 +107,9 @@ enum MusicConnectedHome {
             tiles = []; n = []
             let savedFilms = Set(a.top(.savedFilm, count: 60).map(\.id))
             let repeated = a.top(.film, count: shelfLimit * 4).filter { $0.weight >= 0.9 && !savedFilms.contains($0.id) }
-            for t in varied(repeated, seed: input.seed, name: "filmsPlayed", count: shelfLimit) {
+            let pickedPlayed = varied(repeated, seed: input.seed, name: "filmsPlayed", count: shelfLimit)
+            await r.warm(pickedPlayed.map(\.id))
+            for t in pickedPlayed {
                 if let (tile, miss) = await r.tile(t.id, kind: .film) { tiles.append(tile); if miss { n.append(tile.entity) } }
             }
             add(MusicFillShelf(id: "fill.personal.filmsPlayed", title: wording.s("Films from songs you play"),

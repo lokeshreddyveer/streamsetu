@@ -130,6 +130,18 @@ import Foundation
         await cache.release(host: "slow.example")
         #expect(await third.value, "a freed slot goes to the waiting request of the same host")
     }
+
+    @Test func aRequestCancelledInTheLineLeavesItAndTakesNoSlot() async throws {
+        var p = CachePolicy.default; p.maxConcurrentDownloads = 4; p.maxPerHost = 1
+        let cache = ImageCache(root: FileManager.default.temporaryDirectory.appendingPathComponent("slots-\(UUID().uuidString)"), policy: p, http: HTTPClient())
+        #expect(await cache.acquire(host: "h.example"))
+        let waiting = Task { await cache.acquire(host: "h.example") }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        waiting.cancel()
+        #expect(await waiting.value == false, "cancelled while waiting: no slot")
+        await cache.release(host: "h.example")
+        #expect(await cache.acquire(host: "h.example"), "the slot is free: the cancelled one did not keep it")
+    }
 }
 
 @Suite("Stalker gating") @MainActor struct StalkerGatingTests {

@@ -103,9 +103,43 @@ final class ParentalControls {
     /// What is stored for a PIN: see PINHash.
     private func hash(_ pin: String, salt: Data) -> String { PINHash.make(pin, salt: salt) }
 
+    // The slow derivation (about a quarter of a second) is done here off the main thread; the unlock, set or remove that follows picks the result up.
+    @ObservationIgnored private var checked: (pin: String, stored: String, result: PINHash.Check)?
+    @ObservationIgnored private var derived: (pin: String, salt: Data, hash: String)?
+
+    func prepare(_ pin: String) async {
+        guard let stored = defaults.string(forKey: Keys.hash), let salt = defaults.data(forKey: Keys.salt) else { return }
+        let result = await Task.detached(priority: .userInitiated) { PINHash.verify(pin, salt: salt, stored: stored) }.value
+        checked = (pin, stored, result)
+    }
+
+    @ObservationIgnored private var working = false
+    /// Derives off the main thread, then runs `act` on it. A second request while one is being worked out is dropped, so Return followed by
+    /// the button counts as one try.
+    func afterPreparing(_ pin: String, new: String? = nil, _ act: @escaping @MainActor () -> Void) {
+        guard !working else { return }
+        working = true
+        Task {
+            if let new { await prepareNew(new) }
+            if !pin.isEmpty { await prepare(pin) }
+            act()
+            working = false
+        }
+    }
+
+    func prepareNew(_ pin: String) async {
+        let salt = Self.newSalt()
+        let hash = await Task.detached(priority: .userInitiated) { PINHash.make(pin, salt: salt) }.value
+        derived = (pin, salt, hash)
+    }
+
+    private static func newSalt() -> Data { Data((0..<16).map { _ in UInt8.random(in: 0...255) }) }
+
     private func matches(_ pin: String) -> Bool {
         guard let stored = defaults.string(forKey: Keys.hash), let salt = defaults.data(forKey: Keys.salt) else { return false }
-        switch PINHash.verify(pin, salt: salt, stored: stored) {
+        let ready = checked.flatMap { $0.pin == pin && $0.stored == stored ? $0.result : nil }
+        checked = nil
+        switch ready ?? PINHash.verify(pin, salt: salt, stored: stored) {
         case .right: return true
         case .rightButOld: defaults.set(hash(pin, salt: salt), forKey: Keys.hash); return true          // stored the old, fast way: now stored properly
         case .wrong: return false
@@ -114,6 +148,7 @@ final class ParentalControls {
 
     /// The same wrong-try count and lockout as unlocking, for the screens that change or remove the PIN: guessing there is no easier.
     private func checkWithThrottle(_ pin: String) -> Bool {
+        defer { checked = nil }
         if let until = defaults.object(forKey: Keys.lockedUntil) as? Date, until > now() { return false }
         guard matches(pin) else {
             let failures = defaults.integer(forKey: Keys.failures) + 1
@@ -128,11 +163,14 @@ final class ParentalControls {
     /// Sets the first PIN, or replaces it when `current` is right.
     @discardableResult
     func setPIN(_ new: String, current: String? = nil) -> Bool {
+        defer { derived = nil; checked = nil }
         guard Self.isValidPIN(new) else { return false }
         if hasPIN { guard let current, checkWithThrottle(current) else { return false } }
-        let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
+        let ready = derived.flatMap { $0.pin == new ? $0 : nil }
+        derived = nil
+        let salt = ready?.salt ?? Self.newSalt()
         defaults.set(salt, forKey: Keys.salt)
-        defaults.set(hash(new, salt: salt), forKey: Keys.hash)
+        defaults.set(ready?.hash ?? hash(new, salt: salt), forKey: Keys.hash)
         defaults.set(0, forKey: Keys.failures)
         applyRestriction()
         return true
@@ -151,6 +189,7 @@ final class ParentalControls {
     // MARK: locking
 
     func unlock(pin: String) -> UnlockResult {
+        defer { checked = nil }
         guard hasPIN, !kidsMode else { return .noPIN }
         if let until = defaults.object(forKey: Keys.lockedUntil) as? Date, until > now() { return .tooManyAttempts(retryIn: until.timeIntervalSince(now())) }
         guard matches(pin) else {

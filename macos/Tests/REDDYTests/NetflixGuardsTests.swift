@@ -79,7 +79,7 @@ import AppKit
 }
 
 @Suite("Netflix page zoom") @MainActor struct NetflixPageZoomTests {
-    private func freshDefaults() -> UserDefaults { let d = UserDefaults(suiteName: "netflix-zoom-" + UUID().uuidString)!; return d }
+    private func freshDefaults() -> UserDefaults { let d = UserDefaults.test(suiteName: "netflix-zoom-" + UUID().uuidString)!; return d }
 
     @Test func defaultStepsAndClamp() {
         var z = NetflixPageZoom()

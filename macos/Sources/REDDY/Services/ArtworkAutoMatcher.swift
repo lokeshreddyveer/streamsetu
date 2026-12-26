@@ -136,6 +136,9 @@ final class ArtworkAutoMatcher: @unchecked Sendable {
         task = Task.detached(priority: .utility) { [weak self] in await self?.run(); self?.finish() }
     }
 
+    /// Returns when the current run ends (at once if none); no polling.
+    func whenFinished() async { let t = lock.withLock { task }; await t?.value }
+
     func stop() { lock.lock(); let t = task; task = nil; lock.unlock(); t?.cancel() }
 
     /// "Match now": forgets any waiting period and starts at once.

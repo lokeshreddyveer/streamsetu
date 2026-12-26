@@ -5,20 +5,23 @@ import SwiftUI
 struct FolderRowsSection: View {
     let kind: ContentKind
     let memoryKey: String
-    @Binding var topRow: String?
+    /// The page's scroll place (the row at the top), and how the page moves the view to a row (a return lands on the row that was at the top).
+    let anchor: ScrollAnchor<String>
+    let restore: (String) -> Void
     @Environment(\.container) private var container
     @Environment(AppState.self) private var state
     @Environment(AppRouter.self) private var router
     @State private var model: FolderRowsModel
 
     /// `model` is the one kept for this profile and playlist, so a return does not rebuild the rows or read their tiles again.
-    init(kind: ContentKind, memoryKey: String, topRow: Binding<String?>, model: FolderRowsModel? = nil) {
-        self.kind = kind; self.memoryKey = memoryKey; _topRow = topRow; _model = State(initialValue: model ?? FolderRowsModel(kind: kind))
+    init(kind: ContentKind, memoryKey: String, anchor: ScrollAnchor<String>, restore: @escaping (String) -> Void, model: FolderRowsModel? = nil) {
+        self.kind = kind; self.memoryKey = memoryKey; self.anchor = anchor; self.restore = restore; _model = State(initialValue: model ?? FolderRowsModel(kind: kind))
     }
 
     private var reloadKey: String { "\(kind.rawValue)-\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)-\(state.folderLayoutRevision)-\(container?.parental.restrictionRevision ?? 0)-\(container?.profiles.activeID ?? "")" }
 
     var body: some View {
+        let _ = Perf.bump("FolderRowsSectionBody")
         LazyVStack(alignment: .leading, spacing: 22) {
             if !model.loaded {
                 ForEach(0..<3, id: \.self) { _ in skeleton }
@@ -26,7 +29,7 @@ struct FolderRowsSection: View {
                 EmptyStateView(symbol: "folder", title: "No folders yet", message: "This playlist has no \(kind == .movie ? "movie" : "series") folders, or it is still loading.").frame(height: 240)
             } else {
                 ForEach(model.visible) { row in
-                    FolderRowView(row: row, kind: kind, model: model).id(row.id)
+                    FolderRowView(row: row, kind: kind, model: model)
                         .onAppear { if row.id == model.visible.last?.id { model.more() } }
                 }
                 if model.hasMore { ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(.vertical, 8) }
@@ -36,14 +39,13 @@ struct FolderRowsSection: View {
         .task(id: reloadKey) {
             guard let c = container else { return }
             if model.loaded, model.lastReloadKey == reloadKey {          // the same catalog, profile, playlist and restriction as when the rows were read: keep them
-                if topRow == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { topRow = saved }
+                if anchor.id == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { restore(saved) }
                 return
             }
             await model.reload(c, sourceID: state.activeSourceID, profile: c.profiles.activeID, restrictionKey: "\(c.parental.restrictionRevision)-\(c.profiles.activeID)-\(state.activeSourceID?.uuidString ?? "")")
             if !Task.isCancelled { model.lastReloadKey = reloadKey }
-            if topRow == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { topRow = saved }
+            if anchor.id == nil, let saved = FolderScrollMemory.shared.get(memoryKey), model.reveal(saved) { restore(saved) }
         }
-        .onChange(of: topRow) { _, id in if let id { FolderScrollMemory.shared.set(memoryKey, id) } }          // nil only means "not set" (a profile switch), never "scrolled to nothing"
     }
 
     private var skeleton: some View {
@@ -89,7 +91,7 @@ private struct FolderRowView: View {
     @ViewBuilder private var tiles: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 11) {
-                if let items = model.tiles[row.id] {
+                if let items = model.slot(row.id).items {
                     ForEach(items) { item in LibraryItemCard(item: item, width: 130, folderLine: .some(FolderTileLine.line(for: item, folder: row.name))) }
                     moreTile
                 } else {

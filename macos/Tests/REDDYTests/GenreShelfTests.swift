@@ -191,7 +191,7 @@ private func same(_ a: Any, _ b: Any) -> Bool { (try? jsonData(["v": a])) == (tr
     }
 
     @Test func modesAreRememberedPerProfileAndShelf() {
-        let d = UserDefaults(suiteName: "genre-modes-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "genre-modes-test-\(UUID().uuidString)")!
         #expect(SMShelfModes.get(d, profile: "a", shelf: "genre:thriller") == .weekly)
         SMShelfModes.set(d, .allTime, profile: "a", shelf: "genre:thriller")
         #expect(SMShelfModes.get(d, profile: "a", shelf: "genre:thriller") == .allTime)
@@ -293,7 +293,7 @@ private func same(_ a: Any, _ b: Any) -> Bool { (try? jsonData(["v": a])) == (tr
         let on = try SMFixtures.json("shelf-modes")
         #expect(same(on["steps"]!, steps) && same(on["storage"]!, storage) && same(on["lists"]!, lists), "shelf-modes.json is out of date (run with SMARTMIX_WRITE_GENRE_FIXTURES=1)")
         // The storage script replays against the real helper.
-        let d = UserDefaults(suiteName: "genre-fixture-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "genre-fixture-\(UUID().uuidString)")!
         for op in storage {
             let p = op["profile"] as! String, sh = op["shelf"] as! String
             if op["op"] as! String == "set" { SMShelfModes.set(d, SMShelfMode(rawValue: op["mode"] as! String)!, profile: p, shelf: sh) }

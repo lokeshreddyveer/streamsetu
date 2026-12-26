@@ -24,6 +24,9 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
     static let minimumForTruncated = 1000
     private(set) var stats = XMLTVStats()
     private var failure: Error?
+    /// The most a guide may be (the same limits the new reader applies): a hostile or broken feed stops here instead of running for hours or filling the database.
+    private let limits: GuideLimits
+    private var startedAt = Date()
 
     private var batch: [XMLTVProgramme] = []
     private var text = ""
@@ -33,9 +36,9 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
     private var title = "", subtitle: String?, desc: String?, category: String?, icon: String?
     private var capture: String?
 
-    init(window: ClosedRange<Date>, batchSize: Int = 4000, onChannel: @escaping (XMLTVChannel) -> Void,
+    init(window: ClosedRange<Date>, batchSize: Int = 4000, limits: GuideLimits = .standard, onChannel: @escaping (XMLTVChannel) -> Void,
          onBatch: @escaping ([XMLTVProgramme]) throws -> Void) {
-        self.window = window; self.batchSize = batchSize; self.onChannel = onChannel; self.onBatch = onBatch
+        self.window = window; self.batchSize = batchSize; self.limits = limits; self.onChannel = onChannel; self.onBatch = onBatch
     }
 
     func parse(fileURL: URL) throws -> XMLTVStats {
@@ -43,6 +46,7 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
         let p = XMLParser(stream: stream)
         p.delegate = self
         p.shouldResolveExternalEntities = false   // untrusted input: no external entity expansion
+        startedAt = Date()
         let ok = p.parse()
         if let failure { throw failure }
         if !ok {
@@ -77,6 +81,8 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
             progStop = a["stop"].flatMap(XMLTVMapper.parseTime)
             title = ""; subtitle = nil; desc = nil; category = nil; icon = nil
             stats.programmesSeen += 1
+            if stats.programmesSeen > limits.maxProgrammes { failure = GuideReadError.tooManyProgrammes; parser.abortParsing() }
+            else if stats.programmesSeen % 10_000 == 0, Date().timeIntervalSince(startedAt) > limits.maxSeconds { failure = GuideReadError.timedOut; parser.abortParsing() }
         case "display-name", "title", "sub-title", "desc", "category": capture = name
         case "icon":
             if let src = a["src"] {
@@ -98,7 +104,10 @@ final class XMLTVParser: NSObject, XMLParserDelegate {
         case "desc": if inProgramme, desc == nil, !value.isEmpty { desc = value }
         case "category": if inProgramme, category == nil, !value.isEmpty { category = value }
         case "channel":
-            if let c = inChannel { stats.channels += 1; onChannel(c) }
+            if let c = inChannel {
+                stats.channels += 1; onChannel(c)
+                if stats.channels > limits.maxChannels { failure = GuideReadError.tooManyChannels; parser.abortParsing() }
+            }
             inChannel = nil
         case "programme":
             inProgramme = false

@@ -74,18 +74,31 @@ object UISound {
     private var videoPlaying: () -> Boolean = { false }
     @Volatile private var lastDpadAt = 0L
 
+    private var appContext: Context? = null
+    private val loadedThemes = HashSet<String>()
+
+    /** Makes the pool. Nothing is loaded here: a theme's tones are loaded the first time they are needed (the active theme at start when sounds are on, another when it is chosen). */
     fun init(context: Context, settings: () -> SoundSettings, videoPlaying: () -> Boolean) {
         if (pool != null) return
         this.settings = settings; this.videoPlaying = videoPlaying
-        val p = SoundPool.Builder().setMaxStreams(3)
+        appContext = context.applicationContext
+        pool = SoundPool.Builder().setMaxStreams(3)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build()
-        suffixes.forEach { (theme, suffix) ->
+        val s = settings()
+        if (s.enabled) loadTheme(s.theme)
+    }
+
+    @Synchronized private fun loadTheme(theme: String) {
+        val p = pool ?: return
+        val context = appContext ?: return
+        for (t in listOf(theme, "SIGNATURE").distinct()) {
+            val suffix = suffixes[t] ?: continue
+            if (!loadedThemes.add(t)) continue
             UISoundEvent.entries.forEach { e ->
                 val res = context.resources.getIdentifier(e.raw + suffix, "raw", context.packageName)
-                if (res != 0) ids[theme to e] = p.load(context, res, 1)
+                if (res != 0) ids[t to e] = p.load(context, res, 1)
             }
         }
-        pool = p
     }
 
     /** A D-pad key was pressed: focus changes within a moment of it count as the person moving, not the app placing focus. */
@@ -97,6 +110,7 @@ object UISound {
     fun play(e: UISoundEvent) {
         val p = pool ?: return
         val chosen = settings()
+        if (chosen.theme !in loadedThemes || "SIGNATURE" !in loadedThemes) loadTheme(chosen.theme)          // a theme chosen after start
         val id = ids[chosen.theme to e] ?: ids["SIGNATURE" to e] ?: return
         val g = policy.decide(e, System.currentTimeMillis(), chosen, videoPlaying()) ?: return
         p.play(id, g, g, 1, 0, 1f)

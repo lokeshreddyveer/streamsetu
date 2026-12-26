@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { sources } from "@/content/site";
 
-const devices = ["Mac", "iPhone and iPad", "Android phone and tablet", "Fire TV and Android TV"];
+const devices = ["Mac", "iPhone and iPad", "Fire TV and Android TV"];
 
 function curve(fromX: number, fromY: number, toX: number, toY: number) {
   const mid = (fromX + toX) / 2;

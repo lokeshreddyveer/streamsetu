@@ -22,6 +22,18 @@ struct AppleAtlasLanguageModel: AtlasLanguageModel {
         return AtlasModelBudget.window
     }
 
+    /// Asks the system to load the model ahead of the first question, so the first answer does not wait for it. Once per run; nothing is sent anywhere.
+    @MainActor private static var prewarmed = false
+    @MainActor static func prewarm() {
+        #if canImport(FoundationModels)
+        guard !prewarmed, isAvailable else { return }
+        if #available(macOS 26, iOS 26, *) {
+            prewarmed = true
+            LanguageModelSession(instructions: AtlasModelPrompt.guidedSystem).prewarm()
+        }
+        #endif
+    }
+
     func interpret(_ text: String, candidates: [AtlasCandidate]) async throws -> AtlasQueryDraft {
         guard Self.isAvailable else { throw AtlasModelError.unavailable }
         #if canImport(FoundationModels)

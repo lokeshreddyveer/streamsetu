@@ -300,7 +300,7 @@ private func rule(_ field: ScrobbleField, _ find: String, _ replace: String = ""
     }
 
     private func make() throws -> (MusicScrobbler, FakeScrobbleProvider) {
-        let suite = UserDefaults(suiteName: "scrobble-test-" + UUID().uuidString) ?? .standard
+        let suite = UserDefaults.test(suiteName: "scrobble-test-" + UUID().uuidString) ?? .standard
         let reg = MusicRegistry(defaults: suite)
         let fake = FakeScrobbleProvider()
         reg.register(fake); reg.setEnabled(true, id: "fake")

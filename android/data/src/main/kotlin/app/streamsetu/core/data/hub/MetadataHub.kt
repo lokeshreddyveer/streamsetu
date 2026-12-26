@@ -116,7 +116,7 @@ class MetadataHub(
     private val tvdb: TVDBSession? = null, private val isSendable: suspend (String) -> Boolean = { true },
     private val ctx: ArtContext = ArtContext(), private val now: () -> Long = System::currentTimeMillis,
 ) {
-    private val buckets = HashMap<HubSource, TokenBucket>(); private val breakers = HashMap<HubSource, CircuitBreaker>(); private val queues = HashMap<HubSource, HubQueue>()
+    private val buckets = java.util.concurrent.ConcurrentHashMap<HubSource, TokenBucket>(); private val breakers = java.util.concurrent.ConcurrentHashMap<HubSource, CircuitBreaker>(); private val queues = java.util.concurrent.ConcurrentHashMap<HubSource, HubQueue>()          // several coroutines ask at once
     data class Result(val asked: List<HubSource>, val stored: List<String>, val skipped: Map<HubSource, String>)
 
     /** An item id each time something new was saved for it, so an open title page reads again. */

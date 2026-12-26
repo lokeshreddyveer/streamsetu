@@ -296,8 +296,10 @@ final class AppSettings {
     /// Everything except the sources, favorites and history, which are data rather than preferences.
     func resetAll() {
         resetAppearance(); resetPlayback()
+        #if os(macOS)
         MusicDefaultsKeys.resetPreferences(d)
         Task { await MusicRecommenderRuntime.shared.resetAffinity() }
+        #endif
         clickBehavior = Defaults.click; collapseDuplicates = true; hideEmptyFolders = false
         defaultLibrarySort = .recentlyAdded; defaultChannelSort = .provider; rememberFolders = true; remindersEnabled = true; refreshOnOpen = true; language = .system; resumeLastChannel = false
         catalogRefresh = Defaults.catalogRefresh; guideRefresh = Defaults.guideRefresh; guideRetentionDays = Defaults.guideRetentionDays
@@ -312,7 +314,9 @@ final class AppSettings {
         for (k, v) in d.dictionaryRepresentation() where k.hasPrefix("settings.") && k != SettingsMigrator.versionKey {
             if let s = v as? String { out[k] = s } else if let b = v as? Bool { out[k] = b ? "true" : "false" } else if let n = v as? NSNumber { out[k] = n.stringValue }
         }
+        #if os(macOS)
         for (k, v) in MusicDefaultsKeys.snapshot(d) { out[k] = v }
+        #endif
         return out
     }
 
@@ -320,9 +324,11 @@ final class AppSettings {
     @discardableResult
     func apply(snapshot: [String: String]) -> Int {
         var applied = 0
+        #if os(macOS)
         for (key, value) in snapshot where MusicDefaultsKeys.portable.contains(key) {
             if let typed = MusicDefaultsKeys.typedValue(key, value) { d.set(typed, forKey: key); applied += 1 }
         }
+        #endif
         for (key, value) in snapshot where key.hasPrefix("settings.") && Self.knownKeys.contains(key) {
             if let typed = Self.typedValue(key, value) { d.set(typed, forKey: key); applied += 1 }
         }
@@ -349,7 +355,13 @@ final class AppSettings {
         "theme", "customtheme", "accent", "density", "reducemotion", "highcontrast", "sidebarlaunch", "click", "collapse", "hideemptyfolders", "libsort", "chansort", "rememberfolders", "reminders", "refreshonopen", "language", "resumelast",
         "engine", "hwdec2", "deinterlace2", "quality", "buffering", "alang", "audioproc", "slang", "subsdefault", "subsize", "subbg", "subcolor", "subpos",
         "autonext", "rememberpos", "autoresume", "diagoverlay", "rendering", "downmix", "suboutline", "tonemapping", "liverewind", "autobackup", "catalogrefresh", "guiderefresh", "guideretention", "guidehours",
-    ].reduce(into: Set<String>()) { $0.insert("settings." + $1) }.union(MusicDefaultsKeys.portable)
+    ].reduce(into: Set<String>()) { $0.insert("settings." + $1) }.union(portableMusicKeys)
+    /// Music's own preferences that travel with the rest (Music is a Mac feature: none on the iPhone and iPad).
+    #if os(macOS)
+    nonisolated private static var portableMusicKeys: Set<String> { MusicDefaultsKeys.portable }
+    #else
+    nonisolated private static var portableMusicKeys: Set<String> { [] }
+    #endif
 
     private static func typedValue(_ key: String, _ s: String) -> Any? {
         let bools: Set<String> = ["reducemotion", "highcontrast", "collapse", "hideemptyfolders", "rememberfolders", "reminders", "refreshonopen", "resumelast", "subsdefault", "autonext", "rememberpos", "autoresume", "diagoverlay", "downmix", "suboutline", "liverewind", "autobackup"].reduce(into: Set<String>()) { $0.insert("settings." + $1) }

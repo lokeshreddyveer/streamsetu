@@ -43,10 +43,11 @@ final class MusicRecommenderRuntime: @unchecked Sendable {
         }, source: {
             // Held back while the app is locked or a Kids profile is on: no history is read then.
             // The main actor only hands over the array (shared, not copied); the rows are converted off the main thread and only the new ones each time.
-            let history: [PlayRecord] = await MainActor.run {
+            let (all, gated): ([PlayRecord], Bool) = await MainActor.run {
                 let hub = MusicHub.shared
-                return MusicRecommenderRuntime.learnable(hub.library.history, gated: hub.gated)
+                return (hub.library.history, hub.gated)
             }
+            let history = MusicRecommenderRuntime.learnable(all, gated: gated)          // the filter over the whole history runs here, off the main actor
             let plays = await historyMirror.plays(history)
             return await resolver.events(from: plays)
         })

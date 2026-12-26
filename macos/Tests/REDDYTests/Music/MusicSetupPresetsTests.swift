@@ -5,7 +5,7 @@ import Foundation
 @Suite("Music setup presets") @MainActor struct MusicSetupPresetsTests {
     private func defaults() -> UserDefaults {
         let suite = "music.setup.tests.\(UUID().uuidString)"
-        let d = UserDefaults(suiteName: suite) ?? .standard
+        let d = UserDefaults.test(suiteName: suite) ?? .standard
         d.removePersistentDomain(forName: suite)
         return d
     }

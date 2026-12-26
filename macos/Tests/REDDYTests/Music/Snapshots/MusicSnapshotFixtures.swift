@@ -180,7 +180,7 @@ final class MusicSnapshotWorld {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         directory = root
         suite = "music.snapshot.\(UUID().uuidString)"
-        let defaults = try requiredValue(UserDefaults(suiteName: suite))
+        let defaults = try requiredValue(UserDefaults.test(suiteName: suite))
         data = MusicSnapshotData.make(artworkDirectory: root.appendingPathComponent("Art", isDirectory: true))
         hub = MusicHub(directory: root.appendingPathComponent("Hub", isDirectory: true), defaults: defaults)
         let hub = hub, data = data
@@ -212,7 +212,7 @@ final class MusicSnapshotWorld {
     func cleanup() {
         // Explore's charts in a snapshot are resolved through the shared chart cache on disk: what they stored is not left behind.
         MusicCatalogRuntime.shared.charts.cache.discard(chartIDPrefix: "explore:")
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: directory)
     }
 }

@@ -24,17 +24,20 @@ struct ChannelSwitcherPanel: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 2) {
-                        ForEach(Array(queue.enumerated()), id: \.element.id) { i, ch in
-                            row(ch, index: i).id(ch.id)
+                        // Keyed by position, not over `Array(queue.enumerated())`: that copied every channel of the list (tens of thousands) on each arrow key.
+                        // The position is also what the highlight scrolls to.
+                        let list = queue
+                        ForEach(list.indices, id: \.self) { i in
+                            row(list[i], index: i)
                         }
                     }.padding(8)
                 }
                 .scrollIndicators(.hidden)
                 .onChange(of: playback.switcher.selected) { _, i in
                     guard queue.indices.contains(i) else { return }
-                    withAnimation(.smooth(duration: 0.18)) { proxy.scrollTo(queue[i].id, anchor: .center) }
+                    withAnimation(.smooth(duration: 0.18)) { proxy.scrollTo(i, anchor: .center) }
                 }
-                .onAppear { if queue.indices.contains(playback.switcher.selected) { proxy.scrollTo(queue[playback.switcher.selected].id, anchor: .center) } }
+                .onAppear { if queue.indices.contains(playback.switcher.selected) { proxy.scrollTo(playback.switcher.selected, anchor: .center) } }
             }
         }
         .frame(width: 400)

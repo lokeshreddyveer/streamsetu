@@ -53,15 +53,22 @@ final class SyncScheduler: @unchecked Sendable {
         guard wanted, isOnline, !isConstrained else { return }
         if let busy = lock.withLock({ hold }), await busy() { return }
         guard let all = try? catalog.sources() else { return }
-        for s in Self.dueSources(all, now: Date(), interval: Self.openStaleness) { await sync.start(sourceID: s.id) }
+        let runs = (try? catalog.partialRuns()) ?? [:]
+        for s in Self.dueSources(all, now: Date(), interval: Self.openStaleness, partialRuns: runs) { await sync.start(sourceID: s.id) }
     }
 
-    /// Which sources are due, given their last successful sync and the staleness window.
-    static func dueSources(_ sources: [PlaylistSource], now: Date, interval: TimeInterval) -> [PlaylistSource] {
+    /// How long a source whose last sync only partly worked waits before the failed parts are tried again: 15 minutes, doubling with every partial result in a row
+    /// (so a provider that keeps failing on one list is not asked for the whole catalog every quarter of an hour), never longer than the normal window.
+    static let partialRetry: TimeInterval = 15 * 60
+    static func partialWait(after runs: Int) -> TimeInterval { partialRetry * pow(2, Double(max(0, min(runs, 10) - 1))) }
+
+    /// Which sources are due, given their last sync and the staleness window. A source whose last sync was partial is due again after `partialWait`.
+    static func dueSources(_ sources: [PlaylistSource], now: Date, interval: TimeInterval, partialRuns: [UUID: Int] = [:]) -> [PlaylistSource] {
         sources.filter { s in
             guard s.enabled else { return false }
             guard let last = s.lastSync else { return true }
-            return now.timeIntervalSince(last) >= interval
+            let wait = s.syncStatus == "partial" ? min(interval, partialWait(after: partialRuns[s.id] ?? 1)) : interval
+            return now.timeIntervalSince(last) >= wait
         }
     }
 
@@ -74,7 +81,8 @@ final class SyncScheduler: @unchecked Sendable {
         var started: [Task<Void, Never>] = []
         var busyIDs = Set<UUID>()
         if let interval = catalogInterval {          // nil is manual: the catalog is never refreshed on its own
-            for s in Self.dueSources(all, now: Date(), interval: interval) {
+            let runs = (try? catalog.partialRuns()) ?? [:]
+            for s in Self.dueSources(all, now: Date(), interval: interval, partialRuns: runs) {
                 busyIDs.insert(s.id)
                 if let t = await sync.start(sourceID: s.id) { started.append(t) }
             }

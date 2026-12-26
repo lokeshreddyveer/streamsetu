@@ -161,6 +161,8 @@ struct PlayerScreen: View {
     @State private var showControls = true
     @State private var hideTask: Task<Void, Never>?
     @State private var scrubbing: Double?
+    @State private var loaderDue = false
+    @State private var loaderTask: Task<Void, Never>?
     /// The last Fill/Fit choice, used for a title that has none of its own.
     @AppStorage("player.fillScreen") private var lastFill = false
     @State private var fill = false
@@ -234,7 +236,7 @@ struct PlayerScreen: View {
     private var controlsLayer: some View {
         GeometryReader { geo in
             ZStack {
-                status.animation(BrandMotion.emphasized, value: isFailed)
+                status.animation(BrandMotion.emphasized, value: isFailed).animation(.easeOut(duration: 0.15), value: loaderDue)
                 cards
                 if streamInfo, !locked, !showControls, infoVisible {
                     // One small faint line, so nothing jumps around when the controls hide.
@@ -245,7 +247,7 @@ struct PlayerScreen: View {
                 if locked { lockLayer } else if showControls { controls.transition(.opacity) }
                 if showChannels { sidePanel.transition(.move(edge: leftHanded ? .leading : .trailing)) }
                 if !showControls, !locked, !playback.isLive, let d = playback.duration, d > 0 {
-                    VStack { Spacer(); ProgressLine(position: scrubbing ?? playback.position, duration: d) }.ignoresSafeArea(edges: .bottom)
+                    VStack { Spacer(); PlayingProgressLine(playback: playback, duration: d, scrubbing: scrubbing) }.ignoresSafeArea(edges: .bottom)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -278,7 +280,13 @@ struct PlayerScreen: View {
             loopA = nil; loopB = nil; zoom = 1; pan = .zero; aspect = .original
             if let r = PlayerMemory.speed(forSeries: playback.current?.seriesID) { playback.setRate(r) } else if playback.rate != 1, !playback.isLive { playback.setRate(1) }
         }
-        .onChange(of: playback.state) { _, s in
+        .onChange(of: playback.state) { old, s in
+            loaderTask?.cancel()
+            switch PlayerLoaderTiming.next(from: old, to: s, shown: loaderDue) {
+            case .show: loaderDue = true
+            case .hide: loaderDue = false
+            case .after: loaderDue = false; loaderTask = Task { try? await Task.sleep(nanoseconds: PlayerLoaderTiming.delayNanoseconds); if !Task.isCancelled { loaderDue = true } }
+            }
             // Controls come up only when something needs the person: paused, failed or finished. Not for a skip, a swipe or a brief buffer,
             // which would pop the slider and buttons over the picture every time they double-tap.
             switch s {
@@ -304,7 +312,7 @@ struct PlayerScreen: View {
             }
         }
         .fileImporter(isPresented: $importingSubtitle, allowedContentTypes: [.item]) { result in
-            showHUD(GestureHUD(symbol: "captions.bubble", label: SubtitleImport.load(result, into: playback), level: nil), hideAfter: 2.5)
+            SubtitleImport.load(result, into: playback) { note in showHUD(GestureHUD(symbol: "captions.bubble", label: note, level: nil), hideAfter: 2.5) }
             scheduleHide()
         }
         .sheet(isPresented: $showNumberPad) { ChannelNumberPad(playback: playback) }
@@ -325,6 +333,7 @@ struct PlayerScreen: View {
                     .onAppear { if let l = playback.mpvLayer { mpvPiP.attach(l, playback: playback) } }
             }
             #endif
+            PlayerCinematicIntro(playback: playback)          // fades up from black, with a short title card
         }
         .frame(width: size.width, height: size.height)
         .scaleEffect(zoom)
@@ -468,6 +477,8 @@ struct PlayerScreen: View {
 
     @ViewBuilder private var status: some View {
         switch playback.state {
+        case .buffering where !loaderDue, .seeking where !loaderDue:
+            EmptyView()                 // a skip or a brief refill: no loader that would only flash (see PlayerLoaderTiming)
         case .buffering, .seeking:
             VStack(spacing: 8) { BrandLoader(size: 52, tint: .white); if let m = playback.statusMessage { Text(m).font(.caption).foregroundStyle(.white.opacity(0.8)) } }
         case .resolving, .preparing, .recovering:
@@ -506,11 +517,7 @@ struct PlayerScreen: View {
                         .frame(maxWidth: .infinity, alignment: .trailing).transition(.opacity)
                         .atlas("control.ios.player.skip")
                 }
-                if let next = playback.upNext, !playback.isLive, let d = playback.duration, d > 60, d - playback.position < 30,
-                   nextDismissedFor != playback.current?.itemID {
-                    NextEpisodeCard(episode: next, play: { playback.playNextEpisode() }, dismiss: { nextDismissedFor = playback.current?.itemID })
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                }
+                NextEpisodePrompt(playback: playback, dismissedFor: $nextDismissedFor)
             }
             .padding(.bottom, showControls ? 175 : 56)
         }
@@ -670,17 +677,9 @@ struct PlayerScreen: View {
     private var bottomBar: some View {
         VStack(spacing: 6) {
             if !playback.isLive, let duration = playback.duration, duration > 0 {
-                ScrubBar(position: playback.position, duration: duration, scrubbing: $scrubbing, marks: playback.chapters.map(\.time),
-                         began: { hideTask?.cancel() },
-                         ended: { t in playback.seek(to: t); scrubbing = nil; scheduleHide() })
-                HStack {
-                    Text(DurationFormatter.clock(scrubbing ?? playback.position)).monospacedDigit()
-                    Spacer()
-                    let left = max(0, duration - (scrubbing ?? playback.position))
-                    Text("Ends " + Date().addingTimeInterval(left / max(0.25, playback.rate)).formatted(date: .omitted, time: .shortened)).monospacedDigit()
-                    Spacer()
-                    Text("-" + DurationFormatter.clock(left)).monospacedDigit()
-                }.font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                SeekSection(playback: playback, duration: duration, scrubbing: $scrubbing,
+                            began: { hideTask?.cancel() },
+                            ended: { t in playback.seek(to: t); scrubbing = nil; scheduleHide() })
             }
             HStack(spacing: 8) {
                 // The details scroll sideways if they do not all fit, so the row can never push the controls past the screen edge.

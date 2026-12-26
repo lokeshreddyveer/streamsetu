@@ -3,7 +3,7 @@ import Foundation
 @testable import REDDY
 
 @Suite struct PlayerExtrasTests {
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "test-\(UUID().uuidString)")! }
+    private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "test-\(UUID().uuidString)")! }
 
     @Test func timesAreReadInAnyOfTheThreeForms() {
         #expect(PlaybackCoordinator.parseTime("1:23:45") == 5025)

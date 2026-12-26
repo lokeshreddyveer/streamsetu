@@ -12,7 +12,7 @@ export default function Changelog() {
         <details key={r.tag} open={i === 0} className="release">
           <summary>
             <span>{prettyDate(r.date)}</span>
-            <span className="muted small">Mac {r.mac} · Android and Fire TV {r.android} · iPhone and iPad {r.ios}</span>
+            <span className="muted small">Mac {r.mac} · Fire TV and Android TV {r.android} · iPhone and iPad {r.ios}</span>
           </summary>
           <Markdown source={notesFor(r.tag)} startLevel={3} />
         </details>

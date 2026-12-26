@@ -61,6 +61,8 @@ struct Row {
 final class Statement {
     fileprivate let stmt: OpaquePointer
     private let db: OpaquePointer
+    /// True while a cached statement is being stepped, so a nested call with the same SQL gets its own statement instead of resetting this one mid-read.
+    fileprivate var inUse = false
 
     fileprivate init(db: OpaquePointer, sql: String) throws {
         var s: OpaquePointer?
@@ -113,6 +115,8 @@ final class Connection {
 
     private static func registerCollations(on h: OpaquePointer) {
         _ = sqlite3_create_collation_v2(h, localeCollationName, SQLITE_UTF8, nil, { (_: UnsafeMutableRawPointer?, lenA: Int32, ptrA: UnsafeRawPointer?, lenB: Int32, ptrB: UnsafeRawPointer?) -> Int32 in
+            // Identical bytes are equal under any collation: no Strings are built for them (a sort compares many equal prefixes and repeated names).
+            if lenA == lenB, let pa = ptrA, let pb = ptrB, memcmp(pa, pb, Int(lenA)) == 0 { return 0 }
             let a = String(decoding: UnsafeRawBufferPointer(start: ptrA, count: Int(lenA)), as: UTF8.self)
             let b = String(decoding: UnsafeRawBufferPointer(start: ptrB, count: Int(lenB)), as: UTF8.self)
             switch Connection.localeCompare(a, b) { case .orderedAscending: return -1; case .orderedDescending: return 1; case .orderedSame: return 0 }
@@ -139,12 +143,42 @@ final class Connection {
 
     func prepare(_ sql: String) throws -> Statement { try Statement(db: handle, sql: sql) }
 
+    /// Statements already prepared on this connection, by their SQL: the same query text comes round again and again (lists, lookups in a loop) and
+    /// compiling it each time is wasted work. A connection is only used from its own serial queue, so this needs no lock. Bounded: SQL built with
+    /// values written into it would otherwise add an entry per call, so past the limit the cache starts over.
+    private var cached: [String: Statement] = [:]
+    private static let cacheLimit = 96
+
+    /// A statement for this SQL, ready to bind, and whether it came from the cache (a cached one is reset when the caller is done).
+    private func statement(for sql: String) throws -> (Statement, cached: Bool) {
+        if let st = cached[sql] {
+            if st.inUse { return (try prepare(sql), false) }
+            st.inUse = true
+            return (st, true)
+        }
+        let st = try prepare(sql)
+        if cached.count >= Self.cacheLimit { cached.removeAll() }
+        st.inUse = true
+        cached[sql] = st
+        return (st, true)
+    }
+
+    /// Lets go of a statement after use: reset so it holds no read snapshot or lock, bindings cleared so no value is kept alive.
+    private func release(_ st: Statement, cached: Bool) {
+        guard cached else { return }
+        sqlite3_reset(st.stmt); sqlite3_clear_bindings(st.stmt)
+        st.inUse = false
+    }
+
     func execute(_ sql: String, _ args: [(any SQLConvertible)?] = []) throws {
-        try prepare(sql).run(args)
+        let (st, cached) = try statement(for: sql)
+        defer { release(st, cached: cached) }
+        try st.run(args)
     }
 
     func query<T>(_ sql: String, _ args: [(any SQLConvertible)?] = [], _ map: (Row) throws -> T) throws -> [T] {
-        let st = try prepare(sql)
+        let (st, cached) = try statement(for: sql)
+        defer { release(st, cached: cached) }
         for (i, a) in args.enumerated() {
             if let a { a.bind(to: st.stmt, at: Int32(i + 1)) } else { sqlite3_bind_null(st.stmt, Int32(i + 1)) }
         }
@@ -159,7 +193,16 @@ final class Connection {
     }
 
     func queryOne<T>(_ sql: String, _ args: [(any SQLConvertible)?] = [], _ map: (Row) throws -> T) throws -> T? {
-        try query(sql, args, map).first
+        // Steps once and stops: a caller without a LIMIT no longer reads and maps every row only to keep the first (the statement is reset on release).
+        let (st, cached) = try statement(for: sql)
+        defer { release(st, cached: cached) }
+        for (i, a) in args.enumerated() {
+            if let a { a.bind(to: st.stmt, at: Int32(i + 1)) } else { sqlite3_bind_null(st.stmt, Int32(i + 1)) }
+        }
+        let rc = sqlite3_step(st.stmt)
+        if rc == SQLITE_ROW { return try map(Row(stmt: st.stmt)) }
+        if rc == SQLITE_DONE { return nil }
+        throw DatabaseError(message: errorMessage, code: rc)
     }
 
     func scalarInt(_ sql: String, _ args: [(any SQLConvertible)?] = []) throws -> Int {

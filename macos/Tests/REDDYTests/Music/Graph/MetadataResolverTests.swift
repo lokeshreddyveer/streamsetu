@@ -395,7 +395,7 @@ struct ResolverRig {
 
 @Suite("Metadata switches and policy") struct MetadataSettingsLogicTests {
     @Test func sourcesStartOnExceptDiscogsAndOmdbAndEveryChangeIsLogged() {
-        let d = UserDefaults(suiteName: "meta-test-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "meta-test-\(UUID().uuidString)")!
         let s = MusicMetadataSwitches(defaults: d)
         for id in [MusicSourceID.musicbrainz, .wikidata, .wikipedia, .imdb, .listenbrainz, .tmdb, .lastfm] { #expect(s.isOn(id), "\(id)") }
         #expect(!s.isOn(.discogs) && !s.isOn(.omdb))

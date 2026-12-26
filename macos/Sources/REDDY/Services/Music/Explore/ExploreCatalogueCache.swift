@@ -10,7 +10,18 @@ actor ExploreCatalogueCache {
         var page: ExploreCataloguePage { ExploreCataloguePage(albums: albums, songs: songs, artists: artists, tags: tags.map { (name: $0.name, count: $0.count) }, total: total, entities: entities ?? []) }
     }
 
-    private var entries: [String: Entry]
+    private var entriesStore: [String: Entry] = [:]
+    private var loaded = false
+    /// Read from the file the first time it is needed, on the actor's own thread (creating the cache never touches the disk).
+    private var entries: [String: Entry] {
+        get { loadIfNeeded(); return entriesStore }
+        set { loaded = true; entriesStore = newValue }
+    }
+    private func loadIfNeeded() {
+        guard !loaded else { return }
+        loaded = true
+        if let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: Entry].self, from: data) { entriesStore = stored }
+    }
     private var inflight: [String: Task<ExploreCataloguePage, Error>] = [:]
     private let file: URL?
     private let now: @Sendable () -> Date
@@ -20,7 +31,6 @@ actor ExploreCatalogueCache {
 
     init(file: URL? = ExploreCatalogueCache.defaultFile, limit: Int = 160, now: @escaping @Sendable () -> Date = { Date() }) {
         self.file = file; self.limit = limit; self.now = now
-        if let file, let data = try? Data(contentsOf: file), let stored = try? JSONDecoder().decode([String: Entry].self, from: data) { entries = stored } else { entries = [:] }
     }
 
     static var defaultFile: URL? {

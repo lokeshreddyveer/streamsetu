@@ -38,7 +38,7 @@ private final class StreamServer: @unchecked Sendable {
         Channel(id: "c1", sourceID: UUID(), providerID: "1", name: "News 24", normalizedName: "news 24", categoryID: nil, categoryName: nil, logoURL: nil, epgID: nil, language: nil, country: nil, resolutionHint: nil, sortOrder: 0, streamRef: "x")
     }
     private func program(start: Date, end: Date) -> EPGProgram { EPGProgram(id: 1, sourceID: UUID(), xmltvChannelID: "x", start: start, end: end, title: "Evening Bulletin") }
-    private func defaults() -> UserDefaults { UserDefaults(suiteName: "rec.\(UUID())")! }
+    private func defaults() -> UserDefaults { UserDefaults.test(suiteName: "rec.\(UUID())")! }
 
     @Test func recordsTheStreamAtItsTimeAndStopsAtTheEnd() async throws {
         let server = try StreamServer(); await server.start(); defer { server.stop() }

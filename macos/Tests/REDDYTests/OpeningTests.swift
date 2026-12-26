@@ -194,7 +194,7 @@ import SwiftUI
     // MARK: the coordinator
 
     private func coordinator(introDone: Bool = false, seen: String? = nil, env: [String: String] = [:]) -> OpeningCoordinator {
-        let d = UserDefaults(suiteName: "opening-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "opening-\(UUID().uuidString)")!
         if introDone { d.set(true, forKey: "intro_done") }
         if let seen { d.set(seen, forKey: "whatsnew_seen_version") }
         return OpeningCoordinator(memory: LaunchMemory(defaults: d), version: "2.16.1", env: env, lingers: false)
@@ -241,7 +241,7 @@ import SwiftUI
 
     #if os(macOS)
     @Test func theFinishedLogoHoldsForAMomentBeforeTheAppIsRevealed() throws {
-        let d = UserDefaults(suiteName: "opening-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "opening-\(UUID().uuidString)")!
         let c = OpeningCoordinator(memory: LaunchMemory(defaults: d), version: "2.16.1", env: [:])      // the hold is on
         c.start(reduceMotion: false)
         c.destinationReady(ok: true, hasSources: false)

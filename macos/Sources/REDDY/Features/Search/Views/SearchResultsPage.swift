@@ -18,6 +18,8 @@ struct SearchResultsPage: View {
     @Environment(AppRouter.self) private var router
     @Environment(AppState.self) private var state
     @State private var person: PersonRoute?
+    /// Read off the main thread when a search finds nothing (the cast-reading progress).
+    @State private var castHint = ""
 
     private static let preview = 6
 
@@ -115,9 +117,10 @@ struct SearchResultsPage: View {
     }
 
     /// When a name finds nothing, say that the cast is still being read (and how much), so an actor's films missing is not mistaken for them not being there.
-    private var castHint: String {
-        guard let container, model.settledTerm.split(separator: " ").count >= 2 else { return "" }
-        let p = PeopleIndex(db: container.db).progress()
+    private func castHintText(for term: String) async -> String {
+        guard let container, term.split(separator: " ").count >= 2 else { return "" }
+        let db = container.db
+        let p = await Task.detached(priority: .utility) { PeopleIndex(db: db).progress() }.value
         guard p.total > 0, Double(p.done) / Double(p.total) < 0.9 else { return "" }
         return " If it is an actor, their films may not be read yet: the cast has been read for \(Int(Double(p.done) / Double(p.total) * 100))% of your films. An artwork and details key in Settings finds them right away."
     }
@@ -127,6 +130,7 @@ struct SearchResultsPage: View {
             ProgressView().controlSize(.small).padding(.vertical, 14)
         } else if model.visible.isEmpty {
             EmptyStateView(symbol: "magnifyingglass", title: "No results", message: "Nothing matches “\(model.settledTerm)” in any of your playlists\(model.tab == .all ? "" : " under \(model.tab.rawValue)")." + castHint).frame(height: 260)
+                .task(id: model.settledTerm) { castHint = await castHintText(for: model.settledTerm) }
         } else if model.tab == .all {
             // Each group of results rises in after the one before it.
             ForEach(Array(SearchResultKind.allCases.enumerated()), id: \.element) { i, kind in

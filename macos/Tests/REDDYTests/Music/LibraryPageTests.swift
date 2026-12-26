@@ -12,7 +12,7 @@ private func generated(_ n: Int) -> [MusicTrack] {
 }
 
 private func freshDefaults() -> UserDefaults {
-    let d = UserDefaults(suiteName: "library-tests-" + UUID().uuidString)!
+    let d = UserDefaults.test(suiteName: "library-tests-" + UUID().uuidString)!
     return d
 }
 

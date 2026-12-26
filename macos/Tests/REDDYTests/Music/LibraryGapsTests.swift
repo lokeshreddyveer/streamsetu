@@ -77,7 +77,7 @@ private func mixedPersona() -> [MusicTrack] {
     }
 
     @Test func aSavedMostPlayedSortFallsBackWhereTheTabDoesNotOfferIt() {
-        let d = UserDefaults(suiteName: "gaps-" + UUID().uuidString)!
+        let d = UserDefaults.test(suiteName: "gaps-" + UUID().uuidString)!
         let prefs = MusicLibraryPrefs(defaults: d)
         prefs.setSort(.mostPlayed, reversed: false, for: .playlists)
         #expect(prefs.sort(.playlists) == MusicLibraryTab.playlists.defaultSort)

@@ -75,24 +75,20 @@ fun ContinueHintLine(rowHasFocus: Boolean) {
 }
 
 /**
- * The Undo bar after a removal: "Removed from Continue Watching" and Undo, for about five seconds. It rises into place; on a phone the removal is felt as a light tick and the
- * Undo as a confirm. On a television the remote moves to Undo while the bar is up (OK undoes; moving away or waiting lets it go).
+ * The Undo bar after a removal: "Removed from Continue Watching" and Undo, for about five seconds. It rises into place; the remote moves to Undo while the bar is up (OK undoes; moving away or waiting lets it go).
  */
 @Composable
-fun ContinueUndoBar(vm: HomeViewModel, tv: Boolean, modifier: Modifier = Modifier) {
+fun ContinueUndoBar(vm: HomeViewModel, modifier: Modifier = Modifier) {
     val undo by vm.continueUndo.collectAsStateWithLifecycle()
     val u = undo ?: return
-    val view = LocalView.current
     val reduced = reducedMotion()
     val enter = remember(u.stamp) { Animatable(if (reduced) 1f else 0f) }
     val undoFocus = remember { FocusRequester() }
     LaunchedEffect(u.stamp) {
-        if (!tv) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-        else app.streamsetu.tv.ui.components.requestFocusSoon(undoFocus, 8)
+        app.streamsetu.tv.ui.components.requestFocusSoon(undoFocus, 8)
         if (!reduced) enter.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 385f))
     }
     val doUndo = {
-        if (!tv && android.os.Build.VERSION.SDK_INT >= 30) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         vm.undoContinue(); Unit
     }
     Row(
@@ -103,9 +99,8 @@ fun ContinueUndoBar(vm: HomeViewModel, tv: Boolean, modifier: Modifier = Modifie
             .semantics { liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Label(u.message, if (tv) Tokens.body else 14.sp, Tokens.text, FontWeight.Medium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
-        if (tv) TvButton("Undo", doUndo, Modifier.focusRequester(undoFocus), icon = Icons.Filled.Undo, primary = true)
-        else app.streamsetu.tv.ui.screens.library.PhonePill("Undo", doUndo, icon = Icons.Filled.Undo)
+        Label(u.message, Tokens.body, Tokens.text, FontWeight.Medium, maxLines = 2, modifier = Modifier.weight(1f, fill = false))
+        TvButton("Undo", doUndo, Modifier.focusRequester(undoFocus), icon = Icons.Filled.Undo, primary = true)
     }
 }
 

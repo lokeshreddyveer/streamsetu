@@ -12,6 +12,12 @@ protocol EPGRepository: Sendable {
     /// Programmes (current or upcoming) whose title matches, with the channel that carries them.
     func searchPrograms(term: String, sourceID: UUID?, from: Date, limit: Int) throws -> [(program: EPGProgram, channelID: String, channelName: String)]
     func mappedChannelIDs() throws -> Set<String>
+    /// When the guide of a playlist was last replaced, without counting its programmes.
+    func lastGuideUpdate(sourceID: UUID) throws -> Date?
+}
+
+extension EPGRepository {
+    func lastGuideUpdate(sourceID: UUID) throws -> Date? { try guideCoverage(sourceID: sourceID).lastUpdate }
 }
 
 /// What the guide holds for one channel around a moment: the current and next programmes, and which of them is on air.

@@ -8,6 +8,7 @@ struct GuideView: View {
     @Environment(\.container) private var container
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var vm = GuideViewModel()
+    @Environment(\.screenMemory) private var memory
     @State private var selected: Selection?
     @State private var lastDrag: CGFloat = 0
     @State private var categories: [CatalogCategory] = []
@@ -23,7 +24,7 @@ struct GuideView: View {
     struct Selection: Identifiable { let channel: Channel; let program: EPGProgram; var id: Int64 { program.id } }
 
     var body: some View {
-        OptionalStack(embedded: embedded) {
+        OptionalStack(embedded: embedded, tab: .guide) {
             Group {
             if typeSize.isAccessibilitySize { accessibleGuide } else {
             GeometryReader { geo in
@@ -38,11 +39,15 @@ struct GuideView: View {
                         ScrollView {
                             LazyVStack(spacing: 0) {
                                 ForEach(vm.channels) { c in
-                                    row(c, track: track)
-                                    Divider().overlay(ColorTokens.line)
+                                    VStack(spacing: 0) {          // one view per channel, so each row is a scroll target
+                                        row(c, track: track)
+                                        Divider().overlay(ColorTokens.line)
+                                    }
                                 }
                             }
+                            .reportsGrid(itemWidth: 10_000, rowSpacing: 0)          // a one-column grid: the rows
                         }
+                        .keepsGridPlace("guide/rows/\(String(describing: vm.scope))", ids: vm.channels.map { "\($0.id)" }, ready: !vm.channels.isEmpty && !vm.loading)
                         .overlay(alignment: .topLeading) { nowMarker(track: track) }
                     }
                 }
@@ -50,11 +55,19 @@ struct GuideView: View {
                 .onChange(of: geo.size.width) { _, _ in vm.trackWidth = track }
                 .simultaneousGesture(DragGesture(minimumDistance: 14).onChanged { v in
                     guard abs(v.translation.width) > abs(v.translation.height) else { return }
-                    vm.scroll(points: v.translation.width - lastDrag); lastDrag = v.translation.width
-                }.onEnded { _ in lastDrag = 0 })
+                    // The time window moves in steps of a finger-width fraction, not on every touch event: each move runs the whole Guide again.
+                    let step = v.translation.width - lastDrag
+                    if abs(step) >= 24 { vm.scroll(points: step); lastDrag = v.translation.width }
+                }.onEnded { v in
+                    let rest = v.translation.width - lastDrag          // what the last steps left over, so the window ends where the finger did
+                    if abs(rest) > 0.5, abs(v.translation.width) > abs(v.translation.height) { vm.scroll(points: rest) }
+                    lastDrag = 0
+                })
             }
             }
             }
+            .onAppear { if let kept = memory?.value("guide/scope", default: vm.scope), kept != vm.scope { vm.scope = kept } }          // the filter the person chose; the time window starts at now again
+            .onChange(of: vm.scope) { _, new in memory?.setValue("guide/scope", new) }
             .navigationTitle("Guide").atlasScreen("screen.ios.tab.guide").themed("Guide · \(vm.dayLabel)").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 TrailingPills {
@@ -79,7 +92,7 @@ struct GuideView: View {
             .sheet(item: $selected) { ProgrammeSheet(selection: $0) }
             .miniPlayerInset()
         }
-        .task(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)") {
+        .taskWhenShown(id: "\(state.activeSourceID?.uuidString ?? "")-\(state.catalogVersion)") {
             guard let c = container else { return }
             vm.sourceID = state.activeSourceID
             await vm.reload(c)

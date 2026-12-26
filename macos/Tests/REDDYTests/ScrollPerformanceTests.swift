@@ -3,42 +3,25 @@ import Foundation
 @testable import REDDY
 
 @Suite("Scroll performance helpers") struct ScrollPerformanceTests {
+    @Test func landedArtworkIsKeptForTilesThatAppearLater() {
+        LandedArtwork.removeAll()
+        #expect(LandedArtwork.poster(for: "m1") == nil && LandedArtwork.rating(for: "m1") == nil && LandedArtwork.poster(for: nil) == nil)
+        LandedArtwork.set(poster: "https://img.example/p.jpg", rating: 7.4, for: "m1")
+        LandedArtwork.set(poster: "", rating: nil, for: "m2")
+        #expect(LandedArtwork.poster(for: "m1") == "https://img.example/p.jpg" && LandedArtwork.rating(for: "m1") == 7.4)
+        #expect(LandedArtwork.poster(for: "m2") == nil, "an empty poster is never kept")
+        LandedArtwork.removeAll()
+    }
+
+    /// Landed artwork must never reload the lists (it rebuilt every screen and Home's mix every 30 s while matching ran).
+    @Test func landedArtworkDoesNotBumpTheCatalogVersion() throws {
+        let src = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/REDDY/Application/AppState.swift"), encoding: .utf8)
+        let body = src.components(separatedBy: "private func landedBatch(")[1].components(separatedBy: "\n    }\n")[0]
+        #expect(!body.contains("catalogVersion"))
+    }
+
     // MARK: publish gate (event coalescer, injected clock)
-
-    @Test func gateIgnoresBatchesThatTouchNothingOnScreen() {
-        var g = LandedPublishGate(minInterval: 30)
-        let r1 = g.offer(now: 100, changedVisible: false, busy: false)
-        #expect(!r1)
-        #expect(!g.pending)
-    }
-
-    @Test func gatePublishesOnceThenWaitsTheInterval() {
-        var g = LandedPublishGate(minInterval: 30)
-        let r2 = g.offer(now: 100, changedVisible: true, busy: false)
-        #expect(r2)
-        let r3 = g.offer(now: 110, changedVisible: true, busy: false)
-        #expect(!r3)      // held
-        #expect(g.pending)
-        let q101 = g.retry(now: 120, busy: false)
-        #expect(!q101)
-        let q102 = g.retry(now: 130, busy: false)
-        #expect(q102)                             // one publish for the held change
-        let q103 = g.retry(now: 200, busy: false)
-        #expect(!q103)                            // nothing left to publish
-    }
-
-    @Test func gateHoldsWhileScrollingAndReleasesAfter() {
-        var g = LandedPublishGate(minInterval: 2)
-        let r4 = g.offer(now: 10, changedVisible: true, busy: true)
-        #expect(!r4)
-        #expect(g.pending)
-        let q104 = g.retry(now: 11, busy: true)
-        #expect(!q104)
-        let q105 = g.retry(now: 12, busy: false)
-        #expect(q105)
-    }
-
-    // MARK: hub
 
     @MainActor @Test func hubDeliversOnlyToTilesShowingTheId() {
         let hub = MetadataLandedHub()

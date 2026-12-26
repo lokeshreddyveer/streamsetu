@@ -262,7 +262,7 @@ private struct FastCountingSource: MusicLyricsProvider {
 @MainActor
 @Suite struct LyricsPrefetchTests {
     private func service(delay: Double = 0) -> (MusicLyricsService, FastLocked<[String]>) {
-        let reg = MusicRegistry(defaults: UserDefaults(suiteName: "lyr.\(UUID().uuidString)")!)
+        let reg = MusicRegistry(defaults: UserDefaults.test(suiteName: "lyr.\(UUID().uuidString)")!)
         let asked = FastLocked<[String]>([])
         let p = FastCountingSource(asked: asked, delay: delay)
         reg.register(p)

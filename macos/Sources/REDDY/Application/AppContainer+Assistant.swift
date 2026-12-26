@@ -131,7 +131,7 @@ extension AppContainer {
         let order: [AIProvider] = [.apple, .gemini, .groq, .openRouter, .nvidia, .ollamaCloud, .claude, .openAI, .ollama]
         func allowed(_ p: AIProvider) -> Bool { assistantCloudAllowed || p == .apple || p == .ollama }
         // Apple Intelligence counts as ready only when the device says so; Ollama only counts as a fallback when the person gave it an address (its default address makes it look ready everywhere).
-        func ready(_ c: AIConfig) -> Bool { c.provider == .apple ? AIClient.appleAvailability().ok : c.isReady }
+        func ready(_ c: AIConfig) -> Bool { c.provider == .apple ? onDeviceAssistantModelAllowed && AIClient.appleAvailability().ok : c.isReady }
         var chain: [AIConfig] = ready(chosen) && allowed(chosen.provider) ? [chosen] : []
         for p in order where p != chosen.provider && allowed(p) {
             let c = ai.load(p)

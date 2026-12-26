@@ -357,7 +357,7 @@ extension MusicSnapshotCase {
                 MusicPlayerBar(hub: world.hub, layout: cls)
             })
         }
-        let panel = MusicContextPanelState(defaults: UserDefaults(suiteName: "music.snapshot.panel.\(UUID().uuidString)") ?? .standard)
+        let panel = MusicContextPanelState(defaults: UserDefaults.test(suiteName: "music.snapshot.panel.\(UUID().uuidString)") ?? .standard)
         panel.enter(section)
         if let tab = panelTab { panel.show(tab) }
         if isPanelOnly {

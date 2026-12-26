@@ -123,6 +123,12 @@ struct ReddySubtitleMenu: View {
     var onDelay: (Double) -> Void
     /// Nil when the engine can't load external subtitle files.
     var onLoadFile: (() -> Void)?
+    /// The encoding of the loaded subtitle file (nil when none was loaded from a file) and what to do when the person picks another.
+    var encoding: SubtitleEncoding? = nil
+    var encodingChosen = false
+    var encodingUncertain = false
+    var encodingFileName: String? = nil
+    var onEncoding: ((SubtitleEncoding?) -> Void)? = nil
 
     var body: some View {
         Menu {
@@ -131,6 +137,15 @@ struct ReddySubtitleMenu: View {
             if tracks.isEmpty { Text("No subtitle tracks in this stream") }
             Divider()
             if let onLoadFile { Button("Load Subtitle File…", action: onLoadFile) } else { Text("Loading a subtitle file needs the MPV engine") }
+            if let onEncoding, let encoding {
+                Menu((encodingFileName.map { "Text Encoding of \($0)" } ?? "Text Encoding") + (encodingUncertain && !encodingChosen ? " (check this one)" : "")) {
+                    Button { onEncoding(nil) } label: { Label("Automatic", systemImage: encodingChosen ? "" : "checkmark") }
+                    Divider()
+                    ForEach(SubtitleEncoding.allCases) { e in
+                        Button { onEncoding(e) } label: { Label(e.label, systemImage: encodingChosen && e == encoding ? "checkmark" : "") }
+                    }
+                }.atlas("control.player.subtitleEncoding")
+            }
             Divider()
             Button("Delay +100 ms") { onDelay(delay + 0.1) }.disabled(!delaySupported)
             Button("Delay −100 ms") { onDelay(delay - 0.1) }.disabled(!delaySupported)

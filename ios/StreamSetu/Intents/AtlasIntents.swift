@@ -102,13 +102,19 @@ struct AskSetuIntent: AppIntent {
         Task { @MainActor in
             defer { running = false }
             if c.parental.kidsMode { await AtlasSpotlight.removeAll(); return }
+            // The entries only change with the app itself, so the same build and language that already indexed them needs no look at them at all: opening the
+            // app costs nothing here (building the whole Atlas on the main thread is the cost this skips).
+            let info = Bundle.main.infoDictionary
+            let build = "\(info?["CFBundleShortVersionString"] ?? "")-\(info?["CFBundleVersion"] ?? "")-\(Locale.preferredLanguages.first ?? "")"
+            if defaults.string(forKey: "atlas.indexedBuild") == build, defaults.string(forKey: AtlasSpotlight.hashKey) != nil { return }
             let entities = AtlasEntryEntity.available()
             let fp = AtlasSpotlight.fingerprint(AtlasSpotlight.indexable(Atlas.entries, platform: AtlasAssistant.platform, appStore: AtlasAssistant.appStore))
-            guard defaults.string(forKey: AtlasSpotlight.hashKey) != fp else { return }
+            guard defaults.string(forKey: AtlasSpotlight.hashKey) != fp else { defaults.set(build, forKey: "atlas.indexedBuild"); return }
             do {
                 try await CSSearchableIndex.default().deleteAllSearchableItems()
                 try await CSSearchableIndex.default().indexAppEntities(entities)
                 defaults.set(fp, forKey: AtlasSpotlight.hashKey)
+                defaults.set(build, forKey: "atlas.indexedBuild")
             } catch { }
         }
     }

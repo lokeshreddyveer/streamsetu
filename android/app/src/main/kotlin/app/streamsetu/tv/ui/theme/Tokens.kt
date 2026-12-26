@@ -156,7 +156,7 @@ object Tokens {
     val nav = 16.sp; val body = 16.sp; val row = 16.sp; val small = 14.sp; val caption = 13.sp; val eyebrow = 12.sp
 }
 
-/** Poster widths for a 1280 dp wide screen, scaled by the real width (the phone layout keeps its own sizes). */
+/** Poster widths for a 1280 dp wide screen, scaled by the real width. */
 val app.streamsetu.core.settings.PosterSize.tv: androidx.compose.ui.unit.Dp get() = when (this) {
     app.streamsetu.core.settings.PosterSize.COMPACT -> 140.ui
     app.streamsetu.core.settings.PosterSize.STANDARD -> 172.ui

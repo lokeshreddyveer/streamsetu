@@ -1,6 +1,9 @@
 import Foundation
 import Observation
 
+/// One session for the service's requests (a new one per request was never invalidated and kept no connection).
+private let traktSession: URLSession = { let c = URLSessionConfiguration.ephemeral; c.timeoutIntervalForRequest = 20; return URLSession(configuration: c) }()
+
 /// Trakt keeps a record of what you have watched. The person brings their own Trakt app (a free Client ID and Secret from trakt.tv/oauth/applications), signs in with a short code,
 /// and then each movie or episode they finish is marked watched, and their watchlist can be added to Watch Later. Keys and tokens are kept in the Keychain and are sent only to trakt.tv.
 /// Nothing is sent for a Watch Privately play or while a kids profile is in use.
@@ -68,8 +71,7 @@ struct TraktClient: Sendable {
     var transport: Transport = TraktClient.live
 
     static let live: Transport = { request in
-        let cfg = URLSessionConfiguration.ephemeral; cfg.timeoutIntervalForRequest = 20
-        let (data, response) = try await URLSession(configuration: cfg).data(for: request)
+        let (data, response) = try await traktSession.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw TraktError.network("No answer from Trakt.") }
         return (data, http)
     }
@@ -194,9 +196,19 @@ final class TraktService {
         state = tokens != nil ? .signedIn : (app.isComplete ? .signedOut : .notConfigured)
     }
 
+    /// The Trakt app (client id and secret) as last read or saved: the Keychain is read once, not on every access (a screen asks while it draws).
+    @ObservationIgnored private var appMemo: (app: TraktApp, at: Date)?   // kept 30 s, so an iCloud Keychain change is still seen soon
+
     var app: TraktApp {
-        get { guard let c = try? store.load(ref: appRef) else { return TraktApp() }; return TraktApp(clientID: c.username ?? "", secret: c.password ?? "") }
+        get {
+            if let m = appMemo, Date().timeIntervalSince(m.at) < 30, m.at <= Date() { return m.app }
+            let a: TraktApp
+            if let c = try? store.load(ref: appRef) { a = TraktApp(clientID: c.username ?? "", secret: c.password ?? "") } else { a = TraktApp() }
+            appMemo = (a, Date())
+            return a
+        }
         set {
+            appMemo = nil
             if newValue.isComplete { try? store.save(Credentials(username: newValue.clientID.trimmingCharacters(in: .whitespaces), password: newValue.secret.trimmingCharacters(in: .whitespaces)), ref: appRef) }
             else { try? store.delete(ref: appRef) }
             if tokens == nil { state = newValue.isComplete ? .signedOut : .notConfigured }

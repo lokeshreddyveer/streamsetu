@@ -77,7 +77,7 @@ struct MusicArtworkDisk {
     mutating func read(_ name: String) -> Data? {
         let u = directory.appendingPathComponent(name)
         guard let d = try? Data(contentsOf: u) else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: now()], ofItemAtPath: u.path)
+        MusicFileTouch.touch(u, now: now())
         return d
     }
 

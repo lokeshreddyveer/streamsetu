@@ -15,12 +15,13 @@ enum MusicRomanizer {
         guard var lines = lyrics.synced, !lines.isEmpty, !lines.contains(where: { !($0.romanized ?? "").isEmpty }) else { return lyrics }
         let songJapanese = isJapanese(texts: lines.map(\.text))
         var changed = false
+        let memo = WordMemo()          // a chorus repeats its words: each distinct word goes through the transliterator once per song
         for i in lines.indices {
             let text = lines[i].text
             let jp = songJapanese || lineLooksJapanese(text)
             guard let r = reading(of: text, japanese: jp) else { continue }
             lines[i].romanized = r
-            if let words = lines[i].words, !words.isEmpty { lines[i].romanizedWords = timedReading(r, words: words, japanese: jp) }
+            if let words = lines[i].words, !words.isEmpty { lines[i].romanizedWords = timedReading(r, words: words, japanese: jp, memo: memo) }
             changed = true
         }
         guard changed else { return lyrics }
@@ -274,14 +275,26 @@ enum MusicRomanizer {
 
     /// Cuts `reading` at each word's end by matching letters only (spaces and punctuation fall to the word before). Words that do not
     /// spell the reading leave it untimed, except Japanese, where each word takes its share by length (a kanji reads by context).
-    static func timedReading(_ reading: String, words: [MusicLyricWord], japanese: Bool) -> [MusicLyricWord]? {
+    /// The readings of single words already worked out in one song.
+    final class WordMemo {
+        private var table: [String: String?] = [:]
+        func reading(_ word: String, japanese: Bool) -> String? {
+            let key = (japanese ? "j|" : "n|") + word
+            if let hit = table[key] { return hit }
+            let r = MusicRomanizer.reading(of: word, japanese: japanese)
+            table[key] = .some(r)
+            return r
+        }
+    }
+
+    static func timedReading(_ reading: String, words: [MusicLyricWord], japanese: Bool, memo: WordMemo? = nil) -> [MusicLyricWord]? {
         guard !words.isEmpty else { return nil }
         func letters(_ s: String) -> Int { s.filter { $0.isLetter || $0.isNumber }.count }
         let total = letters(reading)
         guard total > 0 else { return nil }
         let own = words.map { w -> Int in
             let t = w.text.trimmingCharacters(in: .whitespaces)
-            return letters(Self.reading(of: t, japanese: japanese) ?? t)
+            return letters((memo?.reading(t, japanese: japanese) ?? Self.reading(of: t, japanese: japanese)) ?? t)
         }
         let sum = own.reduce(0, +)
         guard sum > 0 else { return nil }

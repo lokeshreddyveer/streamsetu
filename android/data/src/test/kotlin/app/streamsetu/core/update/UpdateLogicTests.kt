@@ -54,27 +54,24 @@ class UpdateLogicTests {
         assertTrue(UpdateLogic.parse("").isEmpty())
     }
 
-    @Test fun aTvGetsTheFireTvFileAndAPhoneTheAndroidFile() {
+    @Test fun aTvGetsTheFireTvFile() {
         val r = UpdateLogic.parse(json).first()
-        assertEquals("StreamSetu-FireTV-0.6.10.apk", UpdateLogic.pickAsset(r, television = true)?.name)
-        assertEquals("StreamSetu-Android-0.6.10.apk", UpdateLogic.pickAsset(r, television = false)?.name)
+        assertEquals("StreamSetu-FireTV-0.6.10.apk", UpdateLogic.pickAsset(r)?.name)
     }
 
     @Test fun theTelevisionFileMayBeCalledStreamsetuTv() {
         val r = ReleaseInfo("2026.11.01", "0.20.0", "", listOf(
             ReleaseAsset("StreamSetu-Android-0.20.0.apk", "https://example.test/a", 1), ReleaseAsset("streamsetu-tv-0.20.0.apk", "https://example.test/t", 1)))
-        assertEquals("streamsetu-tv-0.20.0.apk", UpdateLogic.pickAsset(r, television = true)?.name)
-        assertEquals("StreamSetu-Android-0.20.0.apk", UpdateLogic.pickAsset(r, television = false)?.name)
+        assertEquals("streamsetu-tv-0.20.0.apk", UpdateLogic.pickAsset(r)?.name)
     }
 
-    @Test fun anOlderSingleFileReleaseServesBoth() {
+    @Test fun anOlderSingleFileReleaseIsOffered() {
         val old = UpdateLogic.parse(json).last()
-        assertEquals("StreamSetu-FireTV-Android-0.6.9.apk", UpdateLogic.pickAsset(old, true)?.name)
-        assertEquals("StreamSetu-FireTV-Android-0.6.9.apk", UpdateLogic.pickAsset(old, false)?.name)
+        assertEquals("StreamSetu-FireTV-Android-0.6.9.apk", UpdateLogic.pickAsset(old)?.name)
     }
 
     @Test fun aReleaseWithoutAnApkOffersNothing() {
-        assertNull(UpdateLogic.pickAsset(ReleaseInfo("android-v1.0.0", "1.0.0", "", emptyList()), true))
+        assertNull(UpdateLogic.pickAsset(ReleaseInfo("android-v1.0.0", "1.0.0", "", emptyList())))
     }
 
     @Test fun theChecksumComesFromTheNotes() {
@@ -102,7 +99,6 @@ class UpdateLogicTests {
             {"name":"StreamSetu-Android-0.9.1.apk","browser_download_url":"https://x/ph.apk","size":9}]}]"""
         val r = UpdateLogic.parse(json).single()
         assertEquals("0.9.1", r.version)
-        assertEquals("https://x/tv.apk", UpdateLogic.pickAsset(r, television = true)?.url)
-        assertEquals("https://x/ph.apk", UpdateLogic.pickAsset(r, television = false)?.url)
+        assertEquals("https://x/tv.apk", UpdateLogic.pickAsset(r)?.url)
     }
 }

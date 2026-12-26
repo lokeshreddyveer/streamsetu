@@ -5,7 +5,7 @@ import Foundation
 @Suite("Parental controls") @MainActor struct ParentalControlsTests {
     func make(now: @escaping () -> Date = Date.init) throws -> (AppContainer, ParentalControls, UserDefaults) {
         let c = try AppContainer(databasePath: FileManager.default.temporaryDirectory.appendingPathComponent("reddy-par-\(UUID().uuidString).sqlite").path, credentials: InMemoryCredentialStore())
-        let d = UserDefaults(suiteName: "par-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "par-\(UUID().uuidString)")!
         return (c, ParentalControls(catalog: c.catalog, defaults: d, now: now), d)
     }
 
@@ -90,7 +90,7 @@ import Foundation
     }
 
     @Test func resumeLastChannelSettingPersistsAndIsOffByDefault() {
-        let d = UserDefaults(suiteName: "rl-\(UUID().uuidString)")!
+        let d = UserDefaults.test(suiteName: "rl-\(UUID().uuidString)")!
         let s = AppSettings(defaults: d)
         #expect(!s.resumeLastChannel && s.lastChannelID == nil)
         s.resumeLastChannel = true; s.lastChannelID = "abc"

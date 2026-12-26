@@ -39,8 +39,12 @@ extension MusicLibrary {
 
     /// The songs a smart playlist holds right now: the library's liked songs, played songs and playlist songs that match its rules.
     func smartTracks(for list: MusicSmartPlaylist, seed: UInt64 = 1) -> [MusicTrack] {
-        let fromPlaylists = playlists.flatMap(\.tracks)
-        let pool = liked + history.map(\.track) + fromPlaylists
+        Self.smartTracks(for: list, liked: liked, history: history, playlists: playlists, seed: seed)
+    }
+
+    /// The same evaluation on plain values, so it can run off the main thread.
+    nonisolated static func smartTracks(for list: MusicSmartPlaylist, liked: [MusicTrack], history: [PlayRecord], playlists: [LocalPlaylist], seed: UInt64 = 1) -> [MusicTrack] {
+        let pool = liked + history.map(\.track) + playlists.flatMap(\.tracks)
         let signals = MusicSmartSignals.build(history: history, liked: liked)
         return MusicSmartEvaluator.tracks(for: list, in: pool, signals: signals, seed: seed)
     }

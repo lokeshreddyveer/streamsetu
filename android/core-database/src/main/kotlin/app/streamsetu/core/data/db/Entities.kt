@@ -35,7 +35,7 @@ data class CatalogFingerprintEntity(@PrimaryKey val sourceId: String, val finger
 @Entity(tableName = "categories", primaryKeys = ["id"], indices = [Index("sourceId", "kind")])
 data class CategoryEntity(val id: String, val sourceId: String, val kind: String, val name: String, val sortOrder: Int)
 
-@Entity(tableName = "channels", indices = [Index("sourceId", "categoryId"), Index("name"), Index("epgId"), Index("sourceId", "addedAt")])
+@Entity(tableName = "channels", indices = [Index("sourceId", "categoryId"), Index("categoryId"), Index("name"), Index("epgId"), Index("sourceId", "addedAt")])
 data class ChannelEntity(
     @PrimaryKey val id: String,
     val sourceId: String,
@@ -55,7 +55,7 @@ data class ChannelEntity(
 @Entity(tableName = "rating_checks", indices = [Index("checkedAt")])
 data class RatingCheckEntity(@PrimaryKey val itemId: String, val tmdbRating: String?, val checkedAt: Long)
 
-@Entity(tableName = "movies", indices = [Index("sourceId", "categoryId"), Index("title"), Index("sourceId", "addedAt"), Index("sourceId", "categoryId", "addedAt"), Index("titleSort", "id"), Index(value = ["year", "id"], orders = [Index.Order.DESC, Index.Order.ASC])])
+@Entity(tableName = "movies", indices = [Index("sourceId", "categoryId"), Index("categoryId"), Index("title"), Index("sourceId", "addedAt"), Index("sourceId", "categoryId", "addedAt"), Index("titleSort", "id"), Index(value = ["year", "id"], orders = [Index.Order.DESC, Index.Order.ASC])])
 data class MovieEntity(
     @PrimaryKey val id: String,
     val sourceId: String,
@@ -71,7 +71,7 @@ data class MovieEntity(
     @ColumnInfo(defaultValue = "''") val titleSort: String = "",
 )
 
-@Entity(tableName = "series", indices = [Index("sourceId", "categoryId"), Index("title"), Index("sourceId", "addedAt"), Index("sourceId", "categoryId", "addedAt"), Index("titleSort", "id"), Index(value = ["year", "id"], orders = [Index.Order.DESC, Index.Order.ASC])])
+@Entity(tableName = "series", indices = [Index("sourceId", "categoryId"), Index("categoryId"), Index("title"), Index("sourceId", "addedAt"), Index("sourceId", "categoryId", "addedAt"), Index("titleSort", "id"), Index(value = ["year", "id"], orders = [Index.Order.DESC, Index.Order.ASC])])
 data class SeriesEntity(
     @PrimaryKey val id: String,
     val sourceId: String,

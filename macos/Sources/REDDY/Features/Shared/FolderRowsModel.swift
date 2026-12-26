@@ -88,7 +88,7 @@ final class FolderRowsModel {
     private(set) var rows: [Row] = []
     private(set) var shown = FolderRowsModel.page
     private(set) var loaded = false
-    private(set) var tiles: [String: [LibraryItem]] = [:]
+    private(set) var tiles: [String: [LibraryItem]] = [:] { didSet { syncSlots(oldValue) } }
     /// Live TV: the channels of each row in the provider's own order (never shuffled), and what is on now for them.
     private(set) var channelTiles: [String: [Channel]] = [:]
     private(set) var onNow: [String: EPGProgram] = [:]
@@ -103,6 +103,29 @@ final class FolderRowsModel {
     /// Never reused for another model.
     let uid = ScreenModelID.next()
     init(kind: ContentKind) { self.kind = kind; Perf.bump("FolderRowsModel") }
+
+    /// One row's tiles, observed on its own. A row view that reads `tiles` is updated whenever any row's tiles land (the whole dictionary changes), so with
+    /// several rows on screen every landing rebuilt all of them; a row view that reads its slot is updated only for its own row.
+    @MainActor @Observable final class TileSlot {
+        fileprivate(set) var items: [LibraryItem]?
+        fileprivate init(_ items: [LibraryItem]?) { self.items = items }
+    }
+    @ObservationIgnored private var slots: [String: TileSlot] = [:]
+
+    /// The slot of a row, made on first ask (reading it in a view body is safe: making one changes nothing that is observed).
+    func slot(_ rowID: String) -> TileSlot {
+        if let s = slots[rowID] { return s }
+        let s = TileSlot(tiles[rowID]); slots[rowID] = s
+        return s
+    }
+
+    /// Keeps every slot equal to `tiles`. Slots are never removed while the model lives (a row view may hold one); a cleared row's slot is emptied.
+    private func syncSlots(_ old: [String: [LibraryItem]]) {
+        for (id, s) in slots {
+            let now = tiles[id]
+            if now != old[id] || now != s.items { s.items = now }
+        }
+    }
 
     var visible: [Row] { Array(rows.prefix(shown)) }
     var hasMore: Bool { shown < rows.count }
@@ -239,4 +262,44 @@ extension FolderRowsModel {
     private var top: [String: String] = [:]
     func get(_ key: String) -> String? { top[key] }
     func set(_ key: String, _ id: String?) { top[key] = id }
+}
+
+// MARK: - Scrolling helpers (shared by the Mac and iPhone screens)
+
+/// The row (or card) at the leading edge of a scroll view: what `scrollPosition(id:)` reports while the person scrolls, and what puts the view back on a return.
+/// SwiftUI writes it each time another row crosses the edge, several times a second in a fling. Kept as view state, every write ran the whole page again (the page,
+/// its toolbar, and a new value for every card on screen); this is a plain object, so a write updates no view. A screen that must move the view itself
+/// (a return, a restored folder row) calls `place(_:)` and then asks for one update of its own, so the scroll view reads the new place once.
+@MainActor final class ScrollAnchor<ID: Hashable> {
+    private(set) var id: ID?
+    private var changed: ((ID) -> Void)?
+    init(_ id: ID? = nil) { self.id = id }
+    /// For `scrollPosition(id:)`. Reading it does not make a view depend on the anchor.
+    var binding: Binding<ID?> {
+        Binding(get: { [unowned self] in self.id }, set: { [unowned self] new in
+            self.id = new
+            if let new { self.changed?(new) }          // nil only means "not known" (a list read again), never "scrolled to nothing", so it is not remembered
+        })
+    }
+    /// What to do with each place the person scrolls to (keep it in a memory that outlives the page). Set from the page's body; replaces the previous one.
+    func track(_ f: @escaping (ID) -> Void) { changed = f }
+    /// Sets the place without telling `track` (the screen is putting the view back, or forgetting a place that no longer means anything).
+    func place(_ id: ID?) { self.id = id }
+}
+
+/// A collection's elements with their positions, for `ForEach` (the first screenful of cards rises in one by one, so a card needs its position), without copying the
+/// collection: `Array(items.enumerated())` built a new array of every loaded item (thousands after paging) each time the body ran.
+struct IndexedElements<Base: RandomAccessCollection>: RandomAccessCollection {
+    let base: Base
+    var startIndex: Base.Index { base.startIndex }
+    var endIndex: Base.Index { base.endIndex }
+    func index(after i: Base.Index) -> Base.Index { base.index(after: i) }
+    func index(before i: Base.Index) -> Base.Index { base.index(before: i) }
+    func index(_ i: Base.Index, offsetBy n: Int) -> Base.Index { base.index(i, offsetBy: n) }
+    func distance(from a: Base.Index, to b: Base.Index) -> Int { base.distance(from: a, to: b) }
+    subscript(i: Base.Index) -> (offset: Int, element: Base.Element) { (base.distance(from: base.startIndex, to: i), base[i]) }
+}
+extension RandomAccessCollection {
+    /// `enumerated()` as a random-access view of the same storage (see `IndexedElements`).
+    var indexedElements: IndexedElements<Self> { IndexedElements(base: self) }
 }

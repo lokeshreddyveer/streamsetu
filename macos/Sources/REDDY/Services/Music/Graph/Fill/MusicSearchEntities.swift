@@ -129,26 +129,36 @@ enum MusicSearchEntities {
         var hits = (try? await store.search(q, kinds: [], limit: 40)) ?? []
         let qLat = MusicGraphText.latin(q)
         hits = Array(hits.prefix(40))
-        var rows: [MusicSearchEntityRow] = []
-        for h in hits {
-            guard !MusicLinkMatrix.isVariousArtists(h.name), let s = try? await store.entity(h.id), s.state == .live else { continue }
-            var kind: MusicFillTileKind
-            var role: MusicRole?
-            switch s.kind {
-            case .recording, .track, .work: kind = .song
-            case .album, .release: kind = (s.subkind == "soundtrack" || s.subkind == "score") ? .soundtrack : .album
-            case .film, .series:
-                if MusicFranchise.isFranchise(s.subkind) { continue }   // a franchise has no page of its own: its films are reached from a film's Details
-                kind = .film
-            case .playlist: kind = .playlist
-            case .person, .group:
-                (kind, role) = await personKind(s.id, store: store)
-            default: continue
+        // One batched read for every hit's snapshot, then each hit's kind and subtitle are read in parallel (the store's read pool serves them side by side);
+        // the rows are put back in hit order, so the result is the same as reading one after another.
+        let snaps = (try? await store.entities(hits.map(\.id))) ?? [:]
+        let built: [MusicSearchEntityRow?] = await withTaskGroup(of: (Int, MusicSearchEntityRow?).self) { group in
+            for (i, h) in hits.enumerated() {
+                guard !MusicLinkMatrix.isVariousArtists(h.name), let s = snaps[h.id], s.state == .live else { continue }
+                group.addTask {
+                    var kind: MusicFillTileKind
+                    var role: MusicRole?
+                    switch s.kind {
+                    case .recording, .track, .work: kind = .song
+                    case .album, .release: kind = (s.subkind == "soundtrack" || s.subkind == "score") ? .soundtrack : .album
+                    case .film, .series:
+                        if MusicFranchise.isFranchise(s.subkind) { return (i, nil) }   // a franchise has no page of its own: its films are reached from a film's Details
+                        kind = .film
+                    case .playlist: kind = .playlist
+                    case .person, .group:
+                        (kind, role) = await personKind(s.id, store: store)
+                    default: return (i, nil)
+                    }
+                    let sub = await subtitle(for: s, kind: kind, role: role, store: store, resolver: r)
+                    return (i, MusicSearchEntityRow(entity: s.id, tileKind: kind, title: kind == .film ? MusicFillLine.filmCaption(s.name, year: s.year) : s.name,
+                                                    subtitle: sub, imageRef: s.imageRef, role: role, score: h.score))
+                }
             }
-            let sub = await subtitle(for: s, kind: kind, role: role, store: store, resolver: r)
-            rows.append(MusicSearchEntityRow(entity: s.id, tileKind: kind, title: kind == .film ? MusicFillLine.filmCaption(s.name, year: s.year) : s.name,
-                                             subtitle: sub, imageRef: s.imageRef, role: role, score: h.score))
+            var out = [MusicSearchEntityRow?](repeating: nil, count: hits.count)
+            for await (i, row) in group { out[i] = row }
+            return out
         }
+        var rows: [MusicSearchEntityRow] = built.compactMap { $0 }
         var seen = Set<String>()
         rows = rows.filter { seen.insert($0.id).inserted }
         let order: [MusicSearchEntityFilter] = [.people, .films, .soundtracks, .albums, .songs, .playlists, .musicDirectors, .singers, .lyricists, .actors]

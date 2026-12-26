@@ -14,7 +14,7 @@ final class FlowRig {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("flow-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         suite = "flow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         hub = MusicHub(directory: root, defaults: defaults)
         for p in hub.registry.all { hub.registry.setEnabled(false, id: p.id, reason: .setup) }
         hub.library.settings.consentDone = true
@@ -22,7 +22,7 @@ final class FlowRig {
 
     func cleanup() {
         hub.player.stop()
-        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+        UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite)
         try? FileManager.default.removeItem(at: root)
     }
 

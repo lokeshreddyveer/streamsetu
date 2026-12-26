@@ -34,8 +34,6 @@ actor MusicEntityResolver {
     private var sources: [MusicSourceID: any MusicMetadataSource]
     private let gate: any MusicEnrichmentGating
     let now: @Sendable () -> Date
-    /// Films tied for the same soundtrack in one resolution (set and consumed inside `resolveFilm` and `writeSoundtrackEdge`).
-    var ambiguous: [(MusicEntityID, MusicResolutionScoring.Scored)]?
 
     init(store: any MusicGraphStoring, sources: [any MusicMetadataSource], gate: any MusicEnrichmentGating = MusicEnrichmentPolicy.open,
          now: @escaping @Sendable () -> Date = { Date() }) {
@@ -258,8 +256,12 @@ actor MusicEntityResolver {
             let req = isrc.map { MusicSourceRequest(.musicbrainz, MusicFacet.recordingByISRC, ["isrc": $0]) }
                 ?? MusicSourceRequest(.musicbrainz, MusicFacet.recordingSearch, ["title": MusicResolutionScoring.cleanTitle(track.title), "artist": track.artists.first ?? "",
                                                                                  "durationMs": track.durationMs.map(String.init) ?? ""])
-            let f = await fetch(.musicbrainz, req, cacheEntity: rec, cacheFacet: MusicFacet.recordingCredits, result: &result)
-            guard case .batch(let sb) = f else { return result }
+            // The search is not the credits: it must not write their cache state, or credits found by it would count as fetched for 60 days.
+            let f = await fetch(.musicbrainz, req, cacheEntity: nil, result: &result)
+            guard case .batch(let sb) = f else {
+                if case .failed = f, !result.cancelled { try? await store.setCacheState(entity: rec, facet: MusicFacet.recordingCredits, source: .musicbrainz, outcome: .error, ttl: 0, etag: nil, matcherVersion: nil) }          // back off
+                return result
+            }
             let scored = sb.drafts.map { d in (d, MusicResolutionScoring.recording(title: track.title, artists: track.artists, durationMs: track.durationMs, year: track.albumYear,
                                                                                     hint: MusicGraphAdapters.filmHint(inTitle: track.title) ?? track.albumTitle, language: nil, candidate: d.entity)) }
             let ranked = scored.sorted { $0.1.score > $1.1.score }

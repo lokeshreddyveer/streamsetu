@@ -6,8 +6,11 @@ enum MusicEntityKind: UInt8, Codable, Sendable, CaseIterable, Hashable {
     case recording = 0, work, track, album, release, film, series, person, group, playlist, genre, language, region, era, station
 
     /// The text used in an id (`album:7K2QXM4V9ZT3B`).
-    var slug: String { String(describing: self) }
-    init?(slug: String) { if let k = Self.allCases.first(where: { $0.slug == slug }) { self = k } else { return nil } }
+    var slug: String { Self.slugs[self] ?? String(describing: self) }
+    init?(slug: String) { if let k = Self.bySlug[slug] { self = k } else { return nil } }
+    /// Built once: ids are written and read on every row of every list, and `String(describing:)` over `allCases` per call was the cost.
+    private static let slugs: [MusicEntityKind: String] = Dictionary(uniqueKeysWithValues: allCases.map { ($0, String(describing: $0)) })
+    private static let bySlug: [String: MusicEntityKind] = Dictionary(uniqueKeysWithValues: allCases.map { (String(describing: $0), $0) })
 
     /// Kinds that are people-like credit targets.
     var isAgent: Bool { self == .person || self == .group }
@@ -31,7 +34,7 @@ struct MusicEntityID: Hashable, Codable, Sendable, Comparable, CustomStringConve
     init?(rawValue: String) {
         guard let colon = rawValue.firstIndex(of: ":"), let k = MusicEntityKind(slug: String(rawValue[..<colon])) else { return nil }
         let t = String(rawValue[rawValue.index(after: colon)...])
-        guard t.count == Self.tokenLength, t.allSatisfy({ Self.alphabet.contains($0) }) else { return nil }
+        guard t.count == Self.tokenLength, t.allSatisfy({ Self.alphabetSet.contains($0) }) else { return nil }
         self.kind = k; self.token = t
     }
 
@@ -52,7 +55,8 @@ struct MusicEntityID: Hashable, Codable, Sendable, Comparable, CustomStringConve
     // MARK: derivation
 
     static let tokenLength = 13
-    private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")   // Crockford base32: no I, L, O, U
+    private static let alphabet = Array("0123456789ABCDEFGHJKMNPQRSTVWXYZ")
+    private static let alphabetSet = Set(alphabet)   // Crockford base32: no I, L, O, U
 
     /// The id of an entity whose first alias key is `aliasKey`. Pure and total: same input, same id, on every device and launch.
     static func derive(kind: MusicEntityKind, aliasKey: String) -> MusicEntityID {

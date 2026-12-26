@@ -8,7 +8,7 @@ import Foundation
 
     private func defaults() throws -> (UserDefaults, () -> Void) {
         let suite = "music.shell.test.\(UUID().uuidString)"
-        let d = try #require(UserDefaults(suiteName: suite))
+        let d = try #require(UserDefaults.test(suiteName: suite))
         return (d, { d.removePersistentDomain(forName: suite) })
     }
 
@@ -374,7 +374,7 @@ import Foundation
     }
 
     @MainActor @Test func hiddenFlagIsKeptPerDevice() {
-        let d = UserDefaults(suiteName: "music.barHidden.test")!
+        let d = UserDefaults.test(suiteName: "music.barHidden.test")!
         d.removePersistentDomain(forName: "music.barHidden.test")
         let m = MusicBarVisibilityModel(defaults: d)
         #expect(!m.hidden)

@@ -8,7 +8,12 @@ struct LibrarySettingsPage: View {
     @Environment(AppRouter.self) private var router
     @State private var showMaintenance = false
     @State private var people: (done: Int, total: Int) = (0, 0)
-    private func refreshPeople() { if let c = container { people = c.people.progress } }
+    /// The two COUNT queries run off the main thread; only the result comes back.
+    private func refreshPeople() async {
+        guard let index = container?.people else { return }
+        let value = await Task.detached(priority: .utility) { index.progress }.value
+        if value != people { people = value }
+    }
 
     private func n(_ v: Int) -> String { v.formatted() }
     private func bytes(_ v: Int64) -> String { ByteCountFormatter.string(fromByteCount: v, countStyle: .file) }
@@ -123,7 +128,7 @@ struct LibrarySettingsPage: View {
             SettingsGroup(title: "Cast and directors", footer: "So you can search for an actor or a director. StreamSetu asks your playlists slowly in the background, never while something is playing, and keeps what it learns. Read Cast Now goes four at a time until it is done or you start something playing. Searching for a name finds the titles read so far.") {
                 SettingsValueRow(title: "Movies read", value: "\(n(people.done)) of \(n(people.total))")
                 SettingsActions {
-                    Button { container?.startPeopleIndex(fast: true); Task { try? await Task.sleep(nanoseconds: 3_000_000_000); refreshPeople() } } label: { Label("Read Cast Now", systemImage: "person.2") }
+                    Button { container?.startPeopleIndex(fast: true); Task { try? await Task.sleep(nanoseconds: 3_000_000_000); await refreshPeople() } } label: { Label("Read Cast Now", systemImage: "person.2") }
                         .disabled(people.done >= people.total).atlas("setting.castReading")
                 }
             }
@@ -184,8 +189,7 @@ struct LibrarySettingsPage: View {
 
             }
         }
-        .task { if let c = container { await vm.refresh(c) } }
-        .task { while !Task.isCancelled { refreshPeople(); try? await Task.sleep(nanoseconds: 5_000_000_000) } }          // the count moves while it works
+        .task { while !Task.isCancelled { await refreshPeople(); try? await Task.sleep(nanoseconds: 5_000_000_000) } }          // the count moves while it works
         .task(id: state.catalogVersion) { if let c = container { await vm.refresh(c) } }
         .confirmationDialog("Restore this backup?", isPresented: $vm.confirmRestore, titleVisibility: .visible) {
             Button("Restore") { if let c = container { vm.applyRestore(c, state: state) } }

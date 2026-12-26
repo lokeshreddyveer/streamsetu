@@ -15,7 +15,8 @@ actor MusicEntityIndex {
     private func key(_ kind: MusicEntityKind, _ x: ExternalID) -> String { kind.slug + "|" + x.description }
 
     private func remember(_ k: String, _ id: MusicEntityID) {
-        if memory.count >= capacity { memory.removeAll(keepingCapacity: true) }
+        // At capacity a quarter goes (arbitrary entries), not everything: a full memory no longer drops to empty and sends every lookup back to the database at once.
+        if memory.count >= capacity { for k in Array(memory.keys.prefix(capacity / 4)) { memory[k] = nil } }
         memory[k] = id
     }
 
@@ -44,22 +45,37 @@ actor MusicEntityIndex {
     /// Mints an entity with its provider-confidence links (credits, album placement) in two transactions. Returns the primary id.
     @discardableResult
     func mint(_ plan: MusicMintPlan) async throws -> MusicEntityID {
-        let results = try await store.upsert([plan.primary] + plan.links.map(\.draft))
-        let primary = results[0].id
-        if let first = plan.primary.externalIDs.first(where: \.isStrong) { remember(key(plan.primary.kind, first), primary) }
+        try await mintAll([plan])[0]
+    }
+
+    /// Mints many entities in two transactions in all (every draft together, then every edge together), not two per entity. Returns each primary id, in order.
+    @discardableResult
+    func mintAll(_ plans: [MusicMintPlan]) async throws -> [MusicEntityID] {
+        guard !plans.isEmpty else { return [] }
+        var drafts: [MusicEntityDraft] = []
+        var starts: [Int] = []
+        for plan in plans { starts.append(drafts.count); drafts.append(plan.primary); drafts += plan.links.map(\.draft) }
+        let results = try await store.upsert(drafts)
         var claims: [MusicEdgeClaim] = []
-        for (i, link) in plan.links.enumerated() {
-            let other = results[i + 1].id
-            guard other != primary else { continue }
-            let (s, o) = link.direction == .incoming ? (other, primary) : (primary, other)
-            guard link.predicate.accepts(subject: s.kind, object: o.kind) else { continue }
-            let edge = MusicEdge(subject: s, predicate: link.predicate, object: o, qualifier: link.role?.rawValue ?? "", attributes: link.attributes,
-                                 creditLevel: link.creditLevel, order: link.order)
-            claims.append(MusicEdgeClaim(edge, MusicProvenance(source: plan.source, retrievedAt: plan.retrievedAt, expiresAt: plan.expiresAt, license: plan.license,
-                                                               score: link.score ?? plan.defaultScore, evidence: link.evidence)))
+        var primaries: [MusicEntityID] = []
+        for (n, plan) in plans.enumerated() {
+            let base = starts[n]
+            let primary = results[base].id
+            primaries.append(primary)
+            if let first = plan.primary.externalIDs.first(where: \.isStrong) { remember(key(plan.primary.kind, first), primary) }
+            for (i, link) in plan.links.enumerated() {
+                let other = results[base + i + 1].id
+                guard other != primary else { continue }
+                let (s, o) = link.direction == .incoming ? (other, primary) : (primary, other)
+                guard link.predicate.accepts(subject: s.kind, object: o.kind) else { continue }
+                let edge = MusicEdge(subject: s, predicate: link.predicate, object: o, qualifier: link.role?.rawValue ?? "", attributes: link.attributes,
+                                     creditLevel: link.creditLevel, order: link.order)
+                claims.append(MusicEdgeClaim(edge, MusicProvenance(source: plan.source, retrievedAt: plan.retrievedAt, expiresAt: plan.expiresAt, license: plan.license,
+                                                                   score: link.score ?? plan.defaultScore, evidence: link.evidence)))
+            }
         }
         if !claims.isEmpty { _ = try await store.addEdges(claims) }
-        return primary
+        return primaries
     }
 
     /// Idle backfill of saved items in chunks (liked first, then followed artists, saved albums, playlists, newest history). Every entity is pinned so

@@ -36,8 +36,12 @@ final class LibraryBrowserViewModel {
     /// What was understood from a sentence typed in the search box ("Telugu · 2024 · under 2 h"); empty when the search is just a title.
     private(set) var understood: [String] = []
     private(set) var loading = false
+    /// The list is being read again from the top (`loading` is also true while a further page is read). The screen animates only these changes.
+    private(set) var refreshing = false
     private(set) var hasMore = false
     private(set) var hero: LibraryItem?
+    /// The Featured slideshow above the list (Movies). Light values only: the pictures stay in the artwork cache.
+    var slides: [FeaturedSlide] = []
     private(set) var progress: [String: Double] = [:]
     var search = ""
     var sort: LibrarySort = .recentlyAdded
@@ -52,8 +56,10 @@ final class LibraryBrowserViewModel {
     func applyDefaultSort(_ pref: LibrarySortPreference) { if appliedDefaultSort != pref { appliedDefaultSort = pref; sort = pref.sort } }
     /// Never reused for another model (screens put it in their task keys).
     let uid = ScreenModelID.next()
-    /// The first title in view when the screen went away, so a return lands on it.
-    var scrollAnchor: String?
+    /// The first title in view when the screen went away, so a return lands on it. Written while scrolling and read only on a return, so it is not observed.
+    @ObservationIgnored var scrollAnchor: String?
+    /// A card among this many last loaded ones asks for the next page when it appears.
+    static let loadAheadCount = 12
     /// The newest sync of the playlist(s) shown; part of the filter-options key. Set by the screen.
     var syncStamp: Double = 0
     private(set) var coverage = VODMetadataCoverage(total: 1, rated: 1, withYear: 1, withDuration: 1)
@@ -102,17 +108,23 @@ final class LibraryBrowserViewModel {
     func reset(_ c: AppContainer, selection: SidebarSelection, source: UUID?) async {
         generation += 1
         let gen = generation, kind = self.kind
-        loading = true
+        loading = true; refreshing = true
         if case .shortcut(.continueWatching) = selection { await loadContinue(c, source: source, gen: gen); return }
         if case .shortcut(.watchLater) = selection { watchLaterIDs = await Task.detached { Self.savedIDs(c, kind: kind) }.value }
         let found = await Task.detached { (try? c.catalog.metadataCoverage(kind: kind, sourceID: source)) ?? VODMetadataCoverage() }.value
-        if Task.isCancelled, gen == generation { loading = false; return }          // the screen went away (or the search moved on) before the page was read: do not read it
+        if Task.isCancelled, gen == generation { loading = false; refreshing = false; return }          // the screen went away (or the search moved on) before the page was read: do not read it
         coverage = found
         // Shared by every model of this kind and playlist, read off the main thread, once at a time (see FilterOptionsStore).
+        // They only fill the Filter menu, so the first page is read at the same time instead of after them (on a large library they take longer than the page),
+        // and an answer for a key that is no longer the current one is dropped.
         let optionsKey = FilterOptionsStore.Key(source: source, kind: kind, total: found.total, restriction: c.parental.restrictionRevision, stamp: syncStamp)
+        var optionsRead: Task<Void, Never>?
         if optionsKey != self.optionsKey {
             self.optionsKey = optionsKey
-            filterOptions = await c.filterOptionsStore.options(for: optionsKey) { (try? c.catalog.filterOptions(sourceID: source, kind: kind)) ?? LibraryFilterOptions() }
+            optionsRead = Task { [weak self] in
+                let options = await c.filterOptionsStore.options(for: optionsKey) { (try? c.catalog.filterOptions(sourceID: source, kind: kind)) ?? LibraryFilterOptions() }
+                if let self, self.optionsKey == optionsKey { self.filterOptions = options }
+            }
         }
         if !sort.isSupported(by: found, kind: kind) { sort = .recentlyAdded }               // a stored choice the data can't support
         var natural = NaturalQuery.parse(search)
@@ -133,8 +145,9 @@ final class LibraryBrowserViewModel {
         }
         guard gen == generation else { return }
         understood = natural.isStructured ? natural.summary : []
-        items = page; total = count; hasMore = page.count == pageSize; hero = heroItem; progress = [:]; loading = false
+        items = page; total = count; hasMore = page.count == pageSize; hero = heroItem; progress = [:]; loading = false; refreshing = false
         await refreshNotes(c)
+        await optionsRead?.value          // the reset is over when the Filter menu has its choices too, as before; the list was shown without waiting for them
     }
 
     private func refreshNotes(_ c: AppContainer) async {
@@ -160,11 +173,11 @@ final class LibraryBrowserViewModel {
             return (t.isEmpty ? out : out.filter { MetadataNormalizer.normalize($0.title).contains(t) }, prog)
         }.value
         guard gen == generation else { return }
-        items = list; total = list.count; hasMore = false; hero = nil; progress = prog; loading = false
+        items = list; total = list.count; hasMore = false; hero = nil; progress = prog; loading = false; refreshing = false
     }
 
     func loadMoreIfNeeded(_ c: AppContainer, current: LibraryItem, selection: SidebarSelection, source: UUID?) async {
-        guard hasMore, !loading, items.suffix(12).contains(where: { $0.id == current.id }) else { return }
+        guard hasMore, !loading, items.suffix(Self.loadAheadCount).contains(where: { $0.id == current.id }) else { return }
         if case .shortcut(.continueWatching) = selection { return }
         generation += 1
         let gen = generation, kind = self.kind

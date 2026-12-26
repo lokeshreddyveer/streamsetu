@@ -125,6 +125,8 @@ actor CatalogSyncService {
                     setState(.downloading)
                     var all: [Channel] = []
                     for try await batch in provider.channels() { all += batch; p.liveCount = all.count; setState(.parsing) }
+                    // A cancelled stream just ends: without this the half-read list would be committed (and what it lacks removed) as if it were the whole one.
+                    try Task.checkCancellation()
                     let fetch = try await provider.categoryFetch(.channel); let cats = fetch.categories; Self.logRejections(fetch, kind: .channel)
                     setState(.indexing)
                     let r = try indexer.commitChannels(source: source, categories: cats, channels: all)
@@ -141,6 +143,8 @@ actor CatalogSyncService {
                     setState(.downloading)
                     var all: [Movie] = []
                     for try await batch in provider.movies() { all += batch; p.movieCount = all.count; setState(.parsing) }
+                    // A cancelled stream just ends: without this the half-read list would be committed (and what it lacks removed) as if it were the whole one.
+                    try Task.checkCancellation()
                     let fetch = try await provider.categoryFetch(.movie); let cats = fetch.categories; Self.logRejections(fetch, kind: .movie)
                     setState(.indexing)
                     let r = try indexer.commitMovies(source: source, categories: cats, movies: all)
@@ -158,6 +162,8 @@ actor CatalogSyncService {
                     setState(.downloading)
                     var all: [Series] = []
                     for try await batch in provider.series() { all += batch; p.seriesCount = all.count; setState(.parsing) }
+                    // A cancelled stream just ends: without this the half-read list would be committed (and what it lacks removed) as if it were the whole one.
+                    try Task.checkCancellation()
                     let fetch = try await provider.categoryFetch(.series); let cats = fetch.categories; Self.logRejections(fetch, kind: .series)
                     setState(.indexing)
                     let r = try indexer.commitSeries(source: source, categories: cats, series: all)
@@ -186,7 +192,11 @@ actor CatalogSyncService {
             }
 
             let now = Date()
-            try catalog.updateSyncStatus(sourceID: sourceID, status: "completed", lastSync: now)
+            // A sync in which some parts failed is not "completed": the scheduler retries those after a short wait instead of treating the source as fresh for hours.
+            let anyFailed = !failures.isEmpty
+            let before = (try? catalog.partialRuns()[sourceID]) ?? 0
+            try? catalog.setPartialRuns(anyFailed ? before + 1 : 0, sourceID: sourceID)
+            try catalog.updateSyncStatus(sourceID: sourceID, status: anyFailed ? "partial" : "completed", lastSync: now)
             if let jobID { try? db.write { try $0.execute("UPDATE sync_jobs SET finished_at=?, state='completed', detail=? WHERE id=?", [now, p.notes.joined(separator: "; "), jobID]) } }
             db.optimize()
             setState(.completed(now))

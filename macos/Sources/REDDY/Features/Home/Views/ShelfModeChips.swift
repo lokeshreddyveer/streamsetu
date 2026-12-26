@@ -160,15 +160,15 @@ struct ShelfSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: HomeLayout.headerGap) {
             VStack(alignment: .leading, spacing: 4) {
-                SkeletonBlock(width: 180, height: 20, radius: 6)
-                SkeletonBlock(width: 120, height: 12, radius: 6).frame(minHeight: HomeLayout.subtitleRowHeight, alignment: .leading)
+                SkeletonBlock(width: 180, height: 20, radius: 6, shimmer: false)
+                SkeletonBlock(width: 120, height: 12, radius: 6, shimmer: false).frame(minHeight: HomeLayout.subtitleRowHeight, alignment: .leading)
             }
             HStack(alignment: .top, spacing: HomeLayout.tileGap) {
                 ForEach(0..<tiles, id: \.self) { _ in
                     VStack(alignment: .leading, spacing: 6) {
                         SkeletonBlock(width: tileWidth, height: tileWidth * 1.5, radius: 9)
-                        SkeletonBlock(width: tileWidth * 0.8, height: 12, radius: 5)
-                        SkeletonBlock(width: tileWidth * 0.5, height: 10, radius: 5)
+                        SkeletonBlock(width: tileWidth * 0.8, height: 12, radius: 5, shimmer: false)
+                        SkeletonBlock(width: tileWidth * 0.5, height: 10, radius: 5, shimmer: false)
                     }
                 }
             }

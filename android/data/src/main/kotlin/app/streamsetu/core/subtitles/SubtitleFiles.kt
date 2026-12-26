@@ -49,13 +49,12 @@ object SubtitleFiles {
         return CheckedSubtitle(clean, sha256(clean.toByteArray(Charsets.UTF_8)), if (vtt) "vtt" else "srt")
     }
 
-    /** UTF-8 (with or without a byte-order mark), UTF-16 with a mark, otherwise the common legacy Western encoding: whichever reads without invalid sequences first. */
+    /** UTF-8 or UTF-16 with a byte-order mark; otherwise the encoding is found by [SubtitleEncoding] (UTF-16 without a mark, UTF-8, then the legacy code pages). */
     fun decode(b: ByteArray): String {
         if (b.size >= 3 && b[0] == 0xEF.toByte() && b[1] == 0xBB.toByte() && b[2] == 0xBF.toByte()) return String(b, 3, b.size - 3, Charsets.UTF_8)
         if (b.size >= 2 && b[0] == 0xFF.toByte() && b[1] == 0xFE.toByte()) return String(b, 2, b.size - 2, Charsets.UTF_16LE)
         if (b.size >= 2 && b[0] == 0xFE.toByte() && b[1] == 0xFF.toByte()) return String(b, 2, b.size - 2, Charsets.UTF_16BE)
-        val decoder = Charsets.UTF_8.newDecoder().onMalformedInput(java.nio.charset.CodingErrorAction.REPORT).onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
-        return try { decoder.decode(java.nio.ByteBuffer.wrap(b)).toString() } catch (e: java.nio.charset.CharacterCodingException) { String(b, charset("windows-1252")) }
+        return SubtitleEncoding.decode(b)
     }
 
     fun sha256(b: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }

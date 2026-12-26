@@ -405,17 +405,26 @@ final class MusicChartCache: @unchecked Sendable {
 
     func clear() {
         lock.withLock { charts = [:]; loaded = true; dirty = false }
-        try? FileManager.default.removeItem(at: file)
+        writeQueue.sync { try? FileManager.default.removeItem(at: file) }
     }
 
-    func flush() {
-        let data: Data? = lock.withLock {
+    private let writeQueue = DispatchQueue(label: "streamsetu.chart-cache-write", qos: .utility)
+
+    /// Writes what changed, here and now (quit, tests).
+    func flush() { writeQueue.sync { write() } }
+
+    /// Writes what changed on the cache's own queue, in order, so a chart session settling never encodes or writes on the main thread.
+    func flushInBackground() { writeQueue.async { [self] in write() } }
+
+    private func write() {
+        let snapshot: [Chart]? = lock.withLock {
             guard dirty else { return nil }
             dirty = false
-            let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
-            return try? enc.encode(Array(charts.values))
+            return Array(charts.values)
         }
-        guard let data else { return }
+        guard let snapshot else { return }
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .secondsSince1970
+        guard let data = try? enc.encode(snapshot) else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
     }
@@ -710,7 +719,7 @@ final class MusicChartSession {
         inflight = [:]
         for i in entries.indices where entries[i].state == .resolving { entries[i].state = .pending }
         feed = nil
-        cache?.flush()
+        cache?.flushInBackground()
         releaseSettledWaiters()
     }
 
@@ -800,7 +809,7 @@ final class MusicChartSession {
         index(i)
         warmTop()
         advanceFeed()
-        if !isResolving { cache?.flush(); releaseSettledWaiters() }
+        if !isResolving { cache?.flushInBackground(); releaseSettledWaiters() }
     }
 
     /// Hands the first window of the top rows to the player's pre-resolver, once.

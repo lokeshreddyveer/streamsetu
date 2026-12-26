@@ -13,7 +13,7 @@ private enum LN {
     @MainActor static func hub(enabling ids: Set<String>? = nil) -> (hub: MusicHub, cleanup: () -> Void, enabled: [String]) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("listennow-live-\(UUID().uuidString)", isDirectory: true)
         let suite = "listennow.live.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults.test(suiteName: suite)!
         let hub = MusicHub(directory: root, defaults: defaults)
         let all = hub.registry.all.map(\.id)
         let wanted: Set<String> = ids ?? Set(all.filter { id in
@@ -23,7 +23,7 @@ private enum LN {
         for id in all where wanted.contains(id) { hub.registry.setEnabled(true, id: id); on.append(id) }
         // The source the page browses with is YouTube Music, as in the app (the first source switched on would otherwise be the active one).
         for id in ["ytmusic", "youtube-music"] where on.contains(id) { hub.registry.setActiveMetadata(id); if hub.registry.activeMetadata?.id == id { break } }
-        return (hub, { try? FileManager.default.removeItem(at: root); UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite) }, on.sorted())
+        return (hub, { try? FileManager.default.removeItem(at: root); UserDefaults.test(suiteName: suite)?.removePersistentDomain(forName: suite) }, on.sorted())
     }
 
     struct Entry { var kind: String; var title: String; var artist: String; var cover: String?; var provider: String; var date: String?; var durationMs: Int64; var album: String?; var id: String }

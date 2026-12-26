@@ -19,6 +19,7 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var starting: Set<String> = []
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var lastSaved: [String: Int64] = [:]
+    @ObservationIgnored private let progressGate = ProgressGate()
     @ObservationIgnored private var sweeps = 0
 
     /// Where the files are kept. Outside the backup: they can be big and can always be fetched again.
@@ -127,7 +128,8 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
         heldForPlayback.remove(itemID)
         if let name = record(for: itemID)?.fileName { try? FileManager.default.removeItem(at: Self.folder.appendingPathComponent(name)) }
         try? FileManager.default.removeItem(at: resumeFile(itemID))
-        try? db.write { try $0.execute("DELETE FROM downloads WHERE item_id=?", [itemID]) }
+        let database = db
+        Self.saveQueue.sync { try? database.write { try $0.execute("DELETE FROM downloads WHERE item_id=?", [itemID]) } }          // behind any queued progress write, so it cannot bring the row back
         records.removeAll { $0.itemID == itemID }
         pump()
     }
@@ -222,7 +224,7 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
     // MARK: results from the session (they arrive on the session's own queue)
 
     nonisolated func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64, totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64) {
-        guard let id = downloadTask.taskDescription else { return }
+        guard let id = downloadTask.taskDescription, progressGate.pass(id) else { return }          // at most twice a second per download
         Task { @MainActor in self.progress(id, done: totalBytesWritten, total: totalBytesExpectedToWrite) }
     }
 
@@ -255,7 +257,7 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
         guard let i = records.firstIndex(where: { $0.itemID == id }) else { return }
         records[i].bytesDone = done
         if total > 0 { records[i].bytesTotal = total }
-        if done - (lastSaved[id] ?? 0) > 8_000_000 { lastSaved[id] = done; save(records[i]) }
+        if done - (lastSaved[id] ?? 0) > 8_000_000 { lastSaved[id] = done; save(records[i], wait: false) }
     }
 
     private func finished(_ id: String, fileName: String?, size: Int64, failure: String?) {
@@ -295,7 +297,16 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
 
     // MARK: the table
 
-    private func save(_ r: DownloadRecord) {
+    private static let saveQueue = DispatchQueue(label: "reddy.download-save", qos: .utility)
+
+    /// Progress writes pass `wait: false` and never hold the main thread; every other change is on disk when this returns.
+    private func save(_ r: DownloadRecord, wait: Bool = true) {
+        let database = db
+        let write: @Sendable () -> Void = { Self.write(r, to: database) }
+        if wait { Self.saveQueue.sync(execute: write) } else { Self.saveQueue.async(execute: write) }
+    }
+
+    nonisolated private static func write(_ r: DownloadRecord, to db: DatabaseManager) {
         try? db.write { c in
             try c.execute("""
                 INSERT OR REPLACE INTO downloads(item_id, kind, source_id, series_id, title, subtitle, artwork_url, file_name, state, bytes_done, bytes_total, added_at, error)
@@ -311,6 +322,20 @@ final class DownloadService: NSObject, URLSessionDownloadDelegate {
                                subtitle: r.optString(5), artworkURL: r.optString(6), fileName: r.optString(7), state: DownloadRecord.State(rawValue: r.string(8)) ?? .failed,
                                bytesDone: Int64(r.int(9)), bytesTotal: Int64(r.int(10)), addedAt: r.date(11), error: r.optString(12))
             }
+        }
+    }
+}
+
+/// Lets one progress report per download through every half second; the finished and failed reports are not gated.
+private final class ProgressGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private var last: [String: TimeInterval] = [:]
+    func pass(_ id: String) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        return lock.withLock {
+            if let t = last[id], now - t < 0.5 { return false }
+            last[id] = now
+            return true
         }
     }
 }

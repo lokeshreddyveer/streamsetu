@@ -11,12 +11,18 @@ struct PlayerControlsOverlay: View {
     var onToggleFullscreen: () -> Void = {}
     var onChannelList: (() -> Void)?
     var onClose: (() -> Void)?
+    /// In a window whose video runs under a transparent title bar: the room the window's own buttons (close, minimise, zoom) take on the leading side of the top row.
+    /// The title then sits in the same row as those buttons. Zero elsewhere.
+    var titlebarInset: CGFloat = 0
+    /// Told whenever the controls appear or fade, so a window can show and hide its own buttons with them.
+    var onChromeVisible: ((Bool) -> Void)?
 
     @Environment(AppSettings.self) private var settings
     @Environment(\.container) private var container
     @Environment(AppState.self) private var appState: AppState?          // the separate player window has none
     @State private var visible = true
     @State private var hideTask: Task<Void, Never>?
+    @State private var lastReveal = Date.distantPast
     @State private var showDiagnostics = false
     /// The playlist whose login is being edited from the failure card (when the saved login is missing).
     @State private var editingSource: PlaylistSource?
@@ -37,6 +43,9 @@ struct PlayerControlsOverlay: View {
     @State private var upNextDismissedFor: String?
     /// True while any menu is open, so the controls never vanish from under it.
     @State private var menuOpen = false
+    /// A seek or a refill has lasted long enough to show the loader (see `PlayerLoaderTiming`).
+    @State private var loaderDue = false
+    @State private var loaderTask: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -55,16 +64,19 @@ struct PlayerControlsOverlay: View {
                     playback.panVideo(by: CGSize(width: v.translation.width - lastDrag.width, height: v.translation.height - lastDrag.height), container: size)
                     lastDrag = v.translation
                 }.onEnded { _ in lastDrag = .zero }).atlas("control.player.surface")
-            statusLayer.animation(BrandMotion.emphasized, value: failureShown)
+            statusLayer.animation(BrandMotion.emphasized, value: failureShown).animation(reduceMotion ? nil : AnimationTokens.quick, value: loaderDue)
             if !playback.numberEntry.isEmpty { numberBadge.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(24).allowsHitTesting(false).transition(.opacity) }
             if playback.repeatedBuffering, !dismissedBufferingHint {
                 bufferingHint.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).padding(.top, 70)
             }
-            if showDiagnostics || settings.showDiagnosticsOverlay { DiagnosticsOverlay(metrics: playback.metrics).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 56).padding(Spacing.lg).allowsHitTesting(false) }
-            if !(visible || !playback.state.isPlaying), playback.state.isPlaying { detailsLine.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(10).allowsHitTesting(false).transition(.opacity) }
+            if showDiagnostics || settings.showDiagnosticsOverlay { ObservedScope { DiagnosticsOverlay(metrics: playback.metrics) }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 56).padding(Spacing.lg).allowsHitTesting(false) }
+            if !(visible || !playback.state.isPlaying), playback.state.isPlaying { ObservedScope { detailsLine }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(10).allowsHitTesting(false).transition(.opacity) }
             if let at = resumedAt, !playback.isLive { resumeCard(at).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing).padding(.top, 70).padding(.trailing, 16).transition(.opacity) }
-            if let next = playback.upNext, !playback.isLive, let d = playback.duration, d > 60, d - playback.position < 30, upNextDismissedFor != playback.current?.itemID, playback.state.isPlaying {
-                upNextCard(next).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.bottom, 110).padding(.trailing, 16).transition(.opacity)
+            let dismissedNext = upNextDismissedFor          // read here so dismissing the card redraws it
+            ObservedScope {          // reads the position every tick: only this child is redrawn by it
+                if let next = playback.upNext, !playback.isLive, let d = playback.duration, d > 60, d - playback.position < 30, dismissedNext != playback.current?.itemID, playback.state.isPlaying {
+                    upNextCard(next).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(.bottom, 110).padding(.trailing, 16).transition(.opacity)
+                }
             }
             if playback.state.isPlaying, let button = skipButton {
                 Button { button.action() } label: { Label(button.title, systemImage: "forward.end.fill").font(.system(size: 13, weight: .semibold)).padding(.horizontal, 14).padding(.vertical, 9) }
@@ -76,8 +88,9 @@ struct PlayerControlsOverlay: View {
                 Spacer()
                 bottomBar
             }
-            .opacity(visible || !playback.state.isPlaying ? 1 : 0)
+            .opacity(chromeShown ? 1 : 0)
             .animation(reduceMotion ? nil : AnimationTokens.standard, value: visible)
+            .onChange(of: chromeShown, initial: true) { _, shown in onChromeVisible?(shown) }
             if isFullscreenPlayer, playback.isLive, playback.showChannelSwitcher {
                 // Opened with Tab, C or Return, or the list button. Esc, a choice or the X button closes it.
                 ChannelSwitcherPanel(playback: playback).frame(maxWidth: .infinity, alignment: .leading).transition(.move(edge: .leading).combined(with: .opacity))
@@ -85,7 +98,13 @@ struct PlayerControlsOverlay: View {
         }
         .animation(reduceMotion ? nil : AnimationTokens.page, value: playback.showChannelSwitcher)
         .onAppear { reveal() }
-        .onChange(of: playback.state) { _, new in
+        .onChange(of: playback.state) { old, new in
+            loaderTask?.cancel()
+            switch PlayerLoaderTiming.next(from: old, to: new, shown: loaderDue) {
+            case .show: loaderDue = true
+            case .hide: loaderDue = false
+            case .after: loaderDue = false; loaderTask = Task { try? await Task.sleep(nanoseconds: PlayerLoaderTiming.delayNanoseconds); if !Task.isCancelled { loaderDue = true } }
+            }
             reveal()
             if new == .playing, !playback.isLive, let r = playback.current, r.startPosition > 5, resumeShownFor != r.itemID {
                 resumeShownFor = r.itemID; withAnimation { resumedAt = r.startPosition }
@@ -141,6 +160,8 @@ struct PlayerControlsOverlay: View {
 
     @ViewBuilder private var statusLayer: some View {
         switch playback.state {
+        case .buffering where !loaderDue, .seeking where !loaderDue:
+            EmptyView()                 // a short wait (most seeks, a brief refill) shows no loader: it would only flash
         case .resolving, .preparing, .buffering, .seeking, .recovering:
             VStack(spacing: Spacing.sm) {
                 BrandLoader(size: 52, tint: .white)
@@ -182,6 +203,8 @@ struct PlayerControlsOverlay: View {
 
     private var showStreamInfo: Bool { showDiagnostics || settings.showDiagnosticsOverlay }
 
+    private var chromeShown: Bool { visible || !playback.state.isPlaying }
+
     /// Top region: what is playing. One line, never wider than the video.
     private var topBar: some View {
         HStack(spacing: 10) {
@@ -195,27 +218,30 @@ struct PlayerControlsOverlay: View {
                             .background(Color.white.opacity(0.18), in: Capsule()).accessibilityLabel("Private viewing: nothing from this is saved")
                     }
                 }
-                if showStreamInfo, !technicalSummary.isEmpty {
-                    Text(technicalSummary).font(Typography.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
-                } else if let program {
-                    Text("Now: \(program.title)").font(Typography.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1).truncationMode(.tail)
-                } else if let s = playback.subtitle, !s.isEmpty {
-                    Text(s).font(Typography.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                ObservedScope {          // the summary reads the live metrics
+                    if showStreamInfo, !technicalSummary.isEmpty {
+                        Text(technicalSummary).font(Typography.caption).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                    } else if let program {
+                        Text("Now: \(program.title)").font(Typography.caption).foregroundStyle(.white.opacity(0.8)).lineLimit(1).truncationMode(.tail)
+                    } else if let s = playback.subtitle, !s.isEmpty {
+                        Text(s).font(Typography.caption).foregroundStyle(.white.opacity(0.7)).lineLimit(1)
+                    }
                 }
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
             IconButton(symbol: "magnifyingglass", help: "Search the catalog") { showSearch = true; visible = true }.atlas("control.player.search")
         }
-        .padding(.horizontal, 14).padding(.top, 10).padding(.bottom, 24)
-        .background(LinearGradient(colors: [.black.opacity(0.75), .clear], startPoint: .top, endPoint: .bottom))
+        .padding(.horizontal, 14).padding(.leading, titlebarInset).padding(.top, titlebarInset > 0 ? 3 : 10).padding(.bottom, titlebarInset > 0 ? 40 : 24)
+        // a soft fall-off rather than a band: dark enough at the top for the title and the window's buttons on any picture, gone well before the picture's middle
+        .background(LinearGradient(stops: [.init(color: .black.opacity(0.72), location: 0), .init(color: .black.opacity(0.38), location: 0.45), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom))
     }
 
     /// Bottom region: progress on the first row, controls on the second. The second row picks the richest layout that fits
     /// the width it is given, so controls are never squeezed or stacked on top of each other.
     private var bottomBar: some View {
         VStack(spacing: 8) {
-            progressRow
+            ObservedScope { progressRow }
             ViewThatFits(in: .horizontal) {
                 controlsRow(.full)
                 controlsRow(.medium)
@@ -238,10 +264,11 @@ struct PlayerControlsOverlay: View {
             }
         } else if let d = playback.duration {
             HStack(spacing: 10) {
-                Text(DurationFormatter.clock(playback.position)).font(Typography.timestamp)
-                SeekBar(position: playback.position, duration: d) { playback.seek(to: $0) }
-                Text("Ends " + Date().addingTimeInterval(max(0, d - playback.position) / max(0.25, playback.rate)).formatted(date: .omitted, time: .shortened)).font(Typography.timestamp).foregroundStyle(.white.opacity(0.7))
-                Text("-" + DurationFormatter.clock(max(0, d - playback.position))).font(Typography.timestamp)
+                // Each time label keeps the width of its longest value, so the bar never changes length as the numbers change (a skip across 9:59 → 10:00 moved everything).
+                SteadyLabel(text: DurationFormatter.clock(playback.position), widest: DurationFormatter.clock(d), alignment: .trailing)
+                SeekBar(position: playback.position, duration: d, bufferedAhead: playback.isLive ? 0 : playback.metrics.bufferedAheadSeconds) { playback.seek(to: $0) }
+                SteadyLabel(text: "Ends " + Date().addingTimeInterval(max(0, d - playback.position) / max(0.25, playback.rate)).formatted(date: .omitted, time: .shortened), widest: "Ends 12:00 PM", alignment: .leading).foregroundStyle(.white.opacity(0.7))
+                SteadyLabel(text: "-" + DurationFormatter.clock(max(0, d - playback.position)), widest: "-" + DurationFormatter.clock(d), alignment: .leading)
             }.foregroundStyle(.white.opacity(0.85))
         }
     }
@@ -255,7 +282,7 @@ struct PlayerControlsOverlay: View {
             Spacer(minLength: 8)
             audioMenu
             subtitleMenu
-            if style != .compact { qualityMenu; sizeMenu }
+            if style != .compact { ObservedScope { qualityMenu }; sizeMenu }
             switch style {
             case .full: extras
             case .medium: overflowMenu(includeTracks: false)
@@ -274,7 +301,7 @@ struct PlayerControlsOverlay: View {
             if playback.isLive { IconButton(symbol: "backward.end.fill", help: "Previous channel") { playback.previousChannelInList() }.atlas("menu.playback.previousChannel") }
             if playback.liveRewindAvailable {
                 IconButton(symbol: "gobackward.10", help: "Back 10 seconds") { playback.rewindLive(by: 10) }.atlas("menu.playback.skipBack")
-                livePill
+                ObservedScope { livePill }
             }
             else { IconButton(symbol: "gobackward.10", help: "Back 10 seconds") { playback.seek(by: -10) }.atlas("menu.playback.skipBack") }
             IconButton(symbol: playback.state == .playing || playback.state == .buffering ? "pause.fill" : "play.fill", help: "Play / Pause", size: 38) { playback.togglePause() }.atlas("menu.playback.playPause")
@@ -309,7 +336,9 @@ struct PlayerControlsOverlay: View {
     private var subtitleMenu: some View {
         ReddySubtitleMenu(tracks: playback.subtitleTracks, delay: playback.subtitleDelay, delaySupported: playback.capabilities.subtitleDelay,
                           onTrack: { playback.selectSubtitle($0) }, onDelay: { playback.setSubtitleDelay($0) },
-                          onLoadFile: playback.capabilities.externalSubtitles ? { chooseSubtitleFile() } : nil)
+                          onLoadFile: playback.capabilities.externalSubtitles ? { chooseSubtitleFile() } : nil,
+                          encoding: playback.externalSubtitle?.encoding, encodingChosen: playback.externalSubtitle?.chosen ?? false,
+                          encodingUncertain: playback.externalSubtitle?.ambiguous ?? false, encodingFileName: playback.externalSubtitle?.source.lastPathComponent, onEncoding: { playback.setSubtitleEncoding($0) })
     }
 
     private var qualityMenu: some View {
@@ -494,7 +523,11 @@ struct PlayerControlsOverlay: View {
         panel.allowedContentTypes = ["srt", "ass", "ssa", "vtt", "sub", "sup"].compactMap { UTType(filenameExtension: $0) }
         panel.allowsMultipleSelection = false; panel.canChooseDirectories = false
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        if !playback.loadSubtitleFile(url) { NSSound.beep() }
+        let failed: () -> Void = {
+            NSSound.beep()
+            if let note = playback.subtitleNotice { let alert = NSAlert(); alert.messageText = "This subtitle file can't be loaded"; alert.informativeText = note; alert.runModal() }
+        }
+        if !playback.loadSubtitleFile(url, completion: { if !$0 { failed() } }) { NSSound.beep() }
     }
 
     private var engineMenu: some View {
@@ -530,6 +563,10 @@ struct PlayerControlsOverlay: View {
     // MARK: helpers
 
     private func reveal() {
+        // The mouse reports many times a second: once the controls are up, the 3 s hide timer is restarted at most every 0.25 s, not per move.
+        let now = Date()
+        if visible, hideTask != nil, now.timeIntervalSince(lastReveal) < 0.25 { return }
+        lastReveal = now
         visible = true
         NSCursor.setHiddenUntilMouseMoves(false)
         hideTask?.cancel()
@@ -553,6 +590,13 @@ struct PlayerControlsOverlay: View {
 }
 
 /// The round icon a player menu opens from.
+/// Draws its content in a body of its own, so what that content reads from the playback model (position, metrics: they change every tick)
+/// invalidates this small view and not the whole controls overlay.
+private struct ObservedScope<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { content() }
+}
+
 private struct PlayerChip: View {
     let symbol: String
     var body: some View {
@@ -673,3 +717,16 @@ struct DiagnosticsOverlay: View {
         HStack { Text(k).foregroundStyle(.white.opacity(0.6)).frame(width: 110, alignment: .leading); Text(v) }
     }
 }
+
+/// A time label that keeps the width of the widest value it can take, so what sits beside it never moves as the digits change.
+struct SteadyLabel: View {
+    let text: String
+    let widest: String
+    var alignment: Alignment = .leading
+    var body: some View {
+        Text(verbatim: widest).font(Typography.timestamp).hidden()
+            .overlay(alignment: alignment) { Text(verbatim: text).font(Typography.timestamp).lineLimit(1).fixedSize() }
+            .accessibilityElement(children: .ignore).accessibilityLabel(text)
+    }
+}
+

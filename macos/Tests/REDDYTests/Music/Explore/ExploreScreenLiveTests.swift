@@ -22,7 +22,7 @@ struct ExploreScreenLiveTests {
     private func model(region: String = "us") -> (ExploreModel, () -> Void) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("exploreliveui-\(UUID().uuidString)", isDirectory: true)
         let suite = "exploreliveui.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
+        let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in [ITunesChartsDiscoveryProvider.id, JioSaavnDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id, AudiusTrendingDiscoveryProvider.id] { hub.registry.setEnabled(true, id: id) }

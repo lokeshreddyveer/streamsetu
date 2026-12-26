@@ -125,4 +125,10 @@ struct KenBurnsArtwork: View {
             }
     }
 }
+/// A still picture with the same slow drift, for an image that is already decoded (a title page's backdrop). Still with Reduce Motion.
+struct KenBurnsStill: View {
+    let image: CGImage?
+    @Environment(\.accessibilityReduceMotion) private var systemReduce
+    var body: some View { KenBurnsRepresentable(image: image, animated: !BrandMotion.reduced(systemReduce), fadeIn: false) }
+}
 #endif

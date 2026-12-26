@@ -7,13 +7,20 @@ The iOS app compiles two sets of Swift files:
 
 Run after adding or removing files:   python3 Scripts/generate-project.py
 """
-import hashlib, os, re, sys
+import hashlib, json, os, re, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SHARED_ROOT = "../macos/Sources/REDDY"
 APP_DIR = "StreamSetu"
 PROJECT = "StreamSetu"
 BUNDLE_ID = "app.streamsetu.ios"
+# PERFTEST=1: a separate test app for performance runs on a device. Its own bundle id (so it never replaces or reads the installed app and its data) and no
+# entitlements (no iCloud container, App Group, push or SharePlay shared with the real app). Regenerate without it before any release build.
+PERFTEST = os.environ.get("PERFTEST") == "1"
+if PERFTEST:
+    BUNDLE_ID = "app.streamsetu.ios.perftest"
+APP_ENTITLEMENTS = "Scripts/perftest/App.entitlements" if PERFTEST else None
+WIDGET_ENTITLEMENTS = "Scripts/perftest/Widget.entitlements" if PERFTEST else None
 DEPLOYMENT = "18.0"
 VERSION = "1.4"
 BUILD = "1"  # placeholder for local builds only: ios/Scripts/testflight.sh overrides CURRENT_PROJECT_VERSION with the real build number (stored in ~/Library/Application Support/StreamSetuRenew/testflight/last-build)
@@ -152,6 +159,13 @@ for r in resources:
     ref = file_ref(f"{APP_DIR}/{r}", kind=("folder.assetcatalog" if r.endswith(".xcassets") else "text.xml"), tree="SOURCE_ROOT")
     res_refs.append(ref)
     res_files.append(build_file(ref, r, "Resources"))
+# What's New is shared with the Mac app (its "ios" entries). The notes for this exact version must exist, so the screen shown after an update never describes an older release.
+_wn = json.load(open(os.path.join(ROOT, "../macos/Resources/WhatsNew.json")))
+if not any(r["version"] == VERSION and r["rows"] for r in _wn["ios"]):
+    sys.exit(f'macos/Resources/WhatsNew.json has no "ios" entry for {VERSION}. Add this release\'s notes (newest first) and run this again.')
+ref = file_ref("../macos/Resources/WhatsNew.json", kind="text.json", tree="SOURCE_ROOT")
+res_refs.append(ref)
+res_files.append(build_file(ref, "WhatsNew.json", "Resources"))
 # The Hindi and Telugu text (Localizable.strings in hi.lproj and te.lproj) is shared with the Mac app and copied into the app as folders.
 for code in ("en", "hi", "te"):
     ref = file_ref(f"../macos/Resources/Localization/{code}.lproj", kind="folder", tree="SOURCE_ROOT")
@@ -206,11 +220,11 @@ common = {
 }
 proj_debug = dict(common, **{"DEBUG_INFORMATION_FORMAT": "dwarf", "ENABLE_TESTABILITY": "YES", "GCC_OPTIMIZATION_LEVEL": "0", "ONLY_ACTIVE_ARCH": "YES",
                              "SWIFT_ACTIVE_COMPILATION_CONDITIONS": f'"DEBUG STREAMSETU_MPV{BUILTIN_FLAG} $(inherited)"', "SWIFT_OPTIMIZATION_LEVEL": '"-Onone"', "MTL_ENABLE_DEBUG_INFO": "INCLUDE_SOURCE"})
-proj_release = dict(common, **{"DEBUG_INFORMATION_FORMAT": '"dwarf-with-dsym"', "ENABLE_NS_ASSERTIONS": "NO", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": f'"STREAMSETU_MPV STREAMSETU_APPSTORE{BUILTIN_FLAG} $(inherited)"', "SWIFT_OPTIMIZATION_LEVEL": '"-O"', "VALIDATE_PRODUCT": "YES"})
+proj_release = dict(common, **{"DEBUG_INFORMATION_FORMAT": '"dwarf-with-dsym"', "ENABLE_NS_ASSERTIONS": "NO", "SWIFT_COMPILATION_MODE": "wholemodule", "SWIFT_ACTIVE_COMPILATION_CONDITIONS": f'"STREAMSETU_MPV STREAMSETU_APPSTORE{BUILTIN_FLAG}{" STREAMSETU_PERFTEST" if PERFTEST else ""} $(inherited)"', "SWIFT_OPTIMIZATION_LEVEL": '"-O"', "VALIDATE_PRODUCT": "YES"})
 target_common = {
     "ASSETCATALOG_COMPILER_APPICON_NAME": "AppIcon",
     "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME": "AccentColor",
-    "CODE_SIGN_ENTITLEMENTS": f"{APP_DIR}/StreamSetu.entitlements",
+    "CODE_SIGN_ENTITLEMENTS": APP_ENTITLEMENTS or f"{APP_DIR}/StreamSetu.entitlements",
     "CODE_SIGN_STYLE": "Automatic",
     "CURRENT_PROJECT_VERSION": BUILD,
     "GENERATE_INFOPLIST_FILE": "NO",
@@ -236,7 +250,7 @@ widget_fw = oid("phase", "widget-frameworks")
 add(widget_fw, "Frameworks", 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
 widget_common = {
     "APPLICATION_EXTENSION_API_ONLY": "YES",
-    "CODE_SIGN_ENTITLEMENTS": f"{WIDGET_DIR}/{WIDGET_NAME}.entitlements",
+    "CODE_SIGN_ENTITLEMENTS": WIDGET_ENTITLEMENTS or f"{WIDGET_DIR}/{WIDGET_NAME}.entitlements",
     "CODE_SIGN_STYLE": "Automatic",
     "CURRENT_PROJECT_VERSION": BUILD,
     "GENERATE_INFOPLIST_FILE": "NO",

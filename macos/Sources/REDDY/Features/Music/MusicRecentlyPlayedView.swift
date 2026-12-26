@@ -29,6 +29,7 @@ struct MusicRecentlyPlayedView: View {
         var timeline: [PlayRecord]
         var starts: [Int: String]
         var entries: [MusicRecentPlays.Entry]
+        var byEntry: [String: [PlayRecord]] = [:]
     }
     private var computeKey: String {
         "\(hub.library.historyRevision)|\(kindRaw)|\(period.storedName)|\(String(describing: custom?.from.timeIntervalSince1970))|\(String(describing: custom?.to.timeIntervalSince1970))|\(query)|\(order.rawValue)|\(viewMode.rawValue)"
@@ -47,7 +48,7 @@ struct MusicRecentlyPlayedView: View {
             else if let c = computed {
                 if c.plays.isEmpty { MusicEmptyState(symbol: "magnifyingglass", title: Localized.string("No plays match"), message: Localized.string("Nothing was played in this period, or nothing matches the words typed.")) }
                 else if viewMode == .timeline { timeline(c) }
-                else { uniqueList(c.entries, plays: c.plays) }
+                else { uniqueList(c.entries, byEntry: c.byEntry) }
             } else { MusicLibrarySkeleton(mode: .list) }
         }
         .task(id: computeKey) { await recompute() }
@@ -70,7 +71,8 @@ struct MusicRecentlyPlayedView: View {
                 let groups = order == .mostPlayed ? [] : MusicRecentPlays.groups(dates: ordered.map(\.at), now: now)
                 return Computed(key: key, total: history.count, plays: plays, timeline: ordered, starts: Dictionary(groups.map { ($0.start, $0.heading.title) }, uniquingKeysWith: { a, _ in a }), entries: [])
             }
-            return Computed(key: key, total: history.count, plays: plays, timeline: [], starts: [:], entries: MusicRecentPlays.unique(plays, kind: kind, order: order))
+            return Computed(key: key, total: history.count, plays: plays, timeline: [], starts: [:], entries: MusicRecentPlays.unique(plays, kind: kind, order: order),
+                            byEntry: MusicRecentPlays.playsByEntry(plays, kind: kind))
         }.value
         if !Task.isCancelled { computed = c }
     }
@@ -149,13 +151,13 @@ struct MusicRecentlyPlayedView: View {
 
     // MARK: unique items
 
-    @ViewBuilder private func uniqueList(_ entries: [MusicRecentPlays.Entry], plays: [PlayRecord]) -> some View {
+    @ViewBuilder private func uniqueList(_ entries: [MusicRecentPlays.Entry], byEntry: [String: [PlayRecord]]) -> some View {
         let count = MusicLibraryHistoryPaging.visible(total: entries.count, pages: pages)
         let slice = Array(entries.prefix(count))
         let queue = slice.map(\.track)
         LazyVStack(alignment: .leading, spacing: MusicSpace.xxs) {
             ForEach(slice) { e in
-                let own = plays.filter { matches($0, e) }
+                let own = byEntry[e.id] ?? []
                 switch e.kind {
                 case .songs, .all:
                     VStack(alignment: .leading, spacing: 0) {
@@ -171,14 +173,6 @@ struct MusicRecentlyPlayedView: View {
                 }
             }
             showMore(count: count, total: entries.count)
-        }
-    }
-
-    private func matches(_ r: PlayRecord, _ e: MusicRecentPlays.Entry) -> Bool {
-        switch e.kind {
-        case .songs, .all: r.track.uid == e.id
-        case .albums: MusicRecentPlays.albumKey(r.track) == e.id
-        case .artists: r.track.artists.contains { MusicRecentPlays.artistKey($0, provider: r.track.providerID) == e.id }
         }
     }
 

@@ -32,7 +32,7 @@ import Foundation
     }
 
     @Test func eachPlaylistKeepsItsOwnAndOthersAreUntouched() {
-        let s = SourceHeadersStore(defaults: UserDefaults(suiteName: "hdr-\(UUID().uuidString)")!)
+        let s = SourceHeadersStore(defaults: UserDefaults.test(suiteName: "hdr-\(UUID().uuidString)")!)
         let a = UUID(), b = UUID()
         s.set(userAgent: "IPTVSmartersPro", extraText: "Referer: http://x/\nAuthorization: nope", for: a)
         #expect(s.headers(for: a).userAgent == "IPTVSmartersPro" && s.headers(for: a).extra == ["Referer": "http://x/"], "Authorization was dropped")

@@ -29,8 +29,8 @@ private func rec(_ id: String, _ ts: Int64) -> LanRecord { LanRecord(kind: "fav"
 
         let idA = LanCrypto.Identity.make(), idB = LanCrypto.Identity.make()
         let dataA = Mem([rec("one", 10)]), dataB = Mem([rec("two", 20)])
-        let a = LanProtocol(identity: idA, deviceName: "A", trust: LanTrustStore(defaults: UserDefaults(suiteName: "lan.t.a.\(UUID())")!), data: dataA, offerPairing: { false }, confirm: { _, _ in true })
-        let b = LanProtocol(identity: idB, deviceName: "B", trust: LanTrustStore(defaults: UserDefaults(suiteName: "lan.t.b.\(UUID())")!), data: dataB, offerPairing: { true }, confirm: { _, _ in true })
+        let a = LanProtocol(identity: idA, deviceName: "A", trust: LanTrustStore(defaults: UserDefaults.test(suiteName: "lan.t.a.\(UUID())")!), data: dataA, offerPairing: { false }, confirm: { _, _ in true })
+        let b = LanProtocol(identity: idB, deviceName: "B", trust: LanTrustStore(defaults: UserDefaults.test(suiteName: "lan.t.b.\(UUID())")!), data: dataB, offerPairing: { true }, confirm: { _, _ in true })
 
         let responder = Task { () -> LanOutcome in
             for await c in accepted.stream {
@@ -55,7 +55,7 @@ private func rec(_ id: String, _ ts: Int64) -> LanRecord { LanRecord(kind: "fav"
     }
 
     @Test func trustedDevicesAreRememberedAndForgotten() {
-        let d = UserDefaults(suiteName: "lan.t.\(UUID())")!
+        let d = UserDefaults.test(suiteName: "lan.t.\(UUID())")!
         let store = LanTrustStore(defaults: d)
         let peer = LanPeer(id: "abc", name: "iPad", publicX963: Data([4, 1, 2]))
         store.add(peer)

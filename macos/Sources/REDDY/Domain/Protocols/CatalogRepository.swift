@@ -93,6 +93,10 @@ protocol CatalogRepository: Sendable {
     func deleteSource(id: UUID) throws
     func setEnabled(_ enabled: Bool, sourceID: UUID) throws
     func updateSyncStatus(sourceID: UUID, status: String, lastSync: Date?) throws
+    /// How many syncs in a row ended partly failed, per source (a source with none is absent). The scheduler backs off by it.
+    func partialRuns() throws -> [UUID: Int]
+    /// Stores the count; zero forgets it.
+    func setPartialRuns(_ count: Int, sourceID: UUID) throws
     func saveCapabilities(_ c: SourceCapabilities, sourceID: UUID) throws
 
     func syncStates(sourceID: UUID) throws -> [SyncScopeState]

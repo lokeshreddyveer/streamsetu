@@ -26,8 +26,6 @@ import app.streamsetu.tv.sports.multiview.PresetPlan
 import app.streamsetu.tv.sports.multiview.TileStatus
 import app.streamsetu.tv.sports.multiview.TileUi
 import app.streamsetu.tv.ui.components.*
-import app.streamsetu.tv.ui.phone.Sheet
-import app.streamsetu.tv.ui.phone.SheetItem
 import app.streamsetu.tv.ui.screens.sports.MultiviewTiles
 import app.streamsetu.tv.ui.screens.sports.TileActions
 import app.streamsetu.tv.ui.theme.Tokens
@@ -111,7 +109,7 @@ fun MultiViewScreen(c: AppContainer, onClose: () -> Unit, onFullScreen: (Channel
             }
         }
         val choices = pool.filter { ch -> mv.tiles.none { it.channelId == ch.id } }.take(200)
-        Sheet(if (replacing != null) "Replace with" else "Add a channel", if (choices.isEmpty()) listOf(SheetItem("No other channels in this list", null, false) {}) else choices.map { ch -> SheetItem(ch.name, null, false) { requestAdd(ch) } }, onClose = { picking = false; replacing = null }, subtitle = "From the list you were watching")
+        ContextMenu(if (replacing != null) "Replace with" else "Add a channel", "From the list you were watching", if (choices.isEmpty()) listOf(MenuAction("No other channels in this list", Icons.Filled.Close, enabled = false) {}) else choices.map { ch -> MenuAction(ch.name, Icons.Filled.Tv) { requestAdd(ch) } }, onClose = { picking = false; replacing = null })
     }
     menu?.let { t ->
         val slot = mv.tiles.indexOfFirst { it.id == t.id }

@@ -41,7 +41,7 @@ import Foundation
     }
 
     @Test func resetAndWipeTouchTheRightGroups() throws {
-        let d = try #require(UserDefaults(suiteName: "musicfollowup-\(UUID().uuidString)"))
+        let d = try #require(UserDefaults.test(suiteName: "musicfollowup-\(UUID().uuidString)"))
         for k in MusicDefaultsKeys.all { d.set("x", forKey: k) }
         MusicDefaultsKeys.wipeActivity(d)
         #expect(MusicDefaultsKeys.activity.allSatisfy { d.object(forKey: $0) == nil })
@@ -62,7 +62,7 @@ import Foundation
 
     @Test func pluginUpdatesAndInstallsAreHeldWhileGated() async throws {
         let dir = temp(); defer { try? FileManager.default.removeItem(at: dir) }
-        let defaults = try #require(UserDefaults(suiteName: "musicfollowup-\(UUID().uuidString)"))
+        let defaults = try #require(UserDefaults.test(suiteName: "musicfollowup-\(UUID().uuidString)"))
         let manager = MusicPluginManager(registry: MusicRegistry(defaults: defaults), directory: dir)
         manager.updateSource = { _ in URL(string: "https://example.com/p.sbplugin") }
         manager.isAllowed = false

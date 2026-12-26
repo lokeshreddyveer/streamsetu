@@ -22,5 +22,6 @@ protocol SearchRepository: Sendable {
     func search(term: String, filters: SearchFilters, limit: Int) throws -> [SearchHit]
     func recordSearch(_ term: String) throws
     func recentSearches(limit: Int) throws -> [String]
+    func forgetSearch(_ term: String) throws
     func clearSearchHistory() throws
 }

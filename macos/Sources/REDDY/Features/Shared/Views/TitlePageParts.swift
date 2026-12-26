@@ -298,7 +298,7 @@ struct DetailsBlock: View {
         case .text(let t): Text(t).font(.subheadline).fixedSize(horizontal: false, vertical: true)
         case .people(let people):
             FlowLayout(spacing: 6) {
-                ForEach(Array(people.enumerated()), id: \.offset) { i, p in
+                ForEach(people.indexedElements, id: \.offset) { i, p in
                     Group {
                         #if os(iOS)
                         if useLinks { NavigationLink(value: p) { Text(p.name + (i < people.count - 1 ? "," : "")).font(.subheadline.weight(.medium)).foregroundStyle(.tint) }.buttonStyle(.plain).atlas("screen.person") }

@@ -91,11 +91,11 @@ struct MediaServerMapper: Sendable {
 
 enum MediaServerDate {
     /// "2024-05-01T10:20:30.1234567Z": servers send up to seven fractional digits, which the formatter reads as milliseconds.
+    // Two formatters made once (creating one per item is the cost); `ISO8601DateFormatter.date(from:)` is safe to call from several threads.
+    private nonisolated(unsafe) static let withFraction: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]; return f }()
+    private nonisolated(unsafe) static let plain: ISO8601DateFormatter = { let f = ISO8601DateFormatter(); f.formatOptions = [.withInternetDateTime]; return f }()
     static func parse(_ s: String) -> Date? {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = f.date(from: s) { return d }
-        f.formatOptions = [.withInternetDateTime]
-        return f.date(from: s.split(separator: ".").first.map { String($0) + "Z" } ?? s) ?? f.date(from: s)
+        if let d = withFraction.date(from: s) { return d }
+        return plain.date(from: s.split(separator: ".").first.map { String($0) + "Z" } ?? s) ?? plain.date(from: s)
     }
 }

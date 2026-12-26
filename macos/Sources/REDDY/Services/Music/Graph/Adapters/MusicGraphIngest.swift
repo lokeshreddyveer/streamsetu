@@ -91,8 +91,12 @@ actor MusicGraphIngest {
     }
 
     private func run() async {
+        // The gate (a main-actor hop) is asked at most once a second, not for every item: a lock or a Kids profile still stops the queue within a second.
+        var openUntil: ContinuousClock.Instant?
         while let next = pop() {
-            if await gate() { await write(next) } else { clearQueue() }
+            if let t = openUntil, ContinuousClock.now < t { await write(next) }
+            else if await gate() { openUntil = ContinuousClock.now + .seconds(1); await write(next) }
+            else { openUntil = nil; clearQueue() }
             if pause > .zero { try? await Task.sleep(for: pause) }
             await Task.yield()
         }

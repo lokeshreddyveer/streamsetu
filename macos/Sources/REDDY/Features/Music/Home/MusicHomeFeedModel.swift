@@ -258,11 +258,15 @@ final class MusicHomeFeedModel {
         let hidden = MusicHiddenRecommendations.shared.set
 
         if !gated, !offline {
-            let taste = HomeTaste.build(history: signals.history, liked: signals.liked, followed: signals.followed, now: started)
+            // Read once here and worked out off the main thread: with a long history this is the heaviest step of Listen Now.
+            let played = signals.history, likes = signals.liked, follows = signals.followed
+            let taste = await Task.detached(priority: .userInitiated) { HomeTaste.build(history: played, liked: likes, followed: follows, now: started) }.value
             // The language of the person's songs, from the graph where the title's script says nothing (most titles are in Latin letters): the "More <language>" shelves follow it.
             let sample = Array(taste.tracks.prefix(300).map(\.track))
             signals.trackLanguages = await Self.within(4, MusicHomeSignalLoader.knownTrackLanguages(of: sample)) { await MusicHomeSignalLoader.trackLanguages(of: sample) }
-            let languageTaste = HomeTaste.build(history: signals.history, liked: signals.liked, followed: signals.followed, now: started, languageOf: signals.trackLanguages)
+            let languages = signals.trackLanguages
+            let languageTaste = await Task.detached(priority: .userInitiated) { HomeTaste.build(history: played, liked: likes, followed: follows, now: started, languageOf: languages) }.value
+            if Task.isCancelled || mine != generation { return false }          // wiped or replaced while the taste was worked out
             // The names of songs whose own language is not known follow the languages this person plays (from their listening).
             MusicNativeNames.shared.setPreferred(Set(languageTaste.bucketShare.filter { $0.value >= 0.15 }.compactMap { MusicLanguage(rawValue: $0.key) }))
             let seeds = MusicHomeSignalLoader.seedArtists(taste: taste, followed: signals.followed, limit: 16)

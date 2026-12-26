@@ -16,12 +16,15 @@ final class WidgetBridge {
         c.observeProfileSwitch { [weak self] in self?.publishContinueNow(c) }
         publishContinueNow(c)          // before the first widget reload: what an earlier session left behind is replaced at launch
         loop = Task { [weak self] in
-            var tick = 0
+            var sinceContinue = 30.0          // seconds since the widget was last written; the first pass writes it
             while !Task.isCancelled {
-                if tick % 15 == 0 { await self?.publishContinue(c) }
+                if sinceContinue >= 30 { await self?.publishContinue(c); sinceContinue = 0 }
                 await self?.updateActivity(c)
-                tick += 1
-                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                // Every two seconds only while a download is on the lock screen; otherwise the main thread is woken every ten (it used to be every two, for as long as the app lived).
+                let downloading = self?.isDownloading(c) ?? false
+                let wait: UInt64 = downloading ? 2 : 10
+                try? await Task.sleep(nanoseconds: wait * 1_000_000_000)
+                sinceContinue += Double(wait)
             }
         }
     }
@@ -58,6 +61,8 @@ final class WidgetBridge {
     }
 
     private var running = false
+
+    private func isDownloading(_ c: AppContainer) -> Bool { c.downloads.records.contains { $0.state == .downloading } }
 
     // The calls that touch an Activity are kept off the main actor so the (non-Sendable) Activity never crosses between actors.
     nonisolated private static func startActivity(_ state: DownloadActivityAttributes.ContentState) -> Bool {

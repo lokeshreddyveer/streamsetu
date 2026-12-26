@@ -9,7 +9,12 @@ struct StreamSetuApp: App {
     @State private var coordinator = IOSCoordinator.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { BackgroundRefresh.register() }
+    init() {
+        BackgroundRefresh.register()
+        #if STREAMSETU_PERFTEST
+        if ProcessInfo.processInfo.environment["SS_PERF_AT_LAUNCH"] == "1" { Perf.resetCounters(); Perf.collecting = true; Perf.event("Launch", "init") }          // test copy: time the launch from the first line
+        #endif
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -53,6 +58,7 @@ final class IOSCoordinator {
     /// One instance for the whole process, so Siri and Shortcuts actions use the same library and player as the app.
     static let shared = IOSCoordinator()
     private var booting = false
+    private var bootWaiters: [CheckedContinuation<Void, Never>] = []
     enum Phase { case starting, ready, failed(String) }
     private(set) var phase: Phase = .starting
     /// Where start-up stands, without the failure's message: what the opening waits for.
@@ -65,9 +71,11 @@ final class IOSCoordinator {
     let router = IOSRouter()
 
     func boot() async {
-        if booting { while container == nil, case .starting = phase { try? await Task.sleep(nanoseconds: 100_000_000) }; return }
+        // A second caller (an intent that woke the app) waits for the first boot to end, and is woken by it: nothing polls.
+        if booting { if container == nil, case .starting = phase { await withCheckedContinuation { bootWaiters.append($0) } }; return }
         guard container == nil else { return }
         booting = true
+        defer { let waiting = bootWaiters; bootWaiters = []; for w in waiting { w.resume() } }
         let clock = ContinuousClock(), began = clock.now
         var marks: [String: Int] = [:]
         func mark(_ name: String) { let d = began.duration(to: clock.now); marks[name] = Int(d.components.seconds * 1000 + d.components.attoseconds / 1_000_000_000_000_000) }
@@ -85,6 +93,7 @@ final class IOSCoordinator {
             if AtlasWalk.on { AtlasWalk.seed(c) }          // the screen walk (UI test) starts from a small fixed library
             #endif
             mark("library opened")
+            Perf.event("Launch", "library opened")
             container = c
             // The cover goes up before the first screen: at a cold launch the app is locked from the start (`AppLock` begins locked when it is on), and nothing else would raise the cover until
             // the app had been in the background once.
@@ -92,7 +101,10 @@ final class IOSCoordinator {
             lockWindow.show(c.appLock.enabled && c.appLock.isLocked, lock: c.appLock)
             let s = AppState(container: c)
             state = s
-            c.artworkMatcher.setForeground(true)          // artwork is matched by itself while the app is open
+            // A launch in the background (the refresh task, Shortcuts, Siri, Spotlight) opens the library but does not act as if the person opened the app:
+            // the matcher keeps its background mode and the last channel is not started until the app is really in front.
+            let inFront = UIApplication.shared.applicationState != .background
+            if inFront { c.artworkMatcher.setForeground(true) }          // artwork is matched by itself while the app is open
             c.parental.onChange = { [weak s] in s?.reloadFolders(); s?.catalogVersion += 1 }
             await s.start()
             mark("library read")
@@ -102,17 +114,32 @@ final class IOSCoordinator {
             }
             Task.detached { [artwork = c.artwork] in await artwork.trim() }
             mark("ready")
+            Perf.event("Launch", "ready")
             UserDefaults.standard.set(marks, forKey: DefaultsKey.startupTimings)
             phase = .ready                                  // the app opens now; iCloud starts in the background, it is never waited for
-            AtlasIndexer.refresh(c)          // Spotlight and Shortcuts know the screens and settings
+            if inFront { AtlasIndexer.refresh(c) }          // Spotlight and Shortcuts know the screens and settings (a background launch does this when the app is first in front)
             #if DEBUG
             if AtlasWalk.on { AtlasWalk.ready(container: c, router: router, state: s) }
             #endif
             if let note = recoveryNote { s.toasts.show(note, symbol: "lifepreserver", kind: .warning); recoveryNote = nil }
-            Task { await c.startCloudIfEnabled() }
-            Task { try? await Task.sleep(nanoseconds: 20_000_000_000); c.startPeopleIndex() }
-            c.autoBackup.runIfDue()
-            resumeLastChannelIfWanted(c, s)
+            // What only a person in front of the app needs (iCloud, the people index, the automatic backup) starts when the app is first in front: a launch in the
+            // background (the refresh task, Shortcuts, Siri, Spotlight) opens the library, answers, and stops.
+            let foregroundStart: () -> Void = {
+                Task { await c.startCloudIfEnabled() }
+                Task { try? await Task.sleep(nanoseconds: 20_000_000_000); c.startPeopleIndex() }
+                c.autoBackup.runIfDue()
+            }
+            if inFront { foregroundStart() } else { startWhenActive = foregroundStart }
+            if inFront { resumeLastChannelIfWanted(c, s) } else { resumeWhenActive = true }
+            #if STREAMSETU_PERFTEST
+            // The performance-test copy only (its own bundle id, built with STREAMSETU_PERFTEST, never shipped): STREAMSETU_SEED_M3U adds that playlist once, so a device
+            // test starts from the same known library every time.
+            PerfTestDriver.watchCommandFile { [weak self] url in self?.open(url) }          // the Simulator's way in (links there wait behind a prompt)
+            if let url = ProcessInfo.processInfo.environment["STREAMSETU_SEED_M3U"], s.sources.isEmpty {
+                _ = try? c.sources.addM3U(name: "Perf test library", url: url)
+                s.reload(); s.syncAll()
+            }
+            #endif
         } catch {
             phase = .failed(error.localizedDescription)
         }
@@ -133,6 +160,10 @@ final class IOSCoordinator {
 
     /// Said once the library is open again after a recovery.
     private var recoveryNote: String?
+    /// The app was launched in the background: "Resume the last channel" waits until the person brings it to the front.
+    private var resumeWhenActive = false
+    /// The start-up work held back by a launch in the background, run once the app is first active.
+    private var startWhenActive: (() -> Void)?
 
     /// What a damaged library holds, for the confirmation that comes before starting fresh.
     func inventoryOfDamagedLibrary() -> DatabaseRecovery.Inventory { DatabaseRecovery.inspect(StorageService.databaseDirectory) }
@@ -158,10 +189,11 @@ final class IOSCoordinator {
         guard m.isRunning else { return }
         let box = BackgroundGrant()
         box.id = UIApplication.shared.beginBackgroundTask(withName: "artwork-matching") { m.stop(); box.end() }
-        Task.detached { while m.isRunning { try? await Task.sleep(nanoseconds: 1_000_000_000) }; box.end() }
+        Task.detached { await m.whenFinished(); box.end() }
     }
 
     func scenePhaseChanged(_ phase: ScenePhase) {
+        Perf.event("scenePhase", "\(phase)")
         if let lock = container?.appLock {
             if phase == .background { lock.appLeft() }
             if phase == .active { lock.appReturned() }
@@ -171,6 +203,8 @@ final class IOSCoordinator {
         if phase == .background { container?.playback.persistProgress(); BackgroundRefresh.schedule() }
         if let m = container?.artworkMatcher { if phase == .active { m.setForeground(true) } else if phase == .background { m.setForeground(false, stopping: false); keepMatchingInBackground(m) } }          // a few seconds after leaving, the background task (BackgroundRefresh) carries on
         if phase == .active, let c = container { Task { await c.scheduler.appOpened() } }
+        if phase == .active, let start = startWhenActive { startWhenActive = nil; start() }
+        if phase == .active, resumeWhenActive, let c = container, let s = state { resumeWhenActive = false; resumeLastChannelIfWanted(c, s) }
         if phase == .active, let c = container { AtlasIndexer.refresh(c) }          // after a kids profile ends, or an update changed the Atlas
         if phase == .active { container?.cloud.poke(); Task { await container?.cloud.syncNow() } }
         if phase == .background { container?.cloud.poke() }
@@ -179,6 +213,9 @@ final class IOSCoordinator {
     /// `streamsetu://add?url=…` opens the Add Playlist form (it never adds anything by itself); a playlist file opened from
     /// Files does the same; `streamsetu://search?q=…` opens Search.
     func open(_ url: URL) {
+        #if STREAMSETU_PERFTEST
+        if PerfTestDriver.handle(url, container: container, state: state, router: router) { return }
+        #endif
         if let lock = container?.appLock {          // nothing a link or a file asks for happens behind the lock
             switch lock.disposition(for: url) {
             case .runNow: break
@@ -270,7 +307,11 @@ final class IOSRouter {
     /// Bumped when the tab already on show is tapped again: that tab's screen is rebuilt, so any page opened inside it (a title, a folder) closes and it is back at its start, at the top.
     var rootResets: [Tab: Int] = [:]
     /// Tapping the tab that is already open goes back to that tab's start screen, as in every iPhone app.
+    /// Told first, so what the screens kept for the destination (its open pages and place) is gone before the screen is built again.
+    @ObservationIgnored var onReset: ((Tab) -> Void)?
     func reselect(_ t: Tab) {
+        onReset?(t)
+        Perf.event("reselect", "\(t)")          // the tab on show is rebuilt (its whole screen is new)
         rootResets[t, default: 0] += 1
         if t == .more { morePath.removeAll() }
     }

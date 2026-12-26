@@ -9,9 +9,11 @@ struct SkeletonBlock: View {
     var width: CGFloat? = nil
     var height: CGFloat = 16
     var radius: CGFloat = LayoutTokens.radiusSmall
+    /// Off for the small text lines under a poster: the poster's sweep carries the "loading" signal, and each running sweep is its own animation.
+    var shimmer = true
     var body: some View {
-        RoundedRectangle(cornerRadius: radius, style: .continuous).fill(ColorTokens.card)
-            .frame(width: width, height: height).modifier(Shimmer())
+        let block = RoundedRectangle(cornerRadius: radius, style: .continuous).fill(ColorTokens.card).frame(width: width, height: height)
+        if shimmer { block.modifier(Shimmer()) } else { block }
     }
 }
 

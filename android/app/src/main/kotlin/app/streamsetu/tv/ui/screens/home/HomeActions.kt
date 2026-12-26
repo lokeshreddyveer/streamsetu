@@ -23,8 +23,6 @@ data class TargetState(
     val canDismiss: Boolean = true,
     /** The title page can show a cast (a TMDB credential is available). */
     val hasCast: Boolean = false,
-    /** The device can share a link to the title (phones). */
-    val canShare: Boolean = false,
 )
 
 enum class HomeAction {
@@ -34,18 +32,17 @@ enum class HomeAction {
     PLAY_NEXT_EPISODE, MARK_SERIES_WATCHED, MARK_SERIES_UNWATCHED,
     CHOOSE_SOURCE, INFO,
     WATCH_CHANNEL, OPEN_GUIDE, OPEN_CHANNEL_FOLDER, REMOVE_FROM_RECENT,
-    OPEN_FOLDER, GO_TO_CAST, DONT_RECOMMEND, SHARE,
+    OPEN_FOLDER, GO_TO_CAST, DONT_RECOMMEND,
 }
 
 /** Where an action sits in every menu, on every screen and device: play, open, lists, (queue actions), recommendations, share, destructive last. */
-enum class MenuGroup { PLAY, OPEN, LIST, QUEUE, RECOMMEND, SHARE, DESTRUCTIVE }
+enum class MenuGroup { PLAY, OPEN, LIST, QUEUE, RECOMMEND, DESTRUCTIVE }
 
 fun HomeAction.group(): MenuGroup = when (this) {
     HomeAction.PLAY, HomeAction.RESUME, HomeAction.WATCH_CHANNEL, HomeAction.OPEN_SERIES, HomeAction.CONTINUE_SERIES, HomeAction.PLAY_NEXT_EPISODE, HomeAction.START_OVER -> MenuGroup.PLAY
     HomeAction.DETAILS, HomeAction.OPEN_FOLDER, HomeAction.GO_TO_CAST, HomeAction.OPEN_GUIDE, HomeAction.OPEN_CHANNEL_FOLDER, HomeAction.CHOOSE_SOURCE, HomeAction.WATCH_PRIVATELY, HomeAction.INFO -> MenuGroup.OPEN
     HomeAction.FAVORITE, HomeAction.UNFAVORITE, HomeAction.WATCH_LATER, HomeAction.REMOVE_WATCH_LATER, HomeAction.MARK_WATCHED, HomeAction.MARK_UNWATCHED, HomeAction.MARK_SERIES_WATCHED, HomeAction.MARK_SERIES_UNWATCHED -> MenuGroup.LIST
     HomeAction.DONT_RECOMMEND -> MenuGroup.RECOMMEND
-    HomeAction.SHARE -> MenuGroup.SHARE
     HomeAction.REMOVE_FROM_CONTINUE, HomeAction.REMOVE_FROM_RECENT -> MenuGroup.DESTRUCTIVE
 }
 
@@ -64,7 +61,6 @@ private fun extraActions(t: TargetState, base: List<HomeAction>): List<HomeActio
     if (title && t.hasFolder && t.kind != TargetKind.EPISODE) add(HomeAction.OPEN_FOLDER)
     if (title && t.hasCast) add(HomeAction.GO_TO_CAST)
     if (title && t.canDismiss) add(HomeAction.DONT_RECOMMEND)
-    if (title && t.canShare) add(HomeAction.SHARE)
 }
 
 private fun baseActions(t: TargetState): List<HomeAction> = buildList {

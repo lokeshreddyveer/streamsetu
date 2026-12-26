@@ -19,9 +19,9 @@ struct SimilarSection: View {
                         LazyHStack(alignment: .top, spacing: Spacing.md) {
                             ForEach(suggestions) { s in
                                 VStack(alignment: .leading, spacing: 4) {
-                                    ReddyPosterCard(model: PosterCardModel(item: s.item, progress: state.partialProgress(s.id), isFavorite: state.isFavorite(s.id), isNew: state.hasNewEpisodes(s.id), isWatched: state.isWatched(s.id)), width: 120,
-                                                    onOpen: { PlayActions.open(s.item, router: router) },
-                                                    onPlay: { if let c = container { PlayActions(container: c, toasts: state.toasts).play(s.item) } })
+                                    MarkedPosterCard(item: s.item, width: 120,
+                                                     onOpen: { PlayActions.open(s.item, router: router) },
+                                                     onPlay: { if let c = container { PlayActions(container: c, toasts: state.toasts).play(s.item) } })
                                     Text(s.reason).font(Typography.caption).foregroundStyle(ColorTokens.textSecondary).lineLimit(1).frame(width: 120, alignment: .leading)
                                 }
                             }
@@ -41,5 +41,29 @@ struct SimilarSection: View {
                 suggestions = await Task.detached { service.suggestions(for: item, extras: extras) }.value
             }
         }
+    }
+}
+
+/// A poster whose heart, tick, NEW and progress come from the title's own `TitleMarks`, read in this view's body: it draws again only when this title's marks change.
+/// (Read by the screen around it, the app-wide sets made every poster on screen draw again for one heart or for each resume point saved during playback.)
+struct MarkedPosterCard: View {
+    let item: LibraryItem
+    let width: CGFloat
+    /// A fraction the screen knows better (Continue Watching's own), used before the saved one.
+    var progress: Double? = nil
+    /// Replaces the line under the title (a search that matched somebody in the title says who).
+    var note: String? = nil
+    let onOpen: () -> Void
+    let onPlay: () -> Void
+    @Environment(\.container) private var container
+    @Environment(AppState.self) private var state
+
+    var body: some View {
+        let _ = Perf.bump("GridTileBody")
+        let marks = TitleMarksStore.shared.marks(for: item.id, state: state, queue: container?.watchQueue).values
+        var model = PosterCardModel(item: item, progress: progress, isFavorite: marks.isFavorite, isNew: marks.isNew, isWatched: marks.isWatched)
+        model.liveProgressID = item.id          // the bar follows the title's own progress cell (see TitleProgressOverlay)
+        if let note { model.subtitle = note }
+        return ReddyPosterCard(model: model, width: width, onOpen: onOpen, onPlay: onPlay)
     }
 }

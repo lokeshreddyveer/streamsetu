@@ -7,7 +7,7 @@ import Foundation
 struct ExploreScopeTests {
     private func rig(region: String = "us", enable: [String] = [ITunesChartsDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id]) -> (ExploreModel, () -> Void) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("scope-\(UUID().uuidString)", isDirectory: true)
-        let suite = "scope.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "scope.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in enable { hub.registry.setEnabled(true, id: id) }

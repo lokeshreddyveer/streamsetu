@@ -58,18 +58,18 @@ final class MultiViewModel {
     private let resolve: (Channel) throws -> PlaybackRequest
     private let makeEngine: () -> AVPlayerEngine
     private let willStart: () -> Void
-    private let guide: ([String]) -> [String: EPGProgram]
+    private let guide: @Sendable ([String]) -> [String: EPGProgram]
     private let lookup: ([String]) -> [Channel]
     /// How many streams a playlist's subscription allows at once, when the provider says.
     private let connectionLimit: (UUID) -> Int?
     /// Channel search for the in-window picker: (text, favourites only) → channels.
-    let find: (String, Bool) -> [Channel]
+    let find: @Sendable (String, Bool) -> [Channel]
     private let defaults: UserDefaults
     private static let layoutKey = "multiview.layout", presetsKey = "multiview.presets"
 
-    init(resolve: @escaping (Channel) throws -> PlaybackRequest, makeEngine: @escaping () -> AVPlayerEngine = { AVPlayerEngine() },
-         willStart: @escaping () -> Void = {}, guide: @escaping ([String]) -> [String: EPGProgram] = { _ in [:] },
-         lookup: @escaping ([String]) -> [Channel] = { _ in [] }, find: @escaping (String, Bool) -> [Channel] = { _, _ in [] },
+    init(resolve: @escaping (Channel) throws -> PlaybackRequest, makeEngine: @escaping () -> AVPlayerEngine = { let e = AVPlayerEngine(); e.capturesFrames = false; return e },
+         willStart: @escaping () -> Void = {}, guide: @escaping @Sendable ([String]) -> [String: EPGProgram] = { _ in [:] },
+         lookup: @escaping ([String]) -> [Channel] = { _ in [] }, find: @escaping @Sendable (String, Bool) -> [Channel] = { _, _ in [] },
          connectionLimit: @escaping (UUID) -> Int? = { _ in nil }, defaults: UserDefaults = .app) {
         self.connectionLimit = connectionLimit
         self.resolve = resolve; self.makeEngine = makeEngine; self.willStart = willStart; self.guide = guide; self.lookup = lookup; self.find = find; self.defaults = defaults
@@ -210,6 +210,16 @@ final class MultiViewModel {
 
     /// What is on now for arbitrary channels (used by the picker).
     func programmes(for ids: [String]) -> [String: EPGProgram] { guide(ids) }
+
+    /// The picker's reads, off the main thread: typing in the search box no longer waits for the database.
+    func findOffMain(_ text: String, _ favouritesOnly: Bool) async -> [Channel] {
+        let f = find
+        return await Task.detached { f(text, favouritesOnly) }.value
+    }
+    func programmesOffMain(for ids: [String]) async -> [String: EPGProgram] {
+        let g = guide
+        return await Task.detached { g(ids) }.value
+    }
 
     func refreshGuide() {
         let now = guide(tiles.map(\.channel.id))

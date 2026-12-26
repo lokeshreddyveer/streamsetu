@@ -70,7 +70,7 @@ import Foundation
     }
 
     @Test func theStoreKeepsTheLastNormalFrameInItsOwnDefaultsAndRefusesNonsense() {
-        let suite = UserDefaults(suiteName: "player-window-\(UUID().uuidString)")!
+        let suite = UserDefaults.test(suiteName: "player-window-\(UUID().uuidString)")!
         let store = PlayerWindowFrameStore(defaults: suite)
         #expect(store.frame == nil)
         store.save(NSRect(x: 10, y: 20, width: 900, height: 600))
@@ -99,7 +99,7 @@ import Foundation
         try c.indexer.commitMovies(source: src, categories: [], movies: [m1, m2])
         let all = try c.catalog.movies(VODQuery(sourceID: src.id))
         let one = try #require(all.first { $0.providerID == "m1" }), two = try #require(all.first { $0.providerID == "m2" })
-        let store = PlayerWindowFrameStore(defaults: UserDefaults(suiteName: "player-window-\(UUID().uuidString)")!)
+        let store = PlayerWindowFrameStore(defaults: UserDefaults.test(suiteName: "player-window-\(UUID().uuidString)")!)
         var made: [FakePlayerWindow] = []
         let scr = screen
         let w = PlayerWindowController(playback: c.playback, store: store, screens: { screens() ?? [scr] }, preferredScreen: { scr }, makeWindow: { let f = FakePlayerWindow(); made.append(f); return f })
@@ -321,7 +321,7 @@ import Foundation
         let all = try c.catalog.movies(VODQuery(sourceID: src.id))
         var made: [FakePlayerWindow] = []
         let scr = screen
-        let store = PlayerWindowFrameStore(defaults: UserDefaults(suiteName: "player-window-\(UUID().uuidString)")!)
+        let store = PlayerWindowFrameStore(defaults: UserDefaults.test(suiteName: "player-window-\(UUID().uuidString)")!)
         let w = PlayerWindowController(playback: c.playback, store: store, screens: { [scr] }, preferredScreen: { scr }, makeWindow: { let f = FakePlayerWindow(); made.append(f); return f })
         return Rig(c: c, w: w, windows: { made }, one: try #require(all.first { $0.providerID == "m1" }), two: try #require(all.first { $0.providerID == "m2" }), server: server)
     }

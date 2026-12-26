@@ -7,24 +7,25 @@ struct MoreView: View {
     @Environment(IOSRouter.self) private var router
 
     var body: some View {
-        OptionalStack(embedded: embedded) {
+        OptionalStack(embedded: embedded, tab: .library) {
             List {
                 Section {
-                    NavigationLink { LibraryRoute.favourites.destination } label: { LibraryRow(symbol: "heart.fill", tint: .pink, title: "Favourites", count: state.favoriteIDs.count) }.atlas("screen.ios.favourites")
-                    NavigationLink { LibraryRoute.watchLater.destination } label: { LibraryRow(symbol: "bookmark.fill", tint: .orange, title: "Watch Later", count: state.watchLaterIDs.count) }.atlas("screen.ios.watchLater")
-                    NavigationLink { LibraryRoute.collections.destination } label: { LibraryRow(symbol: "square.stack.fill", tint: .indigo, title: "Collections", count: nil) }.atlas("screen.ios.collections")
-                    NavigationLink { LibraryRoute.history.destination } label: { LibraryRow(symbol: "clock.arrow.circlepath", tint: .teal, title: "Watch History", count: nil) }.atlas("screen.ios.history")
-                    NavigationLink { LibraryRoute.downloads.destination } label: { LibraryRow(symbol: "arrow.down.circle.fill", tint: .blue, title: "Downloads", count: nil) }.atlas("screen.ios.downloads")
-                    NavigationLink { LibraryRoute.tonight.destination } label: { LibraryRow(symbol: "moon.stars.fill", tint: .indigo, title: "Tonight", count: nil) }.atlas("screen.ios.tonight")
-                    NavigationLink { LibraryRoute.integrations.destination } label: { LibraryRow(symbol: "link.badge.plus", tint: .purple, title: "Trakt, Debrid and AI", count: nil) }.atlas("screen.ios.integrations")
-                    NavigationLink { LibraryRoute.onYourDevice.destination } label: { LibraryRow(symbol: "iphone", tint: .teal, title: "On Your Device", count: nil) }.atlas("screen.ios.onYourDevice")
-                    NavigationLink { LibraryRoute.files.destination } label: { LibraryRow(symbol: "externaldrive.fill", tint: .gray, title: "Files and Servers", count: nil) }.atlas("screen.ios.filesAndServers")
+                    NavigationLink(value: LibraryRoute.favourites) { LibraryRow(symbol: "heart.fill", tint: .pink, title: "Favourites", count: state.favoriteIDs.count) }.atlas("screen.ios.favourites")
+                    NavigationLink(value: LibraryRoute.watchLater) { LibraryRow(symbol: "bookmark.fill", tint: .orange, title: "Watch Later", count: state.watchLaterIDs.count) }.atlas("screen.ios.watchLater")
+                    NavigationLink(value: LibraryRoute.collections) { LibraryRow(symbol: "square.stack.fill", tint: .indigo, title: "Collections", count: nil) }.atlas("screen.ios.collections")
+                    NavigationLink(value: LibraryRoute.history) { LibraryRow(symbol: "clock.arrow.circlepath", tint: .teal, title: "Watch History", count: nil) }.atlas("screen.ios.history")
+                    NavigationLink(value: LibraryRoute.downloads) { LibraryRow(symbol: "arrow.down.circle.fill", tint: .blue, title: "Downloads", count: nil) }.atlas("screen.ios.downloads")
+                    NavigationLink(value: LibraryRoute.tonight) { LibraryRow(symbol: "moon.stars.fill", tint: .indigo, title: "Tonight", count: nil) }.atlas("screen.ios.tonight")
+                    NavigationLink(value: LibraryRoute.integrations) { LibraryRow(symbol: "link.badge.plus", tint: .purple, title: "Trakt, Debrid and AI", count: nil) }.atlas("screen.ios.integrations")
+                    NavigationLink(value: LibraryRoute.onYourDevice) { LibraryRow(symbol: "iphone", tint: .teal, title: "On Your Device", count: nil) }.atlas("screen.ios.onYourDevice")
+                    NavigationLink(value: LibraryRoute.files) { LibraryRow(symbol: "externaldrive.fill", tint: .gray, title: "Files and Servers", count: nil) }.atlas("screen.ios.filesAndServers")
                 }.glossRow()
-                Section { NavigationLink { LibraryRoute.statistics.destination } label: { LibraryRow(symbol: "chart.bar.fill", tint: .green, title: "Statistics", count: nil) }.atlas("screen.ios.statistics") }.glossRow()
+                Section { NavigationLink(value: LibraryRoute.statistics) { LibraryRow(symbol: "chart.bar.fill", tint: .green, title: "Statistics", count: nil) }.atlas("screen.ios.statistics") }.glossRow()
             }
             .navigationTitle("Library").atlasScreen("screen.ios.tab.library").themed("Library")
             .miniPlayerInset()
             .titleAndPersonDestinations(ownsStack: !embedded)
+            .navigationDestination(for: LibraryRoute.self) { $0.destination }          // by value, so the page open over the list can be kept and put back
         }
     }
 }
@@ -62,7 +63,7 @@ struct FavouritesView: View {
     @Environment(\.container) private var container
     @State private var channels: [Channel] = []
     @State private var titles: [LibraryItem] = []
-    @State private var sort: TitleSort = .recent
+    @Retained("library/favourites.sort", default: TitleSort.recent) private var sort
     @State private var editing = false
     @State private var loaded = false
 
@@ -87,16 +88,17 @@ struct FavouritesView: View {
                 }
             }.padding(16)
         }
+        .keepsGridPlace("library/favourites/\(sort)", ids: sort.apply(titles).map(\.id), ready: loaded)
         .navigationTitle("Favourites").atlasScreen("screen.ios.favourites").themed("Favourites")
         .editButton($editing, enabled: !channels.isEmpty || !titles.isEmpty)
         .listTools(sort: $sort, canClear: !channels.isEmpty || !titles.isEmpty, clearLabel: "Remove All Favourites", confirmTitle: "Remove all favourites?",
                    confirmMessage: "This removes every channel, movie and series from Favourites. The titles themselves stay in your library.") {
-            for c in channels { state.toggleFavorite(c.id, kind: .channel) }
-            for t in titles { state.toggleFavorite(t.id, kind: t.kind) }
+            let all = channels.map { (id: $0.id, kind: ContentKind.channel) } + titles.map { (id: $0.id, kind: $0.kind) }
+            Task { await state.removeFavorites(all) }          // written off the main thread
             channels = []; titles = []; editing = false
         }
         .miniPlayerInset()
-        .task(id: state.catalogVersion) { await load() }
+        .taskWhenShown(id: state.catalogVersion) { await load() }
     }
 
     private func unfavourite(_ id: String, _ kind: ContentKind) {
@@ -111,9 +113,8 @@ struct FavouritesView: View {
             let cids = (try? c.favoritesRepo.favoriteIDs(kind: .channel)) ?? []
             var q = ChannelQuery(); q.collapseVariants = false; q.ids = cids
             let chans = cids.isEmpty ? [] : ((try? c.catalog.channels(q)) ?? [])
-            let movies = ((try? c.favoritesRepo.favoriteIDs(kind: .movie)) ?? []).compactMap { try? c.catalog.movie(id: $0) }.map { LibraryItem.movie($0) }
-            let series = ((try? c.favoritesRepo.favoriteIDs(kind: .series)) ?? []).compactMap { try? c.catalog.seriesItem(id: $0) }.map { LibraryItem.series($0) }
-            return (chans, movies + series)
+            let wanted = ((try? c.favoritesRepo.favoriteIDs(kind: .movie)) ?? []).map { (id: $0, kind: ContentKind.movie) } + ((try? c.favoritesRepo.favoriteIDs(kind: .series)) ?? []).map { (id: $0, kind: ContentKind.series) }
+            return (chans, TitleBatch.items(wanted, c))
         }.value
         channels = ch; titles = ti; loaded = true
     }
@@ -169,7 +170,7 @@ struct HistoryView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This removes everything you have watched and the places saved in each title. Favourites and lists are not touched.") }
-        .task(id: state.catalogVersion) {
+        .taskWhenShown(id: state.catalogVersion) {
             guard let c = container else { return }
             let source = state.activeSourceID
             items = await Task.detached { (try? c.history.continueWatching(limit: 60, sourceID: source)) ?? [] }.value
@@ -260,6 +261,15 @@ struct AboutView: View {
             }.glossRow()
             Section {
                 Text("StreamSetu plays playlists and Xtream accounts you add yourself. It includes no channels or content, has no accounts, and keeps everything on this device.").font(.callout)
+            }.glossRow()
+            Section {
+                Link(destination: AppLinks.support) { Label("Support", systemImage: "questionmark.circle") }
+                Link(destination: AppLinks.guide) { Label("User Guide", systemImage: "book") }
+                Link(destination: AppLinks.releaseNotes) { Label("Release Notes", systemImage: "doc.text") }
+                Link(destination: AppLinks.privacy) { Label("Privacy Policy", systemImage: "hand.raised") }
+                Link(destination: AppLinks.securityReport) { Label("Report a Security Issue", systemImage: "exclamationmark.shield") }
+            } footer: {
+                Text(AppLinks.copyright)
             }.glossRow()
             Section {
                 if DiagnosticsUploader.availableInThisBuild { NavigationLink(value: AboutRoute.feedback) { Label("Send Feedback", systemImage: "envelope") }.atlas("screen.ios.settings.feedback") }
@@ -394,7 +404,7 @@ struct PlaylistsView: View {
     @State private var pendingDelete: PlaylistSource?
 
     var body: some View {
-        OptionalStack(embedded: embedded) {
+        OptionalStack(embedded: embedded, tab: .playlists) {
             List {
                 Section {
                     if state.canCombinePlaylists {

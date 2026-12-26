@@ -28,6 +28,6 @@ class BuildPolicyTests {
     @Test fun theStoreFlagIsOffByDefaultAndHidesTheStalkerType() {
         assertFalse("the current build is not a store build", BuildConfig.STORE_BUILD)
         assertTrue(gradle.contains("project.hasProperty(\"storeBuild\")"))
-        for (f in listOf("ui/screens/library/LibraryScreens.kt", "ui/phone/PhoneChooser.kt", "ui/screens/library/StartScreens.kt")) assertTrue(f, app.resolve("kotlin/app/streamsetu/tv/$f").readText().contains("STORE_BUILD"))
+        for (f in listOf("ui/screens/library/LibraryScreens.kt", "ui/screens/library/StartScreens.kt")) assertTrue(f, app.resolve("kotlin/app/streamsetu/tv/$f").readText().contains("STORE_BUILD"))
     }
 }

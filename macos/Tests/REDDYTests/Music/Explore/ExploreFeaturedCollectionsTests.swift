@@ -20,7 +20,7 @@ struct ExploreFeaturedCollectionsTests {
 
     private func model(_ loader: any ExploreCollectionLoading) -> (ExploreModel, () -> Void) {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("c12-\(UUID().uuidString)", isDirectory: true)
-        let suite = "c12.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "c12.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in [ITunesChartsDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id] { hub.registry.setEnabled(true, id: id) }

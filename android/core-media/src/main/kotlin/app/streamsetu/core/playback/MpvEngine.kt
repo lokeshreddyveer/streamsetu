@@ -21,9 +21,15 @@ class MpvEngine(context: Context) : PlayerEngine, MPVLib.EventObserver, SurfaceH
     private var initialised = false
     private var surfaceView: SurfaceView? = null
     private var started = false           // the first picture of this load has been reached
-    private var pos = 0.0; private var dur = 0.0; private var paused = false
+    @Volatile private var pos = 0.0; @Volatile private var dur = 0.0; @Volatile private var paused = false          // written on the player's event thread, read on the main thread
 
     companion object {
+        /** `File.toURI().toString()` gives `file:/data/...` with one slash, which mpv cannot open; a plain path is what it takes. */
+        internal fun subtitlePathFor(address: String): String =
+            if (address.startsWith("file:")) runCatching { java.net.URI(address).path }.getOrNull()?.takeIf { it.isNotEmpty() } ?: address.removePrefix("file://") else address
+        const val ON_DEMAND_AHEAD_SECS = 120
+        const val ON_DEMAND_AHEAD_BYTES = "128MiB"
+        const val ON_DEMAND_BEHIND_BYTES = "64MiB"
         /** True when this device can run libmpv (Android 8+ and the native libraries load). */
         fun isSupported(): Boolean = android.os.Build.VERSION.SDK_INT >= 26 && runCatching { Class.forName("dev.jdtech.mpv.MPVLib"); true }.getOrDefault(false)
     }
@@ -90,8 +96,14 @@ class MpvEngine(context: Context) : PlayerEngine, MPVLib.EventObserver, SurfaceH
         MPVLib.setPropertyString("demuxer-lavf-analyzeduration", if (request.live) "1" else "5")
         MPVLib.setPropertyString("demuxer-lavf-probesize", if (request.live) "500000" else "5000000")
         MPVLib.setPropertyString("cache-pause-wait", if (request.live) "1" else "2")
-        MPVLib.setPropertyString("cache-secs", request.buffering.mpvCacheSecs.toString())
-        MPVLib.setPropertyString("demuxer-readahead-secs", request.buffering.mpvCacheSecs.toString())
+        // A film or an episode reads well ahead and keeps what was just played, so a skip forward or back lands from memory instead of a new request (mpv keeps
+        // the played part only with the seekable cache on). Byte caps sized for TV boxes; a live stream keeps the small buffer it always had.
+        val ahead = if (request.live) request.buffering.mpvCacheSecs else maxOf(request.buffering.mpvCacheSecs, ON_DEMAND_AHEAD_SECS)
+        MPVLib.setPropertyString("cache-secs", ahead.toString())
+        MPVLib.setPropertyString("demuxer-readahead-secs", ahead.toString())
+        MPVLib.setPropertyString("demuxer-seekable-cache", if (request.live) "auto" else "yes")
+        MPVLib.setPropertyString("demuxer-max-bytes", if (request.live) "64MiB" else ON_DEMAND_AHEAD_BYTES)
+        MPVLib.setPropertyString("demuxer-max-back-bytes", if (request.live) "50MiB" else ON_DEMAND_BEHIND_BYTES)
         MPVLib.setPropertyString("user-agent", request.headers["User-Agent"] ?: "StreamSetu/0.1 (Android TV)")
         val extra = request.headers.filterKeys { it != "User-Agent" }.map { "${it.key}: ${it.value}".replace(",", "%2C") }
         MPVLib.setPropertyString("http-header-fields", extra.joinToString(","))
@@ -149,8 +161,9 @@ class MpvEngine(context: Context) : PlayerEngine, MPVLib.EventObserver, SurfaceH
     override fun setVideoEnabled(enabled: Boolean) { if (initialised) MPVLib.setPropertyString("vid", if (enabled) "auto" else "no") }
     override fun addSubtitle(address: String, label: String): Boolean {
         if (!initialised) return false
-        MPVLib.command(arrayOf("sub-add", address.removePrefix("file://"), "select", label)); return true
+        MPVLib.command(arrayOf("sub-add", subtitlePath(address), "select", label)); return true
     }
+    private fun subtitlePath(address: String): String = subtitlePathFor(address)
     override fun setSubtitleDelay(ms: Long): Boolean { if (!initialised) return false; MPVLib.setPropertyDouble("sub-delay", ms / 1000.0); return true }
     override fun setAudioDelay(ms: Long): Boolean { if (!initialised) return false; MPVLib.setPropertyDouble("audio-delay", ms / 1000.0); return true }
 

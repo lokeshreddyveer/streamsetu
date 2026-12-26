@@ -41,7 +41,36 @@ enum YTMJSON {
         }
     }
 
-    static func first(_ key: String, in node: Any?) -> [String: Any]? { find(key, in: node).first }
+    /// The first object stored under `key` in the same order `find` would give it, but the walk stops there instead of collecting every match in the reply.
+    static func first(_ key: String, in node: Any?) -> [String: Any]? {
+        var hit: [String: Any]?
+        _ = walkUntil(node, depth: 0) { k, v in
+            if k == key, let m = v as? [String: Any] { hit = m; return .stop }
+            return .descend
+        }
+        return hit
+    }
+
+    enum Step { case descend, skip, stop }
+
+    /// `walk` that can end early: returns true when a visit said `.stop`.
+    @discardableResult
+    static func walkUntil(_ node: Any?, depth: Int, _ visit: (String, Any) -> Step) -> Bool {
+        guard depth < 40, let node else { return false }
+        if let d = node as? [String: Any] {
+            for k in d.keys.sorted() {
+                guard let v = d[k] else { continue }
+                switch visit(k, v) {
+                case .stop: return true
+                case .skip: continue
+                case .descend: if walkUntil(v, depth: depth + 1, visit) { return true }
+                }
+            }
+        } else if let a = node as? [Any] {
+            for v in a { if walkUntil(v, depth: depth + 1, visit) { return true } }
+        }
+        return false
+    }
 
     static func allStrings(_ key: String, in node: Any?) -> [String] {
         var out: [String] = []

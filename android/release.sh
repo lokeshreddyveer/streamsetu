@@ -11,6 +11,12 @@ mkdir -p dist/security
 python3 ../Scripts/audit-dependencies.py --strict --scope android --report "dist/security/dependencies-android-${1:-0.2.0}.json" --android-sbom "dist/security/sbom-android-${1:-0.2.0}.cdx.json" || { echo "✘ dependency check did not come back clean (see above)."; exit 1; }
 # With a Fire TV or phone connected and CONNECTED=1, the tests that need a device run too.
 [ "${CONNECTED:-}" = "1" ] && ./gradlew connectedDebugAndroidTest
+# What's New: the notes for this exact version must exist, so the screen shown after an update never describes an older release.
+python3 -I - "${1:-0.2.0}" ../macos/Resources/WhatsNew.json <<'PY' || { echo "error: macos/Resources/WhatsNew.json has no \"android\" entry for ${1:-0.2.0}. Add this release's notes (newest first) and build again." >&2; exit 1; }
+import json, sys
+v, path = sys.argv[1], sys.argv[2]
+sys.exit(0 if any(r["version"] == v and r["rows"] for r in json.load(open(path))["android"]) else 1)
+PY
 ./gradlew :app:assembleRelease -PappVersionName="${1:-0.2.0}" -PappVersionCode="${2:-1}"
 APK=app/build/outputs/apk/release/app-release.apk
 # The built-in TMDB token must be in no file git can see and in no string of the APK (pass or fail only; the token is never printed).

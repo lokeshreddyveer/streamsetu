@@ -10,7 +10,7 @@ struct LanSyncGroup: View {
         @Bindable var s = settings
         let lan = container?.lan
         SettingsGroup(title: "Sync on this network", footer: "Devices on the same Wi-Fi share favourites, Watch Later, collections and resume points directly with each other. No account and no server; nothing leaves your network. Pair each device once.") {
-            SettingsRow(title: "Sync on this network", atlas: "setting.lanSync", detail: "Works between Mac, iPhone, iPad, Android phones and Fire TV.") {
+            SettingsRow(title: "Sync on this network", atlas: "setting.lanSync", detail: "Works between Mac, iPhone, iPad, Fire TV and Android TV.") {
                 Toggle("Sync on this network", isOn: $s.lanSync).labelsHidden()
                     .onChange(of: s.lanSync) { _, on in container?.lan.setEnabled(on) }
             }

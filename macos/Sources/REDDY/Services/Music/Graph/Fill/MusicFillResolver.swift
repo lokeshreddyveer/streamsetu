@@ -13,12 +13,28 @@ struct MusicFillResult: Sendable {
 struct MusicFillResolver: Sendable {
     let store: any MusicGraphStoring
     let wording: MusicFillWording
+    /// Snapshots read ahead by `warm`, kept for the life of this resolver (one screen build), so `tile` finds them without two reads each.
+    private let warmed = Locked<[MusicEntityID: MusicEntitySnapshot]>([:])
     init(store: any MusicGraphStoring, wording: MusicFillWording = .english) { self.store = store; self.wording = wording }
+
+    /// Reads these entities' snapshots in one call. Ids it does not return (merged away, not live) are read the usual way by `tile`.
+    func warm(_ ids: [MusicEntityID]) async {
+        let have = warmed.value
+        let need = Array(Set(ids.filter { have[$0] == nil }))
+        guard need.count > 1, let got = try? await store.entities(need) else { return }
+        warmed.withLock { for (id, s) in got where s.state == .live { $0[id] = s } }
+    }
 
     /// A tile for a graph entity the person met (a composer they play, a film). `caption` overrides the context line.
     func tile(_ id: MusicEntityID, kind: MusicFillTileKind, role: MusicRole? = nil, caption: String? = nil) async -> (tile: MusicFillTile, needs: Bool)? {
-        let live = (try? await store.resolve(id)) ?? id
-        guard let s = try? await store.entity(live), s.state == .live, !MusicLinkMatrix.isVariousArtists(s.name) else { return nil }
+        let s: MusicEntitySnapshot
+        if let w = warmed.value[id] { s = w }
+        else {
+            let live = (try? await store.resolve(id)) ?? id
+            guard let one = try? await store.entity(live), one.state == .live else { return nil }
+            s = one
+        }
+        guard !MusicLinkMatrix.isVariousArtists(s.name) else { return nil }
         if kind == .film, MusicFranchise.isFranchise(s.subkind) { return nil }
         let line = caption ?? MusicFillLine.join([kindLabel(kind), MusicFillLanguage.name(s.lang), s.year.map { kind == .film || kind == .album || kind == .soundtrack ? String($0) : (MusicFillLine.decade($0) ?? "") }])
         let title = kind == .film ? MusicFillLine.filmCaption(s.name, year: s.year) : s.name

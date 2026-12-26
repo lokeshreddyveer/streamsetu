@@ -82,19 +82,26 @@ class GuideViewModel @Inject constructor(private val c: AppContainer) : ViewMode
     /** Said when an Open Guide link could not be followed. */
     val notice = MutableStateFlow<String?>(null)
 
-    private val picked: Flow<Picked> = combine(combine(favouritesOnly, query, category) { f, q, cat -> Triple(f, q, cat) }, onlyId) { t, only -> t to only }.flatMapLatest { (t, only) ->
-        val (fav, q, cat) = t
-        c.browse.channels(cat, SortSpec(SortField.PROVIDER), 40000).conflate().mapLatest { all ->          // a newer channel list replaces an unfinished one; the work runs off the main thread
+    /**
+     * The channels of the category with their guide ids, read once per category (and again only when the database changes them). A search word or the favourites switch only filters
+     * this list: before, each typed letter read up to 40,000 channels again and matched every one to the guide.
+     */
+    private val loaded: Flow<Pair<List<Channel>, Map<String, String>>> = category.flatMapLatest { cat ->
+        c.browse.channels(cat, SortSpec(SortField.PROVIDER), 40000).conflate().mapLatest { all ->          // a newer channel list replaces an unfinished one
             val t0 = android.os.SystemClock.uptimeMillis()
             app.streamsetu.tv.trace.SSTrace.v { "guide picked start channels=${all.size} now=$t0" }
             val resolved = c.epg.resolve(all)
             app.streamsetu.tv.trace.SSTrace.v { "guide picked resolved=${resolved.size} in ${android.os.SystemClock.uptimeMillis() - t0} ms" }
-            val nq = SearchText.normalize(q)
-            val favSet = if (fav) favs.value else emptySet()
-            if (only != null) Picked(app.streamsetu.tv.sports.discovery.GuideLink.onlyId(all, only) { it.id }.filter { it.id in resolved }, resolved)
-            else Picked(all.filter { it.id in resolved && (!fav || it.id in favSet) && (q.isBlank() || SearchText.normalize(it.name).contains(nq)) }.take(250), resolved)
+            all to resolved
         }
-    }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(120_000), replay = 1)
+
+    private val picked: Flow<Picked> = combine(loaded, favouritesOnly, query, onlyId) { (all, resolved), fav, q, only ->
+        val nq = SearchText.normalize(q)
+        val favSet = if (fav) favs.value else emptySet()
+        if (only != null) Picked(app.streamsetu.tv.sports.discovery.GuideLink.onlyId(all, only) { it.id }.filter { it.id in resolved }, resolved)
+        else Picked(all.filter { it.id in resolved && (!fav || it.id in favSet) && (q.isBlank() || SearchText.normalize(it.name).contains(nq)) }.take(250), resolved)
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)          // the mapping of the rows and the filter run off the screen's thread (the view model's scope is the main thread)
 
     /** The rows: the picked channels with only the programmes that overlap the visible window (the next window is fetched when it is asked for). */
     val rows: StateFlow<List<GuideRow>?> = combine(picked, windowStart, offsetMin, windowMinutes) { p, w, o, m -> listOf(p, w, o, m) }.mapLatest { a ->

@@ -20,7 +20,11 @@ class MacUITestCase: XCTestCase {
         app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment["STREAMSETU_TESTING"] = "1"          // throwaway data and cache folders, no reports, no iCloud
         app.launchEnvironment["SS_SKIP_INTRO"] = "1"
-        if withFixture, let m3u = Self.env["STREAMSETU_UITEST_M3U"] { app.launchEnvironment["STREAMSETU_UITEST_M3U"] = m3u }
+        app.launchEnvironment["SS_SKIP_SETUP"] = "1"               // the first-run "Get set up" screen would cover every tab
+        if withFixture, let x = Self.env["STREAMSETU_UITEST_XTREAM_FILE"] { app.launchEnvironment["STREAMSETU_UITEST_XTREAM_FILE"] = x }          // a real provider (login file kept outside the repository)
+        else if withFixture, let m3u = Self.env["STREAMSETU_UITEST_M3U"] { app.launchEnvironment["STREAMSETU_UITEST_M3U"] = m3u }
+        if Self.env["STREAMSETU_UITEST_NO_GUIDE"] != nil { app.launchEnvironment["SS_NO_GUIDE"] = "1" }
+        if let d = Self.env["STREAMSETU_TEST_DATA"] { app.launchEnvironment["STREAMSETU_TEST_DATA"] = d }          // a throwaway data folder that already holds a library (a second launch finds it)
         for (k, v) in extraEnvironment { app.launchEnvironment[k] = v }
         app.launch()
         app.activate()

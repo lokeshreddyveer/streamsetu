@@ -21,13 +21,13 @@ final class MusicTrackListCache {
     private var key = ""
     private var snap = Snapshot()
 
-    /// Short lists are hashed in full; a long one is sampled at 64 places plus both ends (the Library hands over a new array on every real change).
+    /// Lists up to 50,000 songs are hashed in full (100,000 ids measured 3 ms), so a change anywhere in the list is seen; a longer one is sampled at up to 20,000 places plus both ends.
     static func key(tracks: [MusicTrack], filter: String, ordering: MusicTrackOrdering, presorted: Bool) -> String {
         var h = Hasher()
         let n = tracks.count
-        if n <= 5000 { for t in tracks { h.combine(t.uid) } }
+        if n <= 50_000 { for t in tracks { h.combine(t.uid) } }
         else {
-            let step = max(1, n / 64)
+            let step = max(1, n / 20_000)
             for i in stride(from: 0, to: n, by: step) { h.combine(tracks[i].uid) }
             h.combine(tracks[n - 1].uid)
         }

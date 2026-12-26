@@ -436,4 +436,4 @@ private fun SearchArtworkFill(x: SearchItem) {
 
 /** Touch and hold (or hold OK) on a movie or series result opens the shared tile menu. */
 @Composable
-private fun tileLong(x: SearchItem): (() -> Unit)? { val m = app.streamsetu.tv.ui.phone.LocalTileMenu.current; return if (m != null && (x.kind == SearchKind.MOVIE || x.kind == SearchKind.SERIES)) ({ m(x.id) }) else null }
+private fun tileLong(x: SearchItem): (() -> Unit)? { val m = app.streamsetu.tv.ui.components.LocalTileMenu.current; return if (m != null && (x.kind == SearchKind.MOVIE || x.kind == SearchKind.SERIES)) ({ m(x.id) }) else null }

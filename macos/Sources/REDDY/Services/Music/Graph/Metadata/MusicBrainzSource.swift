@@ -67,7 +67,7 @@ enum MusicBrainzParser {
         for r in relations {
             guard let type = r["type"] as? String else { continue }
             if (r["target-type"] as? String) == "artist", let a = r["artist"] as? [String: Any], let d = artistDraft(a, includeLife: false), let (pred, role) = creditMapping(type) {
-                if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+                b.appendNew(d)
                 var attrs = EdgeAttributes()
                 let at = (r["attributes"] as? [String]) ?? []
                 if !at.isEmpty { attrs.instrument = at.joined(separator: ", ") }
@@ -118,7 +118,7 @@ enum MusicBrainzParser {
             guard predicate.accepts(subject: from.kind, object: to.kind) else { continue }
             let key = "\(predicate.rawValue)|\(from)|\(to)"
             guard seen.insert(key).inserted else { continue }
-            if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+            b.appendNew(d)
             b.claims.append(MusicClaimDraft(subject: from, predicate: predicate, object: to, creditLevel: .song, confidence: 0.9, evidence: ["musicbrainz-relation", type, typeID]))
         }
     }
@@ -144,7 +144,7 @@ enum MusicBrainzParser {
     private static func addReleaseGroupTranslations(_ j: [String: Any], subject: MusicDraftRef, into b: inout MusicClaimBatch) {
         for r in (j["relations"] as? [[String: Any]]) ?? [] where (r["type"] as? String) == "translated version" && (r["target-type"] as? String) == "release_group" {
             guard let g = r["release_group"] as? [String: Any], let gd = releaseGroupDraft(g), gd.ref != subject else { continue }
-            if !b.drafts.contains(where: { $0.ref == gd.ref }) { b.drafts.append(gd) }
+            b.appendNew(gd)
             let backward = (r["direction"] as? String) == "backward"
             let translation = backward ? j : g
             let words = [translation["title"], translation["disambiguation"]].compactMap { $0 as? String }.joined(separator: " ").lowercased()
@@ -187,7 +187,7 @@ enum MusicBrainzParser {
         let credits = creditOrder((rec["artist-credit"] as? [[String: Any]]) ?? [])
         let vocal = Set(((rec["relations"] as? [[String: Any]]) ?? []).filter { ($0["type"] as? String) == "vocal" }.compactMap { (($0["artist"] as? [String: Any])?["id"]) as? String })
         for (i, c) in credits.enumerated() {
-            if !b.drafts.contains(where: { $0.ref == c.draft.ref }) { b.drafts.append(c.draft) }
+            b.appendNew(c.draft)
             if case .external(_, let x) = c.draft.ref, vocal.contains(x.value) { continue }
             b.claims.append(MusicClaimDraft(subject: subject, predicate: .performedBy, object: c.draft.ref, role: .performer, order: i, creditLevel: .song, confidence: 0.9,
                                             evidence: ["musicbrainz-artist-credit"]))
@@ -199,7 +199,7 @@ enum MusicBrainzParser {
         for g in ((j["genres"] as? [[String: Any]]) ?? []).prefix(8) {
             guard let n = MusicSourceKit.string(g["name"]) else { continue }
             let d = MusicSourceKit.facetDraft(.genre, n)
-            if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+            b.appendNew(d)
             let votes = (g["count"] as? Int) ?? 1
             var c = MusicClaimDraft(subject: subject, predicate: .hasGenre, object: d.ref, creditLevel: .unknown, confidence: min(0.9, 0.5 + 0.1 * Float(votes)), evidence: ["musicbrainz-genre"])
             c.license = .ccByNcSa; c.attribution = "MusicBrainz"
@@ -242,7 +242,7 @@ enum MusicBrainzParser {
         addGenres(j, subject: d.ref, into: &b)
         addReleaseGroupTranslations(j, subject: d.ref, into: &b)
         for (i, c) in creditOrder((j["artist-credit"] as? [[String: Any]]) ?? []).enumerated() {
-            if !b.drafts.contains(where: { $0.ref == c.draft.ref }) { b.drafts.append(c.draft) }
+            b.appendNew(c.draft)
             b.claims.append(MusicClaimDraft(subject: d.ref, predicate: .performedBy, object: c.draft.ref, role: .performer, order: i, creditLevel: .album, confidence: 0.9, evidence: ["musicbrainz-artist-credit"]))
         }
         for r in (j["releases"] as? [[String: Any]]) ?? [] {
@@ -291,7 +291,7 @@ enum MusicBrainzParser {
                 if rec["artist-credit"] == nil { rec["artist-credit"] = t["artist-credit"] }
                 guard let d = recordingDraft(rec) else { continue }
                 order += 1
-                if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+                b.appendNew(d)
                 var attrs = EdgeAttributes(); attrs.disc = disc; attrs.position = (t["position"] as? Int) ?? order
                 b.claims.append(MusicClaimDraft(subject: d.ref, predicate: .trackOn, object: rr, attributes: attrs, order: order, creditLevel: .album, confidence: 0.98, evidence: ["musicbrainz-tracklist"]))
                 creditClaims(rec, subject: d.ref, into: &b)
@@ -322,7 +322,7 @@ enum MusicBrainzParser {
             case ("backward", .group, .person): (member, band) = (d.ref, subject.ref)
             default: continue                            // not a person-and-band pair: nothing is stated about membership
             }
-            if !b.drafts.contains(where: { $0.ref == d.ref }) { b.drafts.append(d) }
+            b.appendNew(d)
             var attrs = EdgeAttributes()
             let at = ((r["attributes"] as? [String]) ?? []).filter { !["original", "founder", "additional", "minor"].contains($0) }
             if !at.isEmpty { attrs.instrument = at.joined(separator: ", ") }

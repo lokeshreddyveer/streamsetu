@@ -15,7 +15,6 @@
     <uses-permission android:name="${installPackagesPermission}" />
     <!-- Sound that carries on when the app is left, with controls on the lock screen. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -24,9 +23,9 @@
     <!-- The Continue watching row on the Android TV home screen. -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
-    <!-- A TV needs no touch screen and no leanback; phones and tablets may install it too. -->
+    <!-- A television: no touch screen, and the leanback interface is required. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.software.leanback" android:required="true" />
 
     <application
         android:largeHeap="true"
@@ -58,11 +57,6 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
-            <!-- A phone or tablet launcher, kept apart from the TV entry so a TV launcher shows the landscape banner. -->
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -70,7 +64,6 @@
                 <data android:scheme="streamsetu" android:host="play" />
             </intent-filter>
         </activity>
-        <meta-data android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME" android:value="app.streamsetu.tv.CastOptionsProvider" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".NoticeReceiver" android:exported="false" />
         <receiver android:name=".record.RecordReceiver" android:exported="false" />
@@ -91,7 +84,6 @@
             <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /></intent-filter>
         </receiver>
         <service android:name=".DownloadService" android:exported="false" android:foregroundServiceType="dataSync" />
-        <service android:name=".PlaybackService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

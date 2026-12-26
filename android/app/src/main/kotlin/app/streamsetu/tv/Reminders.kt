@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Reminders for programmes that have not started: a notification a minute before the start, which opens the channel. Alarms are set with the system's alarm service
- * (so they fire with the app closed) and set again after the phone restarts. Everything stays on the device.
+ * (so they fire with the app closed) and set again after the device restarts. Everything stays on the device.
  */
 object Reminders {
     const val LEAD_MS = 60_000L
@@ -92,7 +92,7 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** After the phone restarts the alarms are gone; the ones still in the future are set again. */
+/** After the device restarts the alarms are gone; the ones still in the future are set again. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return

@@ -172,7 +172,7 @@ struct OpeningMacStoryTests {
     }
 
     @Test func theThemeComesFromTheSavedSettings() throws {
-        let d = try #require(UserDefaults(suiteName: "opening-theme-\(UUID().uuidString)"))
+        let d = try #require(UserDefaults.test(suiteName: "opening-theme-\(UUID().uuidString)"))
         let base = OpeningTheme.read(d)
         d.set(true, forKey: "settings.design2")
         d.set("Amethyst", forKey: "settings.theme")

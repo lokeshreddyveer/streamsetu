@@ -28,17 +28,16 @@ import app.streamsetu.tv.ui.theme.Tokens
  * lives, so they can browse what is next to it.
  */
 @Composable
-fun FolderPath(c: AppContainer, kind: ContentKind, categoryId: String?, phone: Boolean, onOpen: (folderId: String) -> Unit) {
+fun FolderPath(c: AppContainer, kind: ContentKind, categoryId: String?, onOpen: (folderId: String) -> Unit) {
     if (categoryId == null) return
     val folders by remember(kind) { c.folders.folders(kind) }.collectAsState(emptyList())
     val folder = folders.firstOrNull { it.id == categoryId } ?: return
     val label: @Composable () -> Unit = {
-        Row(Modifier.padding(horizontal = if (phone) 12.dp else 10.dp, vertical = if (phone) 8.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (phone) 8.dp else 6.dp)) {
-            Image(Icons.Filled.Folder, null, Modifier.size(if (phone) 16.dp else 13.dp), colorFilter = ColorFilter.tint(Tokens.accent))
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Image(Icons.Filled.Folder, null, Modifier.size(13.dp), colorFilter = ColorFilter.tint(Tokens.accent))
             Label("In folder", Tokens.caption, Tokens.textSecondary, FontWeight.Medium)
-            Label(folder.title, if (phone) Tokens.small else Tokens.caption, Tokens.text, FontWeight.SemiBold, maxLines = 1)
+            Label(folder.title, Tokens.caption, Tokens.text, FontWeight.SemiBold, maxLines = 1)
         }
     }
-    if (phone) Row(Modifier.clip(RoundedCornerShape(14.dp)).clickable { onOpen(folder.id) }) { label() }
-    else Focusable({ onOpen(folder.id) }, Modifier, shape = RoundedCornerShape(Tokens.radiusSmall), container = Tokens.elevated, scaleOnFocus = 1.0f, style = TvFocusStyle.DENSE, showRing = false, focusedContainer = Tokens.focusedSurface) { _ -> label() }
+    Focusable({ onOpen(folder.id) }, Modifier, shape = RoundedCornerShape(Tokens.radiusSmall), container = Tokens.elevated, scaleOnFocus = 1.0f, style = TvFocusStyle.DENSE, showRing = false, focusedContainer = Tokens.focusedSurface) { _ -> label() }
 }

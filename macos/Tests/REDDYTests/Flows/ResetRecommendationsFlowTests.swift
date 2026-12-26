@@ -37,7 +37,7 @@ struct ResetRecommendationsFlowTests {
 
     @Test func theHomeFeedModelStartsEmptyAfterClearAll() throws {
         let suite = "reset.flow.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults.test(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = MusicHomeFeedModel(defaults: defaults)
         model.clearAll()

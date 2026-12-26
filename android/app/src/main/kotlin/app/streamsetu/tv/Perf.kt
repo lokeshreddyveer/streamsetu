@@ -13,6 +13,8 @@ object Perf {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         (am.isLowRamDevice || am.memoryClass <= 192 || Runtime.getRuntime().availableProcessors() <= 4).also { cached = it }
     }
+    /** The same answer where no context is at hand (a draw modifier). The Application asks [lowEnd] before the first frame, so it is known by then; false until it is. */
+    fun lowEndKnown(): Boolean = cached == true
     /** How many posters ahead of the visible ones are fetched: a small window, about one row. */
     fun prefetchAhead(context: Context) = if (lowEnd(context)) 6 else 8
 }

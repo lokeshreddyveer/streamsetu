@@ -23,7 +23,7 @@ object IdentityKey {
         var latin = false
         var i = 0
         // By code point (a letter outside the first plane, a CJK extension for instance, is one letter and not two stray halves), and with the accents to drop taken from the frozen
-        // table of marks that the Smart Mix engine also uses, so the key does not depend on the Unicode version of the phone's system library.
+        // table of marks that the Smart Mix engine also uses, so the key does not depend on the Unicode version of the device's system library.
         while (i < folded.length) {
             val cp = folded.codePointAt(i); i += Character.charCount(cp)
             when {

@@ -208,7 +208,7 @@ import Foundation
     func access(_ s: HubSource, builtIn: String?, defaults: UserDefaults, secrets: MemorySecretStore = MemorySecretStore(), now: @escaping @Sendable () -> Date) -> HubAccess {
         HubAccess(source: s, secrets: secrets, builtIn: { builtIn }, defaults: defaults, now: now)
     }
-    func freshDefaults() -> UserDefaults { let n = "hubtest-\(UUID().uuidString)"; let d = UserDefaults(suiteName: n)!; d.removePersistentDomain(forName: n); return d }
+    func freshDefaults() -> UserDefaults { let n = "hubtest-\(UUID().uuidString)"; let d = UserDefaults.test(suiteName: n)!; d.removePersistentDomain(forName: n); return d }
 
     @Test func resolutionOrderAndDefaults() {
         let d = freshDefaults(); let now = t0

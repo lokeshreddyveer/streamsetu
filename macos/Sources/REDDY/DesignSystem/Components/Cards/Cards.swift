@@ -54,7 +54,7 @@ struct PosterArt: View {
     var itemID: String? = nil
     @Environment(\.container) private var container
     @State private var landed: String?
-    private var shown: String? { url.nilIfEmpty ?? landed }
+    private var shown: String? { url.nilIfEmpty ?? landed ?? LandedArtwork.poster(for: itemID) }
     var body: some View {
         ZStack {
             PosterPlaceholder(title: title, detail: detail, showsTitle: showsTitle)
@@ -89,7 +89,11 @@ struct PosterCardModel: Identifiable, Hashable {
     let imageURL: String?
     var tag: String?
     var rank: Int?
+    /// A fixed fraction for the bar along the bottom (a list that knows it, such as Continue Watching). Nil: the bar shows the title's saved resume point, read by
+    /// `TitleProgressOverlay` from the title's own cell, so a resume point saved during playback redraws that title's bar and nothing else.
     var progress: Double?
+    /// The title whose saved resume point the bar follows when `progress` is nil. Nil: no bar unless `progress` is set.
+    var liveProgressID: String?
     var isFavorite = false
     /// A series with an episode the person has not played yet.
     var isNew = false
@@ -133,7 +137,7 @@ struct ReddyPosterCard: View {
 
     private var height: CGFloat { (width * 1.45).rounded() }
     private var showPlay: Bool { hovering || focus != nil }
-    private var shownRating: Double? { model.rating ?? landedRating }
+    private var shownRating: Double? { model.rating ?? landedRating ?? LandedArtwork.rating(for: model.id) }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -200,7 +204,7 @@ struct ReddyPosterCard: View {
             .shadow(color: .black.opacity(hovering ? 0.55 : 0.18), radius: hovering ? 18 : 6, y: hovering ? 10 : 3)
             .scaleEffect(hovering && !reduceMotion ? 1.035 : 1, anchor: .center)
             .animation(reduceMotion ? nil : AnimationTokens.hover, value: hovering)
-            .overlay(alignment: .bottom) { if let p = model.progress, p > 0 { ProgressBar(fraction: p).padding(8) } }
+            .overlay(alignment: .bottom) { TitleProgressOverlay(id: model.liveProgressID, fixed: model.progress) }
 
             Text(model.displayTitle ?? model.title).font(.system(size: 11, weight: .medium)).lineLimit(model.reservesLines ? 2 : 1, reservesSpace: model.reservesLines).truncationMode(.tail).padding(.top, 7)
             Text(model.subtitle.isEmpty && model.reservesLines ? " " : model.subtitle).font(.system(size: 10)).foregroundStyle(ColorTokens.textSecondary).lineLimit(1).padding(.top, 3)
@@ -228,6 +232,25 @@ struct SectionHeader: View {
     }
 }
 
+/// What the rows of one page remember while that page is open: where each row was scrolled to, its arrow position, and that its cards already rose in.
+/// A page whose rows sit in a lazy stack supplies one (`.environment(memory)`), because a lazy stack lets go of a row that scrolled well out of view, and with it the
+/// row's own state; without this the row would come back scrolled to the start and its cards would rise in again. Kept by the page, so it lasts exactly as long as the
+/// page did before. Nothing here is observed: writing it never redraws anything.
+@MainActor @Observable
+final class RailMemory {
+    @ObservationIgnored private var leading: [String: AnyHashable] = [:]
+    @ObservationIgnored private var indexes: [String: Int] = [:]
+    @ObservationIgnored private var appeared: Set<String> = []
+    init() {}
+    func leadingID(_ rail: String) -> AnyHashable? { leading[rail] }
+    func setLeadingID(_ id: AnyHashable?, for rail: String) { leading[rail] = id }
+    func index(_ rail: String) -> Int { indexes[rail] ?? 0 }
+    func setIndex(_ i: Int, for rail: String) { indexes[rail] = i }
+    /// True once the row has been on screen and left it.
+    func hasAppeared(_ rail: String) -> Bool { appeared.contains(rail) }
+    func noteAppeared(_ rail: String) { appeared.insert(rail) }
+}
+
 struct ReddyRail<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
     let title: String
     var caption: String?
@@ -239,9 +262,19 @@ struct ReddyRail<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
     let items: [Item]
     @ViewBuilder let card: (Item, Int) -> Card
     @State private var index = 0
+    /// The card at the leading edge, kept in `RailMemory` when the page supplies one. Not view state: SwiftUI writes it each time another card reaches the edge,
+    /// and as state that ran this whole row again, with a new value for every card on it (see `ScrollAnchor`).
+    @State private var leading = ScrollAnchor<Item.ID>()
+    /// One update when the row is put back where it was (so `scrollPosition` reads the restored card).
+    @State private var restores = 0
+    @State private var quietIndex = false
+    @Environment(RailMemory.self) private var memory: RailMemory?
     private let step = 3
 
     var body: some View {
+        let _ = Perf.bump("RailBody")
+        let _ = restores
+        let _ = leading.track { [memory, title] id in memory?.setLeadingID(AnyHashable(id), for: title) }
         VStack(alignment: .leading, spacing: HomeLayout.headerGap) {
             ShelfHeader(shelfTitle: title, title: Text(title.loc).font(.system(size: 16, weight: .semibold)).tracking(-0.2).accessibilityAddTraits(.isHeader), caption: caption, mode: mode, onMode: onMode,
                         trailing: HStack(spacing: 6) {
@@ -250,16 +283,31 @@ struct ReddyRail<Item: Identifiable, Card: View>: View where Item.ID: Hashable {
                             arrow("chevron.right", "Scroll \(title) right", disabled: index >= items.count - 1) { index = min(items.count - 1, index + step) }
                         })
             ScrollViewReader { proxy in
+                // A row that has been out of view once (a lazy stack may have let it go) does not rise in a second time when it is back.
+                let returning = memory?.hasAppeared(title) == true
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: HomeLayout.tileGap) {
                         // The first screenful of cards rises in one after another the first time the row appears.
-                        ForEach(Array(items.enumerated()), id: \.element.id) { i, item in card(item, i + 1).staggeredAppear(i).id(item.id) }
+                        ForEach(items.indexedElements, id: \.element.id) { i, item in card(item, i + 1).staggeredAppear(returning ? -1 : i) }
                     }.scrollTargetLayout().padding(.vertical, 12).padding(.horizontal, 6)      // room for the hover lift and shadow (taken back below, so the first card lines up with the heading)
                 }
                 .scrollTargetBehavior(.viewAligned)
+                .scrollPosition(id: leading.binding)
                 .scrollIndicators(.hidden)
                 .padding(.vertical, -9).padding(.horizontal, -6)
-                .onChange(of: index) { _, i in if items.indices.contains(i) { withAnimation(.smooth(duration: 0.5)) { proxy.scrollTo(items[i].id, anchor: .leading) } } }
+                .onChange(of: index) { _, i in
+                    memory?.setIndex(i, for: title)
+                    if quietIndex { quietIndex = false; return }          // put back from memory: the scroll position is restored on its own
+                    if items.indices.contains(i) { withAnimation(.smooth(duration: 0.5)) { proxy.scrollTo(items[i].id, anchor: .leading) } }
+                }
+                .onAppear {
+                    // Back in view after it left: the arrows' place and the scroll position, if that card is still in the row. A row whose state survived already has both.
+                    guard let memory, memory.hasAppeared(title) else { return }
+                    let i = memory.index(title)
+                    if i != index, items.indices.contains(i) { quietIndex = true; index = i }
+                    if let id = memory.leadingID(title)?.base as? Item.ID, id != leading.id, items.contains(where: { $0.id == id }) { leading.place(id); restores &+= 1 }
+                }
+                .onDisappear { memory?.noteAppeared(title) }
             }
         }
         .accessibilityElement(children: .contain).accessibilityLabel(title)
@@ -340,3 +388,15 @@ struct ChannelCard: View {
         .onHover { hovering = $0 }
     }
 }
+
+/// The resume bar along the bottom of a poster. Its own view: it reads only this title's progress cell (`AppState.partialProgress`), so a resume point saved
+/// during playback redraws this bar and leaves every tile body, and every other title's bar, alone.
+struct TitleProgressOverlay: View {
+    let id: String?
+    let fixed: Double?
+    @Environment(AppState.self) private var state: AppState?
+    var body: some View {
+        if let p = fixed ?? id.flatMap({ state?.partialProgress($0) }), p > 0 { ProgressBar(fraction: p).padding(8) }
+    }
+}
+

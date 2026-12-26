@@ -8,7 +8,7 @@ struct ExploreDiscoverFoundationTests {
     private struct Rig { let model: ExploreModel; let hub: MusicHub; let defaults: UserDefaults; let cleanup: () -> Void }
     private func rig(region: String = "us", enable: [String] = [ITunesChartsDiscoveryProvider.id, DeezerDiscoveryProvider.id, ListenBrainzDiscoveryProvider.id, AudiusTrendingDiscoveryProvider.id], fetcher: (any ExploreFetching)? = nil) -> Rig {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("d11-\(UUID().uuidString)", isDirectory: true)
-        let suite = "d11.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "d11.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defaults.set(region, forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)
         for id in enable { hub.registry.setEnabled(true, id: id) }
@@ -49,7 +49,7 @@ struct ExploreDiscoverFoundationTests {
     // MARK: saved order
 
     @Test func anOrderSavedBeforeSectionsHadIdsIsCarriedOver() {
-        let suite = "d11m.\(UUID().uuidString)"; let d = UserDefaults(suiteName: suite)!; defer { d.removePersistentDomain(forName: suite) }
+        let suite = "d11m.\(UUID().uuidString)"; let d = UserDefaults.test(suiteName: suite)!; defer { d.removePersistentDomain(forName: suite) }
         let old = #"{"order":["songs","featured","languages","releases","albums","artists","genres","independent","community","soundtracks"],"hidden":["community","albums"]}"#
         d.set(Data(old.utf8), forKey: ExploreDiscoverLayout.key)
         let l = ExploreDiscoverLayout.load(d)
@@ -124,7 +124,7 @@ struct ExploreDiscoverFoundationTests {
 
     @Test func refreshingOneSectionAsksOnlyForThatSection() async {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("d11c-\(UUID().uuidString)", isDirectory: true)
-        let suite = "d11c.\(UUID().uuidString)"; let defaults = UserDefaults(suiteName: suite)!
+        let suite = "d11c.\(UUID().uuidString)"; let defaults = UserDefaults.test(suiteName: suite)!
         defer { try? FileManager.default.removeItem(at: root); defaults.removePersistentDomain(forName: suite) }
         defaults.set("us", forKey: MusicDiscoveryRegion.defaultsKey)
         let hub = MusicHub(directory: root, defaults: defaults)

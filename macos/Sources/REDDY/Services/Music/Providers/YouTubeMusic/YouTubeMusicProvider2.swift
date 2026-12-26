@@ -35,6 +35,29 @@ final class YouTubeMusicPageCache: @unchecked Sendable {
         }
     }
 
+    private var inflight: [String: Task<any Sendable, Error>] = [:]
+
+    /// The cached page, or the one request that builds it: several views asking for the same page at once share a single browse instead of each making their own.
+    func load<T: Sendable>(_ key: String, as: T.Type = T.self, _ build: @escaping @Sendable () async throws -> T) async throws -> T {
+        if let c = get(key, as: T.self) { return c }
+        let (task, mine): (Task<any Sendable, Error>, Bool) = lock.withLock {
+            if let t = inflight[key] { return (t, false) }
+            let t = Task<any Sendable, Error> { try await build() }
+            inflight[key] = t
+            return (t, true)
+        }
+        do {
+            let v = try await task.value
+            guard let typed = v as? T else { throw MusicError.network("unexpected page type") }
+            if mine { set(key, typed) }
+            if mine { lock.withLock { inflight[key] = nil } }
+            return typed
+        } catch {
+            if mine { lock.withLock { inflight[key] = nil } }
+            throw error
+        }
+    }
+
     /// Drops the key and every key that starts with `prefix:` (a playlist is cached once per variant).
     func invalidate(prefix: String) {
         lock.withLock {
@@ -180,11 +203,8 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
     // MARK: home, explore, moods
 
     func homePage(chip: YTMChip? = nil) async throws -> YTMHomePage {
-        let key = "home:" + (chip?.params ?? "")
-        if let c = pageCache.get(key, as: YTMHomePage.self) { return c }
-        let page = YTMHomeParser.parseHome(try await client.browse("FEmusic_home", params: chip?.params).root)
-        pageCache.set(key, page)
-        return page
+        let key = "home:" + (chip?.params ?? ""), client = client, params = chip?.params
+        return try await pageCache.load(key, as: YTMHomePage.self) { YTMHomeParser.parseHome(try await client.browse("FEmusic_home", params: params).root) }
     }
 
     func homeContinuation(_ token: String) async throws -> (shelves: [YTMShelf], next: String?) {
@@ -196,10 +216,8 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
 
     /// Explore landing page. Unverified against the live service.
     func explorePage() async throws -> [YTMShelf] {
-        if let c = pageCache.get("explore", as: [YTMShelf].self) { return c }
-        let s = YTMHomeParser.parseExplore(try await client.browse("FEmusic_explore").root)
-        pageCache.set("explore", s)
-        return s
+        let client = client
+        return try await pageCache.load("explore", as: [YTMShelf].self) { YTMHomeParser.parseExplore(try await client.browse("FEmusic_explore").root) }
     }
 
     /// Charts page. With a country (an upper-case ISO code such as `IN`) it is that country's chart: its top artists, its video charts and,
@@ -210,20 +228,17 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
             return u.count == 2 && u.allSatisfy({ $0.isASCII && $0.isLetter }) ? u : nil
         }
         let key = "charts:" + (code ?? "")
-        if let c = pageCache.get(key, as: [YTMShelf].self) { return c }
-        let root = try await client.browse("FEmusic_charts", selectedValues: code.map { [$0] }).root
-        // YouTube Music charts only some countries. For any other it still answers, with a mix of other countries' lists; that is no chart for this one.
-        let supported = YTMHomeParser.chartCountries(root)
-        let s = (code != nil && !supported.isEmpty && !supported.contains(code!)) ? [] : YTMHomeParser.parseExplore(root)
-        pageCache.set(key, s)
-        return s
+        return try await pageCache.load(key, as: [YTMShelf].self) {
+            let root = try await client.browse("FEmusic_charts", selectedValues: code.map { [$0] }).root
+            // YouTube Music charts only some countries. For any other it still answers, with a mix of other countries' lists; that is no chart for this one.
+            let supported = YTMHomeParser.chartCountries(root)
+            return (code != nil && !supported.isEmpty && !supported.contains(code!)) ? [] : YTMHomeParser.parseExplore(root)
+        }
     }
 
     func moodSections() async throws -> [YTMMoodSection] {
-        if let c = pageCache.get("moods", as: [YTMMoodSection].self) { return c }
-        let s = YTMHomeParser.parseMoods(try await client.browse("FEmusic_moods_and_genres").root)
-        pageCache.set("moods", s)
-        return s
+        let client = client
+        return try await pageCache.load("moods", as: [YTMMoodSection].self) { YTMHomeParser.parseMoods(try await client.browse("FEmusic_moods_and_genres").root) }
     }
 
     func genres() async throws -> [MusicBrowseGenre] {
@@ -234,10 +249,8 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
     /// A browse id plus params read as a flat grid (mood categories, carousel "More" targets). Not paged.
     func grid(browseID: String, params: String?) async throws -> [MusicBrowseItem] {
         let key = "grid:\(browseID):\(params ?? "")"
-        if let c = pageCache.get(key, as: [MusicBrowseItem].self) { return c }
-        let items = YTMItems.gridItems(try await client.browse(browseID, params: params).root)
-        pageCache.set(key, items)
-        return items
+        let client = client
+        return try await pageCache.load(key, as: [MusicBrowseItem].self) { YTMItems.gridItems(try await client.browse(browseID, params: params).root) }
     }
 
     func browse(genreID: String, page: MusicPagination?) async throws -> MusicPage<MusicBrowseSection> {
@@ -283,24 +296,24 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
 
     func albumPage(id: String) async throws -> YTMAlbumPage {
         let key = "album:" + id
-        if let c = pageCache.get(key, as: YTMAlbumPage.self) { return c }
-        var page = YTMPageParser.parseAlbum(try await client.browse(id).root, browseID: id)
-        if page.rows.contains(where: \.isVideo), let olak = page.audioPlaylistID,
-           let audio = try? await client.browse("VL" + olak).root {
-            let audioRows = YTMItems.songRows(YTMJSON.first("musicPlaylistShelfRenderer", in: audio) ?? audio, shallow: true)
-            if audioRows.count == page.rows.count {
-                for i in page.rows.indices where page.rows[i].isVideo {
-                    page.rows[i].track.id = audioRows[i].track.id
-                    page.rows[i].track.videoID = audioRows[i].track.id
-                    page.rows[i].track.durationMs = audioRows[i].track.durationMs
-                    page.rows[i].isVideo = false
-                    page.rows[i].track.isVideo = false
+        return try await pageCache.load(key, as: YTMAlbumPage.self) {
+            var page = YTMPageParser.parseAlbum(try await client.browse(id).root, browseID: id)
+            if page.rows.contains(where: \.isVideo), let olak = page.audioPlaylistID,
+               let audio = try? await client.browse("VL" + olak).root {
+                let audioRows = YTMItems.songRows(YTMJSON.first("musicPlaylistShelfRenderer", in: audio) ?? audio, shallow: true)
+                if audioRows.count == page.rows.count {
+                    for i in page.rows.indices where page.rows[i].isVideo {
+                        page.rows[i].track.id = audioRows[i].track.id
+                        page.rows[i].track.videoID = audioRows[i].track.id
+                        page.rows[i].track.durationMs = audioRows[i].track.durationMs
+                        page.rows[i].isVideo = false
+                        page.rows[i].track.isVideo = false
+                    }
                 }
             }
+            guard !page.album.title.isEmpty || !page.rows.isEmpty else { throw MusicError.notFound }
+            return page
         }
-        guard !page.album.title.isEmpty || !page.rows.isEmpty else { throw MusicError.notFound }
-        pageCache.set(key, page)
-        return page
     }
 
     func album(id: String) async throws -> MusicAlbum { try await albumPage(id: id).album }
@@ -319,17 +332,17 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
     func artistPage(id: String) async throws -> YTMArtistPage {
         let cid = try await channelID(id)
         let key = "artist:" + cid
-        if let c = pageCache.get(key, as: YTMArtistPage.self) { return c }
-        var page = YTMPageParser.parseArtist(try await client.browse(cid).root, browseID: cid)
-        guard !page.artist.name.isEmpty else { throw MusicError.notFound }
-        // The artist page lists top songs without lengths; the full top-songs playlist has them.
-        if page.topTracks.contains(where: { $0.durationMs <= 0 }), let top = page.topSongsPlaylistID,
-           let full = try? await client.browse(YTMPageParser.browseID(forPlaylist: top)).root {
-            let lengths = Dictionary(YTMPageParser.parsePlaylist(full, playlistID: top).tracks.map { ($0.id, $0.durationMs) }, uniquingKeysWith: { a, _ in a })
-            for i in page.topTracks.indices where page.topTracks[i].durationMs <= 0 { page.topTracks[i].durationMs = lengths[page.topTracks[i].id] ?? 0 }
+        return try await pageCache.load(key, as: YTMArtistPage.self) {
+            var page = YTMPageParser.parseArtist(try await client.browse(cid).root, browseID: cid)
+            guard !page.artist.name.isEmpty else { throw MusicError.notFound }
+            // The artist page lists top songs without lengths; the full top-songs playlist has them.
+            if page.topTracks.contains(where: { $0.durationMs <= 0 }), let top = page.topSongsPlaylistID,
+               let full = try? await client.browse(YTMPageParser.browseID(forPlaylist: top)).root {
+                let lengths = Dictionary(YTMPageParser.parsePlaylist(full, playlistID: top).tracks.map { ($0.id, $0.durationMs) }, uniquingKeysWith: { a, _ in a })
+                for i in page.topTracks.indices where page.topTracks[i].durationMs <= 0 { page.topTracks[i].durationMs = lengths[page.topTracks[i].id] ?? 0 }
+            }
+            return page
         }
-        pageCache.set(key, page)
-        return page
     }
 
     func artist(id: String) async throws -> MusicArtist { try await artistPage(id: id).artist }
@@ -368,15 +381,15 @@ struct YouTubeMusicFullProvider: MusicMetadataProvider, MusicAudioProvider, Musi
 
     func playlistPage(id: String) async throws -> YTMPlaylistPage {
         let key = "playlist:" + id
-        if let c = pageCache.get(key, as: YTMPlaylistPage.self) { return c }
-        var page = YTMPageParser.parsePlaylist(try await client.browse(YTMPageParser.browseID(forPlaylist: id)).root, playlistID: id)
-        // A podcast opened by its playlist id returns episodes without a header: ask for the show page, which has one.
-        if !page.hasHeader, page.rows.contains(where: \.isEpisode), !id.hasPrefix("MPSP") {
-            let show = "MPSP" + (id.hasPrefix("VL") ? String(id.dropFirst(2)) : id)
-            if let r = try? await client.browse(show).root { page = YTMPageParser.parsePlaylist(r, playlistID: show) }
+        return try await pageCache.load(key, as: YTMPlaylistPage.self) {
+            var page = YTMPageParser.parsePlaylist(try await client.browse(YTMPageParser.browseID(forPlaylist: id)).root, playlistID: id)
+            // A podcast opened by its playlist id returns episodes without a header: ask for the show page, which has one.
+            if !page.hasHeader, page.rows.contains(where: \.isEpisode), !id.hasPrefix("MPSP") {
+                let show = "MPSP" + (id.hasPrefix("VL") ? String(id.dropFirst(2)) : id)
+                if let r = try? await client.browse(show).root { page = YTMPageParser.parsePlaylist(r, playlistID: show) }
+            }
+            return page
         }
-        pageCache.set(key, page)
-        return page
     }
 
     func playlist(id: String) async throws -> MusicPlaylist { try await playlistPage(id: id).playlist }

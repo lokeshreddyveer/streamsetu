@@ -88,7 +88,9 @@ final class MusicLyricsEditorModel {
         saveTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
-            do { try store.save(snapshot) } catch { notice = "This device refused to store the draft." }
+            // Written off the main thread (a long song's draft is a sizeable file); a failure is still told to the person.
+            let saved = await Task.detached(priority: .utility) { () -> Bool in (try? store.save(snapshot)) != nil }.value
+            if !saved, !Task.isCancelled { notice = "This device refused to store the draft." }
         }
         let ready = draft.allDone
         if ready && !wasReady { celebrated = true }
