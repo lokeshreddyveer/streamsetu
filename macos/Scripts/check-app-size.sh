@@ -14,7 +14,7 @@ LOCALS=$(otool -l "$EXE" | awk '/cmd LC_DYSYMTAB/{f=1} f&&/nlocalsym/{print $2; 
 ARCHS="$(lipo -archs "$EXE" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
 case "$ARCHS" in
   arm64)         DEF_APP=176000; DEF_EXE=68000;  DEF_FW=56000 ;;      # measured: 160,212 / 60,030 / 50,516 KB (2.20.2), about 10% headroom
-  x86_64)        DEF_APP=190000; DEF_EXE=74000;  DEF_FW=60000 ;;      # provisional: set from the first measured Intel build
+  x86_64)        DEF_APP=152000; DEF_EXE=72000;  DEF_FW=67500 ;;      # measured: 137,568 / 65,069 / 61,332 KB (2.20.2), about 10% headroom
   "arm64 x86_64") DEF_APP=340000; DEF_EXE=130000; DEF_FW=108000 ;;    # estimate: both halves of every library and of the program
   *) echo "✘ unexpected architectures: $ARCHS"; exit 2 ;;
 esac
