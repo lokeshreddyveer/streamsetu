@@ -298,6 +298,10 @@ final class PlaybackCoordinator {
     var onSessionChange: (() -> Void)?
     /// Why playback was stopped or refused by the profile's limit. The screen shows it until a parent adds time or the time passes.
     var viewingBlock: ViewingBlock?
+    /// Why a start was refused before any player existed (a login that cannot be found, an address that cannot be built). No player opens then, so nothing on screen
+    /// would say so: the main window shows this as a message.
+    struct StartFailure: Equatable { let id = UUID(); let message: String; let advice: String }
+    var startFailure: StartFailure?
     private var warnedMinutes: Set<Int> = []
 
     /// Set by the app: the programme that is on now for a channel (nil without guide data).
@@ -812,6 +816,7 @@ final class PlaybackCoordinator {
             current = nil
             state = .failed(e)
             statusMessage = (error as? LocalizedError)?.errorDescription ?? e.message
+            startFailure = StartFailure(message: (error as? LocalizedError)?.errorDescription ?? e.message, advice: e.advice)
             diagnostics.record("resolve failed: \(error.localizedDescription)")
         }
     }

@@ -345,6 +345,8 @@ struct ReddyTopBar: View {
     var loadRecents: () async -> [String] = { [] }
     var onRemoveRecent: (String) -> Void = { _ in }
     var onClearRecents: () -> Void = {}
+    /// The box lost the cursor with a search typed in it: the app keeps it if it found something.
+    var onLeave: (String) -> Void = { _ in }
     /// ⌘Return: hand what is typed to Setu instead of searching.
     var onAsk: (String) -> Void = { _ in }
     var onSelectTab: (AppTab) -> Void
@@ -630,12 +632,7 @@ struct ReddyTopBar: View {
                 }
             }
             .padding(.bottom, 6)
-            .frame(width: max(metrics.searchIdeal, 220), alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(ColorTokens.surface))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ColorTokens.line))
-            .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
-            .background(SearchRegionAnchor(region: dismissRegion, isPanel: true))
-            .offset(y: TopBarMetrics.rowHeight + 6)
+            .frame(width: 340, alignment: .leading)
             .accessibilityElement(children: .contain)
         }
     }
@@ -682,8 +679,8 @@ struct ReddyTopBar: View {
             if f && !SearchFocusPolicy.allowsFocus(titleOpen: titleOpen) { closeSearchPanel() }
             if !f && draft.isEmpty { searchExpanded = false }
             if f { Task { recents = await loadRecents() } }
+            else if !draft.isEmpty { onLeave(draft) }
         }
-        .overlay(alignment: .topLeading) { recentsPanel }
         .onChange(of: titleOpen) { _, open in if open { closeSearchPanel() } }
         .background(SearchRegionAnchor(region: dismissRegion, isPanel: false))
         .background(SearchOutsideClickMonitor(region: dismissRegion, isActive: searchFocused, onOutsideClick: closeSearchPanel))
@@ -691,15 +688,20 @@ struct ReddyTopBar: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in closeSearchPanel() }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in closeSearchPanel() }
         .overlay(alignment: .topLeading) {
+            // One panel for both: earlier searches first, then the ideas. Two separate panels shared one dismiss region, so the earlier one was hidden and its clicks counted as outside clicks.
             if searchFocused && draft.isEmpty {
-                SearchIdeasPanel(pick: { draft = $0; query = $0; closeSearchPanel() })
-                    .frame(width: 340)
-                    .background(SearchRegionAnchor(region: dismissRegion, isPanel: true))
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ColorTokens.glassEdge))
-                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                    .offset(y: 38)
-                    .transition(.opacity)
+                VStack(alignment: .leading, spacing: 0) {
+                    recentsPanel
+                    if !recents.isEmpty { Divider().overlay(ColorTokens.line).padding(.horizontal, 10) }
+                    SearchIdeasPanel(pick: { draft = $0; query = $0; closeSearchPanel() })
+                }
+                .frame(width: 340)
+                .background(SearchRegionAnchor(region: dismissRegion, isPanel: true))
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ColorTokens.glassEdge))
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                .offset(y: 38)
+                .transition(.opacity)
             }
         }
         // focus changes the chip, the stroke, the glow and the ideas panel in one transaction

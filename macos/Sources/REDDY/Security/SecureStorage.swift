@@ -14,7 +14,16 @@ struct SecureStorage: Sendable {
 
     func credentials(for source: PlaylistSource) -> Credentials? {
         guard let ref = source.credentialRef else { return nil }
-        return try? store.load(ref: ref)
+        do {
+            let found = try store.load(ref: ref)
+            if found == nil { Trace.log("no saved login for \(source.type.rawValue) source (the Keychain has no item for it)") }
+            return found
+        }
+        catch {
+            // A login that could not be read looks the same as one that was never saved; the log says which, so a Keychain refusal is not mistaken for a missing login.
+            Trace.log("login read failed for \(source.type.rawValue) source: \((error as? KeychainError).map { "Keychain status \($0.status)" } ?? error.localizedDescription)")
+            return nil
+        }
     }
 
     func remove(ref: String?) { if let ref { try? store.delete(ref: ref) } }

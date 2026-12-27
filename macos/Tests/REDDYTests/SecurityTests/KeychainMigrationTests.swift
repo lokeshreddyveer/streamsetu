@@ -12,8 +12,14 @@ private final class FakeKeychain: KeychainStore, @unchecked Sendable {
         lock.lock(); items[ref] = c; lock.unlock()
     }
     func load(ref: String) throws -> Credentials? { try load(ref: ref, migrating: true) }
-    func load(ref: String, migrating: Bool) throws -> Credentials? { lock.lock(); defer { lock.unlock() }; return items[ref] }
+    func load(ref: String, migrating: Bool) throws -> Credentials? {
+        if refuseReads { throw KeychainError(status: -25308) }
+        lock.lock(); defer { lock.unlock() }; return items[ref]
+    }
     func delete(ref: String) throws { lock.lock(); items[ref] = nil; lock.unlock() }
+    /// Forgets everything, the way a cleaned Keychain does.
+    func wipe() { lock.lock(); items = [:]; lock.unlock() }
+    var refuseReads = false
 }
 
 @Suite("Moving logins into the Keychain for signed builds") struct KeychainMigrationTests {
@@ -31,7 +37,7 @@ private final class FakeKeychain: KeychainStore, @unchecked Sendable {
         let signed = store(d, kc, stable: true)
         #expect(try signed.load(ref: "src-1") == login)
         #expect(try kc.load(ref: "src-1") == login, "now in the Keychain")
-        #expect(try LocalCredentialStore(directory: d).load(ref: "src-1") == nil, "and gone from the file")
+        #expect(try LocalCredentialStore(directory: d).load(ref: "src-1") == login, "and the encrypted copy stays as the fallback")
         #expect(try signed.load(ref: "src-1") == login, "later reads come from the Keychain")
     }
 
@@ -51,13 +57,45 @@ private final class FakeKeychain: KeychainStore, @unchecked Sendable {
         let d = dir(), kc = FakeKeychain()
         let signed = store(d, kc, stable: true)
         try signed.save(login, ref: "a")
-        #expect(try kc.load(ref: "a") == login && (try LocalCredentialStore(directory: d).load(ref: "a")) == nil)
+        #expect(try kc.load(ref: "a") == login && (try LocalCredentialStore(directory: d).load(ref: "a")) == login)
         try signed.delete(ref: "a")
-        #expect(try kc.load(ref: "a") == nil)
+        #expect(try kc.load(ref: "a") == nil && (try LocalCredentialStore(directory: d).load(ref: "a")) == nil, "deleted from both")
 
         let unsigned = store(dir(), kc, stable: false)
         try unsigned.save(login, ref: "b")
         #expect(try kc.load(ref: "b") == nil, "an unsigned build never writes to the Keychain")
         #expect(try unsigned.load(ref: "b") == login)
+    }
+
+    @Test func aLoginTheKeychainLostComesBackFromTheEncryptedCopy() throws {
+        let d = dir(), kc = FakeKeychain()
+        let signed = store(d, kc, stable: true)
+        try signed.save(login, ref: "src-1")
+        kc.wipe()                                                                              // the Keychain item is gone
+        #expect(try signed.load(ref: "src-1") == login, "the copy answers")
+        #expect(try kc.load(ref: "src-1") == login, "and the Keychain item is made again")
+    }
+
+    @Test func aKeychainThatRefusesTheReadStillGivesTheLogin() throws {
+        let d = dir(), kc = FakeKeychain()
+        let signed = store(d, kc, stable: true)
+        try signed.save(login, ref: "src-1")
+        kc.refuseReads = true
+        #expect(try signed.load(ref: "src-1") == login)
+    }
+
+    @Test func aRefusedReadWithNoCopyStillReportsTheError() throws {
+        let kc = FakeKeychain()
+        let signed = store(dir(), kc, stable: true)
+        kc.refuseReads = true
+        #expect(throws: KeychainError.self) { try signed.load(ref: "never-saved") }
+    }
+
+    @Test func aKeychainThatCannotSaveStillKeepsTheLoginInTheCopy() throws {
+        let d = dir(), kc = FakeKeychain()
+        kc.failSaves = true
+        let signed = store(d, kc, stable: true)
+        try signed.save(login, ref: "src-1")                                                   // does not throw: the copy took it
+        #expect(try signed.load(ref: "src-1") == login)
     }
 }

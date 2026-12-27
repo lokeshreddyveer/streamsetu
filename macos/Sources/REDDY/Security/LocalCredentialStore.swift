@@ -207,19 +207,44 @@ final class StandardCredentialStore: CredentialStore, @unchecked Sendable {
     }
 
     func save(_ credentials: Credentials, ref: String) throws {
-        if stable { try keychain.save(credentials, ref: ref) } else { try local.save(credentials, ref: ref) }
+        guard stable else { try local.save(credentials, ref: ref); return }
+        #if os(macOS)
+        // A signed Mac build keeps the login in the Keychain and an encrypted copy beside it. The copy is what brings the login back if the Keychain item is ever missing
+        // or cannot be read (another build saved it, the Keychain was cleaned, a different identity signed this build). One of the two succeeding is enough.
+        var keychainError: Error?
+        do { try keychain.save(credentials, ref: ref) } catch { keychainError = error }
+        do { try local.save(credentials, ref: ref) } catch { if let keychainError { throw keychainError } }
+        #else
+        try keychain.save(credentials, ref: ref)          // the iOS Keychain is private to the app and belongs to the device; no second copy is kept
+        #endif
     }
 
     func load(ref: String) throws -> Credentials? {
         if stable {
+            #if os(macOS)
+            var keychainError: Error?
+            do {
+                if let c = try keychain.load(ref: ref, migrating: false) {
+                    if (try? local.load(ref: ref)) == nil { try? local.save(c, ref: ref) }          // an older login that only the Keychain had: the copy starts now
+                    return c
+                }
+            } catch { keychainError = error }
+            // The Keychain has nothing usable: the encrypted copy answers, and the Keychain item is made again from it when it can be.
+            if let c = try? local.load(ref: ref) {
+                try? keychain.save(c, ref: ref)
+                return c
+            }
+            if let keychainError { throw keychainError }
+            return nil
+            #else
             if let c = try keychain.load(ref: ref, migrating: false) { return c }
-            // First run of a signed build: a login the encrypted file holds moves into the Keychain. The file's copy is removed
-            // only once the Keychain really has it, so a failure here never loses a login.
+            // A login the encrypted file holds moves into the Keychain; the file's copy is removed only once the Keychain really has it.
             if let c = try local.load(ref: ref) {
                 do { try keychain.save(c, ref: ref); try? local.delete(ref: ref) } catch { return c }
                 return c
             }
             return nil
+            #endif
         }
         if let c = try local.load(ref: ref) { return c }
         // One look in the Keychain for a login an earlier build saved there. Asked once per login, whatever the answer, so
@@ -234,9 +259,9 @@ final class StandardCredentialStore: CredentialStore, @unchecked Sendable {
 
     func delete(ref: String) throws {
         if stable {
-            try keychain.delete(ref: ref)
-            // A login the encrypted file still holds (it moves into the Keychain only when first read) would come back at the next read; it goes too. A file that cannot be opened is left alone.
+            // The encrypted file's copy goes too, and first: left behind it would bring a deleted login back at the next read. A file that cannot be opened is left alone.
             try? local.delete(ref: ref)
+            try keychain.delete(ref: ref)
         } else { try local.delete(ref: ref) }
     }
 

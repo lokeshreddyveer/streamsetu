@@ -177,6 +177,9 @@ struct MainShell: View {
         .overlay(alignment: .topLeading) { TrafficLights().ignoresSafeArea(.container, edges: .top) }
         .background(ThemeBackdrop().ignoresSafeArea())
         .environment(state).environment(router).environment(container.settings)
+        .onChange(of: playback.startFailure) { _, f in
+            if let f { state.toasts.show(f.message + " " + f.advice, symbol: "exclamationmark.triangle.fill", kind: .error, duration: 10) }
+        }
         // Panels, menus and dialogs fade and settle instead of popping in. Opacity and a slight scale only: nothing moves the layout.
         .animation(AnimationTokens.page, value: router.modal)
         .animation(AnimationTokens.page, value: router.movie?.id)
@@ -615,6 +618,10 @@ struct MainShell: View {
             loadRecents: { let c = container; return await Task.detached { c.search.recent() }.value },
             onRemoveRecent: { t in let c = container; Task.detached { c.search.forget(t) } },
             onClearRecents: { let c = container; Task.detached { c.search.clearHistory() } },
+            onLeave: { t in
+                let q = t.trimmingCharacters(in: .whitespaces)
+                if search.searched, !search.visible.isEmpty, !q.isEmpty { remember(q) }
+            },
             onAsk: { askSetu($0) },
             onSelectTab: { router.navigate($0) },
             onTabAction: { tab, action in tabAction(tab, action) },
