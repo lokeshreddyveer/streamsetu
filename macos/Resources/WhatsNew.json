@@ -104,6 +104,21 @@
   ],
   "ios": [
     {
+      "version": "1.5",
+      "rows": [
+        {
+          "symbol": "gauge.with.dots.needle.67percent",
+          "title": "Smoother everywhere",
+          "text": "Home, Live TV, Movies, Series, folders and the Guide open and scroll more smoothly, and use less battery."
+        },
+        {
+          "symbol": "captions.bubble",
+          "title": "Subtitle files",
+          "text": "Files in other text encodings open correctly, and a file too large to load now tells you so."
+        }
+      ]
+    },
+    {
       "version": "1.4",
       "rows": [
         {

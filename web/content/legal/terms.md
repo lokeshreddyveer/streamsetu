@@ -1,6 +1,6 @@
 # Terms of Use
 
-Last updated: 25 December 2026
+Last updated: 26 December 2026
 
 By using StreamSetu you agree to these terms.
 
