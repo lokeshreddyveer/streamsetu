@@ -3,6 +3,25 @@
   <channel>
     <title>StreamSetu</title>
     <item>
+      <title>StreamSetu 2.20.2 (Intel)</title>
+      <pubDate>Sun, 27 Dec 2026 00:40:22 -0000</pubDate>
+      <sparkle:version>377</sparkle:version>
+      <sparkle:shortVersionString>2.20.2</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Recent searches, subtitle files in other encodings, and cinematic title pages.]]></description>
+      <enclosure url="https://github.com/lokeshreddyveer/streamsetu/releases/download/2026.12.26/StreamSetu-2.20.2-Intel.dmg" type="application/octet-stream" sparkle:edSignature="67VmbM6puehBrfab85LIwd/PITPJ1IhfOIhhfs912jI/BumJiZxB3K8DnEPVoAGRTD/sMqTD06053FuFgCX8DA==" length="67226552"/>
+    </item>
+    <item>
+      <title>StreamSetu 2.20.2 (Apple silicon)</title>
+      <pubDate>Sun, 27 Dec 2026 00:40:22 -0000</pubDate>
+      <sparkle:version>378</sparkle:version>
+      <sparkle:shortVersionString>2.20.2</sparkle:shortVersionString>
+      <sparkle:hardwareRequirements>arm64</sparkle:hardwareRequirements>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[Recent searches, subtitle files in other encodings, and cinematic title pages.]]></description>
+      <enclosure url="https://github.com/lokeshreddyveer/streamsetu/releases/download/2026.12.26/StreamSetu-2.20.2-AppleSilicon.dmg" type="application/octet-stream" sparkle:edSignature="W/kaCvHIW0RgjDWwPLgWg7o7jbPKSpCrJsI+n2niu/VF6iYK+AaqTY/kA6/v7VjfGf5AQQrDNvt6yuoamhUmCQ==" length="63050630"/>
+    </item>
+    <item>
       <title>StreamSetu 2.20.0 (Intel)</title>
       <pubDate>Fri, 04 Dec 2026 07:16:59 -0000</pubDate>
       <sparkle:version>375</sparkle:version>
