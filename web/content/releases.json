@@ -1,6 +1,15 @@
 {
   "releases": [
     {
+      "tag": "2026.12.26",
+      "title": "26 December 2026",
+      "summary": "**Recent searches, subtitle files in other encodings, and cinematic title pages.** Mac 2.20.2.",
+      "date": "2026-12-26",
+      "mac": "2.20.2",
+      "android": "0.28.0",
+      "ios": "1.4"
+    },
+    {
       "tag": "2026.12.04",
       "title": "4 December 2026",
       "summary": "**Movies and series in their own window, a new Explore in Music, your songs as a table, and many reliability fixes.** Mac 2.20.0, Android phone and tablet 0.28.0 (unchanged), Fire TV and Android TV 0.28.0 (unchanged), Windows 0.2.0 (unchanged), iPhone and iPad 1.4 (on the App Store).",
