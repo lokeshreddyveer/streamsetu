@@ -13,11 +13,11 @@ Only what changes what you can do. Everything else StreamSetu does is in [FEATUR
 - **Setu in Spotlight and Siri**: on iPhone and iPad, Spotlight finds StreamSetu's screens and settings (not locks, kids or hidden-folder settings, and nothing while a kids profile is in use), and "Ask StreamSetu" in Siri or Shortcuts answers a question on the device. Siri needs a spoken or typed question each time; it cannot take the question inside the phrase. On the Mac, Spotlight finds the same screens and settings, but there are no Shortcuts or Siri actions: the downloaded Mac app is not built by Xcode, which is what normally produces the App Intents list (the tool can be run by hand on the build, but nothing proves macOS then registers actions for a notarised download, so it is not shipped).
 - **Problem reports** are sent only by the Mac app (off until you turn them on). The iPhone and iPad App Store build sends none.
 - **Audio and subtitle delay** need the mpv player. **Frame-rate matching** is on Fire TV and Android TV only, and only on TVs that can switch their refresh rate.
+- **Subtitle files** in other text encodings open correctly, and a text subtitle larger than 32 MB on the Mac (16 MB on iPhone and iPad) is refused with a message. Chinese lines made only of Han characters, and a line that starts with one, can show as empty boxes in the Mac player's default subtitle font.
 - **Chromecast** fetches the stream itself, so only plain web streams (HLS, MP4) cast well, and a connection that needs special headers cannot be cast.
 - **Catch-up** needs a provider that offers an archive; some providers use their own time zone for it (there is a setting).
 - **Hindi and Telugu** cover the main screens and common words; long Settings explanations are still English, and the wording has not had a native-speaker review.
 - **Cast, weekly trending and the details service artwork** use the details service, with the built-in key or your own free key; with artwork matching and trending switched off, the cast row shows names only and Top This Week uses what is watched on your own device.
-- **Windows** is a zip and is not signed, so SmartScreen may warn the first time. It tells you when a new zip is available and offers a checked download, but does not install it. The Setu chat is not there.
 - **The watch-history service and linked-account** have been tested against recorded replies, not with real accounts.
 
 ## Fire TV and Android TV
