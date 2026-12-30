@@ -6,7 +6,7 @@ Only what changes what you can do. Everything else StreamSetu does is in [FEATUR
 
 ## Features that are not on every app
 
-- **Stalker portals** give live TV only (no movies, series or guide), and are left out of the iPhone and iPad App Store build.
+- **Stalker portals** give live TV only (no movies, series or guide).
 - **Recording** a live channel is on the Mac, Fire TV and Android TV, not on iPhone and iPad. **Downloads** are not on Fire TV.
 - **The Setu assistant** (the chat bubble) is on the Mac, iPhone and iPad (a sparkles button at the bottom right; hidden in kids mode). Android and Fire TV have commands and an Ask AI row in search, not the chat yet.
 - **Setu on iPhone and iPad** was looked at on the iOS 27 simulators only (button above the tab bar, sheet, keyboard, largest text size, Show me pointing at a real control, VoiceOver labels), not yet on a physical iPhone or iPad. Not yet seen running: kids mode hiding the button (covered by a unit rule only), Reduce Motion in Show me, and a real VoiceOver session.

@@ -69,7 +69,7 @@ All pictures for every app: [docs/SCREENSHOTS.md](docs/SCREENSHOTS.md).
 
 | Platform | What to get | Notes |
 |---|---|---|
-| **iPhone and iPad** | [Download on the App Store](https://apps.apple.com/us/app/stream-setu/id6821526110), or [join the TestFlight](https://testflight.apple.com/join/wYZ3vysQ), version 1.4 (build 79) | The App Store has the released version. TestFlight gets new builds first and is open to the first 100 testers; after that, ask for an invitation at contact@reddyapps.app. |
+| **iPhone and iPad** | [Download on the App Store](https://apps.apple.com/us/app/stream-setu/id6821526110), or [join the TestFlight](https://testflight.apple.com/join/wYZ3vysQ), version 1.6 (build 81) | The App Store has the released version. TestFlight gets new builds first and is open to the first 100 testers; after that, ask for an invitation at contact@reddyapps.app. |
 | **Mac** | [`StreamSetu-2.20.2-AppleSilicon.dmg`](../../releases/download/2026.12.26/StreamSetu-2.20.2-AppleSilicon.dmg) (M-series Macs), [`StreamSetu-2.20.2-Intel.dmg`](../../releases/download/2026.12.26/StreamSetu-2.20.2-Intel.dmg) (Intel Macs); one release holds every app | Signed and notarized by Apple. Updates itself, with the file for your Mac. Not sure which? Apple menu → About This Mac: a **Chip** named Apple M1 or later is Apple silicon; a **Processor** made by Intel is Intel. |
 | **Fire TV and Android TV** | [`streamsetu-tv-0.28.0.apk`](../../releases/download/2026.12.26/streamsetu-tv-0.28.0.apk) | Signed with the StreamSetu release key (new in 0.26.0: uninstall an older copy first). Remote layout. Android 5.1 or later. |
 
@@ -89,7 +89,7 @@ The full table, app by app, is in [docs/FEATURES.md](docs/FEATURES.md). Where a 
 | 🗄️ **Media servers** | Jellyfin, Emby and Plex, next to your playlists. |
 | 📡 **Tuners and receivers** | HDHomeRun, TVHeadend and Enigma2. |
 | 📁 **Files and shares** | WebDAV servers and local video files. |
-| 🌐 **Stalker and Ministra portals** | On Mac, Fire TV and Android TV. |
+| 🌐 **Stalker and Ministra portals** | On Mac, iPhone, iPad, Fire TV and Android TV. |
 | 🧰 **Per-connection settings** | A custom User-Agent, extra request headers and a proxy for each connection. |
 | 🛡️ **App DNS** | Encrypted DNS for StreamSetu only, from a public provider or your own. It is not a VPN. |
 | 🗃️ **All playlists together** | Keep several connections and browse them as one combined library. |

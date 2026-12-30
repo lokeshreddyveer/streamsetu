@@ -14,10 +14,10 @@ struct DetectedSource: Equatable, Sendable {
 
 enum SourceDetector {
 
-    /// False in the App Store build. Everything that could start a Stalker source (the Type menu, the tiles, the paste detector, the form's Add button, the use case) follows this one switch;
+    /// On in every build unless one is compiled with STREAMSETU_HIDE_STALKER. Everything that could start a Stalker source (the Type menu, the tiles, the paste detector, the form's Add button, the use case) follows this one switch;
     /// a Stalker source that already exists (synced, restored from a backup) is not affected and keeps working.
     static var stalkerOffered: Bool {
-        #if STREAMSETU_APPSTORE
+        #if STREAMSETU_HIDE_STALKER
         false
         #else
         true

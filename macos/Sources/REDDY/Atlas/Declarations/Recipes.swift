@@ -11,7 +11,6 @@ enum AtlasRecipes {
 
     private static let addPath = ["Add Playlist"]
     private static let addReach = AtlasReach.modal("addPlaylist")
-    private static let allButStore: AtlasPlatforms = [.mac, .iPhone, .iPad, .dmgOnly]
 
     static let all: [AtlasEntry] = sources + playbackFixes + library + people + devices + around + meta
 
@@ -44,10 +43,10 @@ enum AtlasRecipes {
             aliases: ["plex server", "plex token", "connect plex"], path: addPath, reach: addReach,
             steps: [step("Open Add Playlist.", "menu.file.addPlaylist", addReach), step("Pick the Plex tile."), step("Enter the Server address (like http://host:32400) and your X-Plex-Token."), step("Press Connect.")],
             related: ["guide.addingPlex"], reviewed: true),
-        how("recipe.addStalker", "Add a Stalker or MAG portal", "Enter the portal address and the MAC address. The App Store build leaves this type out.",
+        how("recipe.addStalker", "Add a Stalker or MAG portal", "Enter the portal address and the MAC address.",
             aliases: ["stalker portal", "mag box", "mac address portal", "ministra"], path: addPath, reach: addReach,
             steps: [step("Open Add Playlist.", "menu.file.addPlaylist", addReach), step("Choose the Stalker portal tile."), step("Fill in the Portal address and the MAC address."), step("Press Connect.")],
-            related: ["guide.addingStalkerOrHdhomerun"], platforms: allButStore, reviewed: true),
+            related: ["guide.addingStalkerOrHdhomerun"], reviewed: true),
         how("recipe.addHDHomeRun", "Add an HDHomeRun tuner", "Enter the tuner address, or let the app look for tuners on your network.",
             aliases: ["hdhomerun", "tv tuner", "antenna tuner", "over the air tuner"], path: addPath, reach: addReach,
             steps: [step("Open Add Playlist.", "menu.file.addPlaylist", addReach), step("Choose the TV tuner or receiver tile, then HDHomeRun."), step("Enter the Tuner address (like 192.168.1.50 or hdhomerun.local), or press Find Tuners on This Network and pick yours."), step("Press Connect.")],

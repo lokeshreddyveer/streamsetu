@@ -104,6 +104,16 @@
   ],
   "ios": [
     {
+      "version": "1.6",
+      "rows": [
+        {
+          "symbol": "tv.and.mediabox",
+          "title": "Stalker and MAG portals",
+          "text": "Add a portal with its address and MAC address, and watch its live channels like any other source."
+        }
+      ]
+    },
+    {
       "version": "1.5",
       "rows": [
         {

@@ -9,6 +9,9 @@
 # One-time setup (App Store Connect, in a browser):
 #   appstoreconnect.apple.com > Apps > + > New App > iOS, name "StreamSetu" (or a variant if taken), Bundle ID app.streamsetu.ios,
 #   any SKU. Then, after the first upload processes, TestFlight > Internal Testing > + > add yourself.
+# Store listing (App Store Connect, not in this repo): the Support URL, Marketing URL and Privacy Policy URL of the version being released should be
+#   https://reddyapps.app/apps/streamsetu/support, https://reddyapps.app/apps/streamsetu and https://reddyapps.app/apps/streamsetu/privacy
+# Check them on the new version before it goes to review; the Privacy Policy URL is shared by every version of the app.
 # Xcode must be signed in to your Apple ID (it creates the distribution certificate and profile on first use).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -60,4 +63,5 @@ echo "✔ production push entitlement confirmed in the signed app"
 echo "▸ Uploading to App Store Connect…"
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates 2>&1 | grep -E "error:|Upload|EXPORT (SUCCEEDED|FAILED)|Uploaded|There is no" 
 echo "$BUILD" > "$OUT/last-build"
+echo "Before review: the version's Support, Marketing and Privacy Policy URLs in App Store Connect should point to reddyapps.app/apps/streamsetu (see the top of this script)."
 echo "Done. Build ${BUILD} is uploaded. It appears in TestFlight after Apple finishes processing it (usually 5-15 minutes)."

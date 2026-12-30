@@ -1,5 +1,5 @@
-<!-- atlas-inputs-sha256: ed176f29464bc4ab26dcb57e838dd468c8474e5424b23f7b087eaf597e43c2d5 -->
-<!-- coverage-body-sha256: aebf08596a12f2e423deb299b04e5e5e65b0f3da26dc62e25b409afdd4c61e00 -->
+<!-- atlas-inputs-sha256: af0fa5cd0d9fc702ec2d284350a1d67871ae6b613ab91a4a6305963d1d730f6e -->
+<!-- coverage-body-sha256: 34fc528928c7322fc475bc5a857e659d518ef6cbbd2a2e3326a9bc4113f014b8 -->
 # Assistant coverage
 
 Generated from the atlas by `AtlasCoverageTests` (set `ATLAS_DOCS_WRITE=1` to rewrite it). Everything Setu can answer about the app is one entry in `macos/Sources/REDDY/Atlas`; this page lists them all. *Reviewed* means the wording was checked against the code by a person or in a test; the rest was written from the code and has not had a second look. Setu answers from these entries with no language model.
@@ -2548,7 +2548,7 @@ Entries Setu explains but never changes (app lock, proxy, parental controls and 
 | recipe.addM3U | Add an M3U link | Add Playlist | modal addPlaylist | Mac, iPhone, iPad | yes |
 | recipe.addM3UFile | Add an M3U file from this device | Add Playlist | modal addPlaylist | Mac, iPhone, iPad | yes |
 | recipe.addPlex | Add a Plex server | Add Playlist | modal addPlaylist | Mac, iPhone, iPad | yes |
-| recipe.addStalker | Add a Stalker or MAG portal | Add Playlist | modal addPlaylist | Mac, iPhone, iPad, direct download only | yes |
+| recipe.addStalker | Add a Stalker or MAG portal | Add Playlist | modal addPlaylist | Mac, iPhone, iPad | yes |
 | recipe.addXtream | Add an Xtream provider | Add Playlist | modal addPlaylist | Mac, iPhone, iPad | yes |
 | recipe.airplayAndPip | Use AirPlay or Picture in Picture | Player | explained only | Mac, iPhone, iPad | yes |
 | recipe.backupRestore | Back up and restore | Settings > Library > Backup | settings page Library | Mac, iPhone, iPad | yes |

@@ -22,7 +22,7 @@ if PERFTEST:
 APP_ENTITLEMENTS = "Scripts/perftest/App.entitlements" if PERFTEST else None
 WIDGET_ENTITLEMENTS = "Scripts/perftest/Widget.entitlements" if PERFTEST else None
 DEPLOYMENT = "18.0"
-VERSION = "1.5"
+VERSION = "1.6"
 BUILD = "1"  # placeholder for local builds only: ios/Scripts/testflight.sh overrides CURRENT_PROJECT_VERSION with the real build number (stored in ~/Library/Application Support/StreamSetuRenew/testflight/last-build)
 
 

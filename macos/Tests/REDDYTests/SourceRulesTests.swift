@@ -161,7 +161,7 @@ import Foundation
     }
 
     @Test func theBuildFlagDecidesTheDefault() {
-        #if STREAMSETU_APPSTORE
+        #if STREAMSETU_HIDE_STALKER
         #expect(!SourceDetector.stalkerOffered)
         #else
         #expect(SourceDetector.stalkerOffered)
